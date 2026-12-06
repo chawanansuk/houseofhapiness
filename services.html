@@ -507,15 +507,18 @@ document.querySelectorAll(".rs-card[data-id]").forEach(function (c) {
   DISHES[c.dataset.id] = { th: c.dataset.nameTh, en: c.dataset.nameEn, price: Number(c.dataset.price), variants: variants };
   if (variants) VARIANT[c.dataset.id] = 0;
 });
-function t(th, en) { return getLang() === "en" ? en : th; }
+function tr(th, en) { return getLang() === "en" ? en : th; }
 function baht(n) { return "฿" + n.toLocaleString(); }
 function cartCount() { return Object.values(CART).reduce(function (a, b) { return a + b; }, 0); }
-function cartTotal() {
-  return Object.keys(CART).reduce(function (sum, id) { return sum + CART[id] * DISHES[id].price; }, 0);
+// ตะกร้าเก็บเป็น "รายการ" = เมนู + ตัวเลือกเนื้อสัตว์ (เช่น ผัดไทยกุ้ง กับ ผัดไทยไก่ เป็นคนละรายการ)
+// เดิมจำตัวเลือกไว้ต่อเมนู: สั่งกุ้ง 1 แล้วเปลี่ยนเป็นไก่กด + อีก 1 ออเดอร์กลายเป็นไก่ 2 — อันตรายกับแขกแพ้อาหาร
+function keyFor(id) { return DISHES[id].variants ? id + "~" + (VARIANT[id] || 0) : id; }
+function lineOf(key) {
+  var p = String(key).split("~"), d = DISHES[p[0]];
+  return { id: p[0], d: d, v: d.variants ? d.variants[Number(p[1]) || 0] : null };
 }
-function variantOf(id) {
-  var d = DISHES[id];
-  return d.variants ? d.variants[VARIANT[id] || 0] : null;
+function cartTotal() {
+  return Object.keys(CART).reduce(function (sum, k) { return sum + CART[k] * lineOf(k).d.price; }, 0);
 }
 
 // ── dropdown เลือกเนื้อสัตว์บนการ์ด ──
@@ -535,13 +538,14 @@ function paintVariants() {
   });
 }
 document.querySelectorAll(".rs-var").forEach(function (sel) {
-  sel.addEventListener("change", function () { VARIANT[sel.dataset.id] = Number(sel.value); });
+  // เปลี่ยนตัวเลือก = สลับไปดู/เพิ่มอีกรายการหนึ่ง ตัวเลข − n + บนการ์ดจึงต้องเปลี่ยนตาม
+  sel.addEventListener("change", function () { VARIANT[sel.dataset.id] = Number(sel.value); paintQty(); });
 });
 
 // ── ตัวเลือกจำนวน − n + บนการ์ด ──
 function paintQty() {
   document.querySelectorAll(".qty").forEach(function (q) {
-    var n = CART[q.dataset.id] || 0;
+    var n = CART[keyFor(q.dataset.id)] || 0;
     q.querySelector(".qn").textContent = n;
     q.classList.toggle("has", n > 0);
   });
@@ -551,24 +555,26 @@ function paintQty() {
   if (n > 0) {
     var below = total < MIN_ORDER;
     document.getElementById("rsBarQty").textContent =
-      t(n + " รายการ · " + baht(total), n + (n === 1 ? " item · " : " items · ") + baht(total));
+      tr(n + " รายการ · " + baht(total), n + (n === 1 ? " item · " : " items · ") + baht(total));
     document.getElementById("rsBarSum").textContent = below
-      ? t("ขั้นต่ำ ฿100 — ขาดอีก " + baht(MIN_ORDER - total), "Minimum ฿100 — add " + baht(MIN_ORDER - total) + " more")
-      : t("จ่ายเงินสดตอนรับอาหาร · ส่งฟรี", "pay cash on delivery · free delivery");
+      ? tr("ขั้นต่ำ ฿100 — ขาดอีก " + baht(MIN_ORDER - total), "Minimum ฿100 — add " + baht(MIN_ORDER - total) + " more")
+      : tr("จ่ายเงินสดตอนรับอาหาร · ส่งฟรี", "pay cash on delivery · free delivery");
     var btn = document.getElementById("rsBarBtn");
-    btn.textContent = t("สั่งเลย", "Order");
+    btn.textContent = tr("สั่งเลย", "Order");
     btn.disabled = below;
   }
 }
 document.querySelectorAll(".qty").forEach(function (q) {
   var id = q.dataset.id;
   q.querySelector(".qplus").addEventListener("click", function () {
-    CART[id] = Math.min((CART[id] || 0) + 1, 20);
+    var k = keyFor(id);
+    CART[k] = Math.min((CART[k] || 0) + 1, 20);
     paintQty();
   });
   q.querySelector(".qminus").addEventListener("click", function () {
-    CART[id] = Math.max((CART[id] || 0) - 1, 0);
-    if (!CART[id]) delete CART[id];
+    var k = keyFor(id);
+    CART[k] = Math.max((CART[k] || 0) - 1, 0);
+    if (!CART[k]) delete CART[k];
     paintQty();
   });
 });
@@ -592,10 +598,10 @@ function initInputs() {
   timeEl.innerHTML = "";
   var ph = document.createElement("option");
   ph.value = "";
-  ph.textContent = t("— เลือกเวลา —", "— pick a time —");
+  ph.textContent = tr("— เลือกเวลา —", "— pick a time —");
   timeEl.appendChild(ph);
-  [[t("รอบเช้า 9:00–11:30", "Morning 9:00–11:30"), SLOTS_AM],
-   [t("รอบบ่าย 13:30–15:30", "Afternoon 13:30–15:30"), SLOTS_PM]].forEach(function (g) {
+  [[tr("รอบเช้า 9:00–11:30", "Morning 9:00–11:30"), SLOTS_AM],
+   [tr("รอบบ่าย 13:30–15:30", "Afternoon 13:30–15:30"), SLOTS_PM]].forEach(function (g) {
     var og = document.createElement("optgroup");
     og.label = g[0];
     g[1].forEach(function (s) {
@@ -610,17 +616,17 @@ function initInputs() {
 function renderSheet() {
   initInputs();
   var lang = getLang();
-  document.getElementById("rsItems").innerHTML = Object.keys(CART).map(function (id) {
-    var d = DISHES[id], q = CART[id], v = variantOf(id);
+  document.getElementById("rsItems").innerHTML = Object.keys(CART).map(function (k) {
+    var ln = lineOf(k), d = ln.d, q = CART[k], v = ln.v;
     var nm = (lang === "en" ? d.en : d.th) + (v ? " (" + (lang === "en" ? v.en : v.th) + ")" : "");
     return '<div class="rs-item"><span>' + nm + " × " + q + "</span><b>" + baht(d.price * q) + "</b></div>";
   }).join("");
   document.getElementById("rsTotal").textContent = baht(cartTotal());
-  document.getElementById("rsName").placeholder = t("เช่น Somchai / ชื่อที่ใช้จอง", "e.g. the name on your booking");
-  document.getElementById("rsRoom").placeholder = t("เช่น 701", "e.g. 701");
-  document.getElementById("rsNote").placeholder = t("เช่น ไม่เผ็ด / แพ้กุ้ง", "e.g. not spicy / shrimp allergy");
-  document.getElementById("rsSend").textContent = t("ส่งออร์เดอร์ใน LINE", "Send order in LINE");
-  document.getElementById("rsSendWa").textContent = t("ส่งทาง WhatsApp", "Send via WhatsApp");
+  document.getElementById("rsName").placeholder = tr("เช่น Somchai / ชื่อที่ใช้จอง", "e.g. the name on your booking");
+  document.getElementById("rsRoom").placeholder = tr("เช่น 701", "e.g. 701");
+  document.getElementById("rsNote").placeholder = tr("เช่น ไม่เผ็ด / แพ้กุ้ง", "e.g. not spicy / shrimp allergy");
+  document.getElementById("rsSend").textContent = tr("ส่งออร์เดอร์ใน LINE", "Send order in LINE");
+  document.getElementById("rsSendWa").textContent = tr("ส่งทาง WhatsApp", "Send via WhatsApp");
   updateSend();
 }
 function openSheet() {
@@ -652,8 +658,8 @@ function buildMsg() {
     dateTxt = d.toLocaleDateString(lang === "en" ? "en-GB" : "th-TH",
       { weekday: "short", day: "numeric", month: "short", year: "numeric" });
   }
-  var items = Object.keys(CART).map(function (id) {
-    var dsh = DISHES[id], q = CART[id], v = variantOf(id);
+  var items = Object.keys(CART).map(function (k) {
+    var ln = lineOf(k), dsh = ln.d, q = CART[k], v = ln.v;
     // ใส่ชื่อไทยเสมอ ให้ทีมครัวอ่านง่าย — โหมด EN พ่วงชื่ออังกฤษให้แขกอ่านออกด้วย
     var name = lang === "en"
       ? dsh.th + (v ? " (" + v.th + ")" : "") + " — " + dsh.en + (v ? " (" + v.en + ")" : "")
@@ -678,6 +684,8 @@ function validate() {
   ["rsName", "rsRoom", "rsDate", "rsTime"].forEach(function (id) {
     var el = document.getElementById(id);
     var bad = !el.value || !el.value.trim();
+    // วันที่พิมพ์เองได้ (ข้าม min ของช่อง) — วันย้อนหลัง/วันนี้ ระบบครัวจะไม่รับ จึงต้องกันตั้งแต่ตรงนี้
+    if (id === "rsDate" && !bad && el.min && el.value < el.min) bad = true;
     el.classList.toggle("miss", bad);
     if (bad) missing.push(id);
   });
@@ -700,9 +708,9 @@ function updateSend() {
 // กดทั้ง LINE และ WhatsApp ด้วยออเดอร์เดิม = บันทึกครั้งเดียว
 var lastOrderKey = "";
 function submitOrder(channel) {
-  var items = Object.keys(CART).map(function (id) {
-    var dsh = DISHES[id], v = variantOf(id);
-    return { id: id, th: dsh.th, en: dsh.en, variant: v ? v.th : "", qty: CART[id], price: dsh.price };
+  var items = Object.keys(CART).map(function (k) {
+    var ln = lineOf(k), dsh = ln.d, v = ln.v;
+    return { id: ln.id, th: dsh.th, en: dsh.en, variant: v ? v.th : "", qty: CART[k], price: dsh.price };
   });
   var payload = {
     name: document.getElementById("rsName").value.trim(),
@@ -716,17 +724,26 @@ function submitOrder(channel) {
   if (key === lastOrderKey) return;
   lastOrderKey = key;
   payload.channel = channel;
+  // บันทึกไม่สำเร็จ (เซิร์ฟเวอร์ปฏิเสธหรือเน็ตหลุด): ล้างคีย์ให้กดส่งซ้ำได้ และบอกแขกตรง ๆ ว่าข้อความในแชทคือออเดอร์ตัวจริง
+  // เดิมรีเซ็ตเฉพาะตอนเน็ตหลุด — เซิร์ฟเวอร์ตอบ 400/502 แล้วเงียบ กดซ้ำก็ไม่ส่ง ครัวไม่เห็นออเดอร์ในหลังบ้าน
+  var failed = function () {
+    lastOrderKey = "";
+    var err = document.getElementById("rsErr");
+    err.textContent = tr("ระบบครัวยังไม่ได้รับออเดอร์นี้ กรุณาส่งข้อความในแชทให้เรียบร้อย เราจะยืนยันออเดอร์ทางแชท", "Our kitchen system did not receive this order. Please send the chat message, and we will confirm your order there.");
+    err.hidden = false;
+  };
   try {
     fetch("/api/order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), keepalive: true })
-      .catch(function () { lastOrderKey = ""; });
-  } catch (_) { lastOrderKey = ""; }
+      .then(function (r) { if (!r.ok) failed(); })
+      .catch(failed);
+  } catch (_) { failed(); }
 }
 ["rsSend", "rsSendWa"].forEach(function (btnId) {
   document.getElementById(btnId).addEventListener("click", function (e) {
     if (!validate()) {
       e.preventDefault();
       var err = document.getElementById("rsErr");
-      err.textContent = t("กรุณากรอกชื่อ (ชื่อเดียวกับตอนจอง) เลขห้อง และเลือกวัน-เวลารับอาหารก่อนนะครับ", "Please fill in your name (same as your booking), room number, and pick a date & time first.");
+      err.textContent = tr("กรุณากรอกชื่อ (ชื่อเดียวกับตอนจอง) เลขห้อง และเลือกวัน-เวลารับอาหารก่อนนะครับ", "Please fill in your name (same as your booking), room number, and pick a date & time first.");
       err.hidden = false;
       return;
     }

@@ -8,6 +8,21 @@
       "source": "/admin",
       "destination": "/admin/",
       "permanent": false
+    },
+    {
+      "source": "/:dir(_review|backoffice|db|docs|scripts|tests|tools|node_modules)/:path*",
+      "destination": "/not-found",
+      "permanent": false
+    },
+    {
+      "source": "/:file(package\\.json|package-lock\\.json|vercel\\.json|README\\.md)",
+      "destination": "/not-found",
+      "permanent": false
+    },
+    {
+      "source": "/:path*/README.md",
+      "destination": "/not-found",
+      "permanent": false
     }
   ],
   "crons": [

@@ -107,9 +107,15 @@ const server = http.createServer((req, res) => {
 
   // 1) เช็คอินห้องสกปรกต้องถูกบล็อก (716 รอทำความสะอาด)
   const before = updates.length;
-  await dt.locator('#g-arr [data-act="checkin"][data-id="BDC-2001"]').click();
+  check("ห้องยังไม่สะอาด: คิวงานไม่มีปุ่มเช็คอินเปล่า ๆ แต่เป็น 'สะอาดแล้ว + เช็คอิน'", await dt.locator('#g-arr [data-act="checkin"][data-id="BDC-2001"]').count() === 0 && (await dt.locator('#g-arr [data-act="clean-checkin"][data-id="BDC-2001"]').innerText()).includes("สะอาดแล้ว + เช็คอิน"));
+  // เช็คอินจากแผงการจองโดยตรงยังต้องถูกบล็อก (ไม่ยืนยันว่าห้องสะอาด = เช็คอินไม่ได้)
+  await dt.locator('#g-arr .q-row', { hasText: "Amara Okafor" }).locator(".q-name").click();
+  await dt.waitForTimeout(300);
+  await dt.locator('#sheet [data-act="checkin"]').click();
   await dt.waitForTimeout(400);
   check("เช็คอินห้องสกปรกโดนบล็อก (ไม่ยิง API + toast แดง)", updates.length === before && (await dt.locator("#toast").innerText()).includes("รอทำความสะอาด"));
+  await dt.keyboard.press("Escape");
+  await dt.waitForTimeout(200);
 
   // 2) แม่บ้านกดสะอาดแล้ว → payload roomclean สะอาด
   await dt.locator('#g-dirty [data-act="clean-done"][data-no="716"]').click();
@@ -468,6 +474,55 @@ const server = http.createServer((req, res) => {
   }
   check("มือถือ: ไม่มี horizontal scroll ทุกหน้า", overflow === 0);
   await mob.close();
+
+  /* ── บั๊กรอบ ธ.ค.: แขกเลยวันออกยังถือห้อง · เก็บถาวรเฉพาะที่ไม่มีวันเข้า · ค่าใหม่ชนะค่าเก่า · สะอาดแล้ว+เช็คอิน · ขนาดปุ่มมือถือ ── */
+  {
+    resetDB();
+    DB.bookings.push(
+      mkB("BDC-6001", "Overdue Olga", -4, -1, "Booking.com", "เข้าพักอยู่", { room_no: "710" }),
+      mkB("BDC-6002", "Unknown Uma", -2, null, "Booking.com", "เข้าพักอยู่", { room_no: "713" }),
+      mkB("BDC-6003", "Future Fay", 10, null, "Booking.com", "ยืนยันแล้ว", { room_no: "705", created: d(-45) + " 10:00" }),
+      mkB("BDC-6004", "", null, null, "Booking.com", "รอเติมชื่อจาก Pulse", { amount: "", created: d(-45) + " 10:00" }),
+    );
+    const bg = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "th-TH" })).newPage();
+    const bgErr = []; bg.on("pageerror", (e) => bgErr.push(String(e)));
+    await login(bg, "x");
+    const cls = async (no) => (await bg.locator(`#house .mini-grid button[data-no="${no}"]`).getAttribute("class")) || "";
+    check("แขกพักอยู่ที่เลยวันออก: ห้อง 710 ไม่ขึ้นว่าง (ขึ้นเป็นรอเช็คเอาต์)", (await cls("710")).includes("dep"));
+    check("แขกพักอยู่ที่ไม่ทราบวันออก: ห้อง 713 ขึ้นว่ามีแขกพัก", (await cls("713")).includes("occ"));
+    check("พักคืนนี้นับแขกที่เลยวันออก/ไม่ทราบวันออกด้วย (เดิม 3 ห้อง + 710 + 713 = 5)", (await bg.locator("#houseSub").innerText()).includes("พักคืนนี้ 5"));
+    check("ห้อง 710 จัดแขกใหม่คืนนี้ไม่ได้จนกว่าจะเช็คเอาต์", await bg.evaluate(() => roomFreeFor("710", TODAY, addDays(TODAY, 2), "")) === false && await bg.evaluate(() => roomFreeFor("701", TODAY, addDays(TODAY, 2), "")) === true);
+    await bg.locator('#g-info [data-act="archive-open"]').click();
+    await bg.waitForTimeout(300);
+    await bg.locator('[data-act="archive-days"][data-d="30"]').click();
+    const arcTxt = await bg.locator("#archiveSummary").innerText();
+    check("เก็บรายการเก่า: ไม่รวมรายการที่มีวันเข้า (Fay) หรือแขกที่กำลังพัก (Uma)", (await bg.locator("#archiveRun").innerText()).includes("เก็บ 1 รายการ") && arcTxt.includes("BDC-6004") && !arcTxt.includes("BDC-6003") && !arcTxt.includes("BDC-6002") && arcTxt.includes("ไม่เก็บ"));
+    await bg.keyboard.press("Escape");
+    await bg.waitForTimeout(200);
+    // ย้ายห้องสองครั้งติดกัน ขณะที่รอบอ่านถัดไปยังได้ค่าเก่า — หน้าจอต้องจบที่ห้องล่าสุด
+    const finalRoom = await bg.evaluate(async () => {
+      await apiUpdate({ action: "update", id: "BDC-2004", fields: { room_no: "704" } });
+      await apiUpdate({ action: "update", id: "BDC-2004", fields: { room_no: "706" } });
+      await reload();
+      return bookingById("BDC-2004").room_no;
+    });
+    check("ย้ายห้อง 704 → 706 ติดกัน: หน้าจอแสดง 706 (ค่าใหม่ชนะค่าที่ค้างในคิว)", finalRoom === "706");
+    let cb = updates.length;
+    await bg.locator('#g-arr [data-act="clean-checkin"][data-id="BDC-2001"]').click();
+    await bg.waitForTimeout(900);
+    const cu = updates.slice(cb);
+    check("สะอาดแล้ว + เช็คอิน: ส่ง roomclean 716 สะอาด แล้ว update เข้าพักอยู่ ตามลำดับ", cu.length === 2 && cu[0].action === "roomclean" && cu[0].room === "716" && cu[0].clean === "สะอาด" && cu[1].action === "update" && cu[1].id === "BDC-2001" && cu[1].fields.status === "เข้าพักอยู่");
+    check("ไม่มี JavaScript error", bgErr.length === 0);
+    if (bgErr.length) console.log(bgErr.join("\n"));
+    await bg.setViewportSize({ width: 390, height: 844 });
+    await bg.waitForTimeout(300);
+    const hBtn = await bg.locator("#queue .btn.sm").first().evaluate((el) => el.getBoundingClientRect().height);
+    check("มือถือ: ปุ่มในคิวงานสูงอย่างน้อย 40px", hBtn >= 40);
+    check("มือถือ: เห็นเวลาซิงก์ล่าสุด (แตะเพื่อรีเฟรช)", await bg.locator("#syncChip").isVisible());
+    check("มือถือ: หน้าวันนี้ไม่มี horizontal scroll", await bg.evaluate(() => document.documentElement.scrollWidth - (window.innerWidth + 1)) <= 0);
+    if (process.env.PSHOT) await bg.screenshot({ path: process.env.PSHOT + "-today-m.png" });
+    await bg.close();
+  }
 
   /* ── แผนแม่บ้านล่วงหน้า (พนักงานเปิดได้) ── */
   {

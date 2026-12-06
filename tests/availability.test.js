@@ -116,15 +116,17 @@ module.exports = (async () => {
 
   // 8) ต้องตอบสำเร็จเฉพาะเมื่อ Apps Script ยืนยัน ok และส่ง booking id กลับมา
   process.env.SHEET_WEBAPP_URL = "https://sheet.fixture/exec";
+  const fut = (off) => new Date(Date.now() + 7 * 3600 * 1000 + off * 86400000).toISOString().slice(0, 10); // วันในอนาคตตามเวลาไทย
   const validBody = {
     name: "CODEX TEST", phone: "0000000000",
-    checkin: "2026-09-10", checkout: "2026-09-12",
+    checkin: fut(10), checkout: fut(12),
     guests: "2", rooms: "1", total: "700",
     room: "ห้อง Standard", note: "test only",
   };
   global.fetch = async (_url, options) => {
     const sent = JSON.parse(options.body);
     assert.equal(sent.note, "ประเภทห้อง: ห้อง Standard · test only");
+    assert.equal(sent.amount, "", "ยอดเงินจากหน้าเว็บต้องไม่ถูกเก็บ (ราคาตกลงกันในแชท)");
     return { ok: true, text: async () => JSON.stringify({ ok: true, id: "WEB-TEST-1" }) };
   };
   const saved = await call(book, {
@@ -136,9 +138,31 @@ module.exports = (async () => {
   // 8.1) ที่พักรับจองขั้นต่ำ 2 คืน — คำขอ 1 คืนต้องโดนปฏิเสธ
   const oneNight = await call(book, {
     method: "POST", headers: { "x-forwarded-for": "203.0.113.30" },
-    body: { ...validBody, checkin: "2026-09-10", checkout: "2026-09-11" },
+    body: { ...validBody, checkin: fut(10), checkout: fut(11) },
   });
   assert.equal(oneNight.code, 400, "จอง 1 คืนต้องถูกปฏิเสธ (ขั้นต่ำ 2 คืน)");
+
+  // 8.2) ค่าผิดปกติจากคนนอกต้องไม่ถูกบันทึก — ค่าพวกนี้เคยทำให้เว็บขึ้น "เต็ม" หรือ "ไม่แน่ใจ" ทุกวัน
+  global.fetch = async () => { throw new Error("ค่าผิดปกติต้องไม่ถูกส่งไปที่เก็บข้อมูล"); };
+  const bad = [
+    [{ rooms: "99999" }, "จำนวนห้องเกิน 5"],
+    [{ rooms: "0" }, "จำนวนห้อง 0"],
+    [{ rooms: "2 ห้อง" }, "จำนวนห้องไม่ใช่ตัวเลข"],
+    [{ guests: "500" }, "ผู้เข้าพักเกิน 10"],
+    [{ checkin: "2026-99-99", checkout: "2026-99-99" }, "วันที่ไม่มีจริง"],
+    [{ checkin: fut(10), checkout: fut(10).slice(0, 8) + "40" }, "วันออกไม่มีในปฏิทิน"],
+    [{ checkin: fut(-5), checkout: fut(-2) }, "วันย้อนหลัง"],
+    [{ checkin: fut(10), checkout: fut(60) }, "พักเกิน 30 คืน"],
+    [{ checkin: fut(900), checkout: fut(903) }, "ล่วงหน้าเกิน 18 เดือน"],
+  ];
+  for (let i = 0; i < bad.length; i++) {
+    const rb = await call(book, { method: "POST", headers: { "x-forwarded-for": "203.0.113." + (40 + i) }, body: { ...validBody, ...bad[i][0] } });
+    assert.equal(rb.code, 400, bad[i][1] + " ต้องถูกปฏิเสธ");
+  }
+  // เมื่อวานตามเวลาไทยยังรับ (แขกฝั่งอเมริกา วันนี้ของเขา = เมื่อวานของไทย) · ไม่ส่งจำนวนผู้เข้าพักก็ได้
+  global.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ ok: true, id: "WEB-TEST-2" }) });
+  const yest = await call(book, { method: "POST", headers: { "x-forwarded-for": "203.0.113.60" }, body: { ...validBody, checkin: fut(-1), checkout: fut(2), guests: "" } });
+  assert.equal(yest.code, 201);
 
   // 9) HTTP 200 จาก Apps Script ไม่พอ — JSON ต้องยืนยันการบันทึกด้วย
   global.fetch = async () => ({ ok: true, text: async () => JSON.stringify({ error: "unauthorized" }) });

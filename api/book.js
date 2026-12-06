@@ -61,17 +61,30 @@ module.exports = async (req, res) => {
     checkin: clean(b.checkin, 10),
     checkout: clean(b.checkout, 10),
     guests: clean(b.guests, 5),
-    rooms: clean(b.rooms, 5),
-    amount: clean(b.total, 20),
+    rooms: clean(b.rooms, 5) || "1",
+    // ยอดเงินไม่รับจากหน้าเว็บ — ราคาตกลงกันในแชท เจ้าของใส่เองในหลังบ้าน
+    amount: "",
     note: [arrival ? `มาถึง: ${arrival}` : "", email ? `อีเมล: ${email} (ตอบทางอีเมล)` : "", room ? `ประเภทห้อง: ${room}` : "", note].filter(Boolean).join(" · ").slice(0, 500),
     status: "รอยืนยัน",
   };
 
-  const isYMD = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s);
-  // ที่พักรับจองขั้นต่ำ 2 คืน
+  // วันที่ต้องเป็นวันจริงในปฏิทิน (2026-99-99 หรือ 2027-02-30 ไม่ผ่าน) — ค่าที่เก็บลงไปถูกใช้คำนวณห้องว่างของทั้งเว็บ
+  const isYMD = (s) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    const t = Date.parse(s + "T00:00:00Z");
+    return Number.isFinite(t) && new Date(t).toISOString().slice(0, 10) === s;
+  };
+  const shift = (ymd, n) => new Date(Date.parse(ymd + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+  const todayBkk = new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10);
+  // ที่พักรับจองขั้นต่ำ 2 คืน · ไม่เกิน 30 คืนต่อคำขอ (เท่ากับที่ /api/availability รับ) — พักยาวกว่านั้นคุยในแชท
   const nights = (isYMD(row.checkin) && isYMD(row.checkout))
     ? Math.round((Date.parse(row.checkout) - Date.parse(row.checkin)) / 86400000) : 0;
-  if (!row.name || !row.phone || !isYMD(row.checkin) || !isYMD(row.checkout) || nights < 2) {
+  const intIn = (v, lo, hi) => /^\d{1,3}$/.test(v) && Number(v) >= lo && Number(v) <= hi;
+  if (!row.name || !row.phone || !isYMD(row.checkin) || !isYMD(row.checkout) || nights < 2 || nights > 30
+    // เมื่อวาน (เวลาไทย) ยังรับ: แขกฝั่งอเมริกา "วันนี้" ของเขาคือเมื่อวานของไทย · ล่วงหน้าไม่เกิน ~18 เดือน
+    || row.checkin < shift(todayBkk, -1) || row.checkin > shift(todayBkk, 550)
+    // จำนวนห้อง/ผู้เข้าพักตามที่ฟอร์มให้เลือก (1–5 ห้อง · 1–10 ท่าน) — ค่าเกินนี้ทำให้เว็บขึ้น "เต็ม" ทุกวันได้
+    || !intIn(row.rooms, 1, 5) || (row.guests && !intIn(row.guests, 1, 10))) {
     return res.status(400).json({ ok: false, error: "invalid-input" });
   }
 

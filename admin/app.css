@@ -8,7 +8,7 @@
   color-scheme: light;
   --bg:#F5EFE6; --surface:#FFFDFA; --surface-2:#FAF5EE; --surface-3:#F1E8DB;
   --line:#E7DCCC; --line-2:#D6C7B2; --line-soft:#EFE6D9;
-  --ink:#2A2118; --ink-2:#6A5A49; --ink-3:#9A8B77; --ink-4:#C2B4A0;
+  --ink:#2A2118; --ink-2:#6A5A49; --ink-3:#766754; --ink-4:#C2B4A0;
   --brand:#8A5A34; --brand-strong:#6B4226; --brand-soft:#F1E3D3; --brand-tint:#F8F0E6; --brass:#C08A55; --on-brand:#FFF8EF;
   --side-bg:#241A12; --side-bg-2:#2E2218; --side-ink:#EFE4D5; --side-muted:#A6947E; --side-line:#3A2C20; --side-active:#40301F; --side-accent:#D9A86B;
   /* status — validated (dataviz validator, light surface #FFFDFA) */
@@ -38,7 +38,7 @@
     color-scheme: dark;
     --bg:#17120E; --surface:#211A14; --surface-2:#2A2119; --surface-3:#34291F;
     --line:#3A2F25; --line-2:#4C3E30; --line-soft:#2F261E;
-    --ink:#F0E7DA; --ink-2:#B8A995; --ink-3:#8A7B64; --ink-4:#5E5142;
+    --ink:#F0E7DA; --ink-2:#B8A995; --ink-3:#A39480; --ink-4:#5E5142;
     --brand:#D2A06A; --brand-strong:#E4B885; --brand-soft:#3B2C1E; --brand-tint:#2B2119; --brass:#D9A86B; --on-brand:#1B120A;
     --side-bg:#120E0A; --side-bg-2:#1B1510; --side-ink:#EFE4D5; --side-muted:#9C8A73; --side-line:#2C221A; --side-active:#33261A; --side-accent:#D9A86B;
     --free:#2FA862;   --free-ink:#7ED8A2;  --free-bg:#17352A;  --free-line:#245A3E;
@@ -60,7 +60,7 @@
   color-scheme: dark;
   --bg:#17120E; --surface:#211A14; --surface-2:#2A2119; --surface-3:#34291F;
   --line:#3A2F25; --line-2:#4C3E30; --line-soft:#2F261E;
-  --ink:#F0E7DA; --ink-2:#B8A995; --ink-3:#8A7B64; --ink-4:#5E5142;
+  --ink:#F0E7DA; --ink-2:#B8A995; --ink-3:#A39480; --ink-4:#5E5142;
   --brand:#D2A06A; --brand-strong:#E4B885; --brand-soft:#3B2C1E; --brand-tint:#2B2119; --brass:#D9A86B; --on-brand:#1B120A;
   --side-bg:#120E0A; --side-bg-2:#1B1510; --side-ink:#EFE4D5; --side-muted:#9C8A73; --side-line:#2C221A; --side-active:#33261A; --side-accent:#D9A86B;
   --free:#2FA862;   --free-ink:#7ED8A2;  --free-bg:#17352A;  --free-line:#245A3E;
@@ -816,3 +816,44 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 #g-dirty .card-h{flex-wrap:wrap;row-gap:2px}
 #g-dirty .card-h .sub{order:9;flex-basis:100%}
 .hk-lang-btn{min-width:40px;font-weight:600}
+
+/* ======================================================================
+   ปรับ UI รอบ ธ.ค. 2569 (U9–U14)
+   ====================================================================== */
+/* U10 ตัวอักษรที่เคยใช้ --ink-4 (จางกว่า 2:1) ให้ใช้ --ink-3 แทน · --ink-4 เหลือไว้เฉพาะของตกแต่ง */
+.tile.zero .val,.tile.zero .hint,.bk-amt.none,.login-foot,.team-day .n.zero{color:var(--ink-3)}
+/* ปุ่ม WhatsApp: ขาวบน #25D366 ได้ 1.98:1 → เขียวเข้ม 5:1 */
+.contact-row .btn.wa{background:#1A7F4B;border-color:#1A7F4B;color:#fff}
+.contact-row .btn.wa:hover{background:#166B3F;border-color:#166B3F}
+/* แถบเตือนระดับแดง (ฐานข้อมูลต่อไม่ได้) */
+.notebox2.alert{background:var(--dirty-bg);border-color:var(--dirty-line);color:var(--dirty-ink)}
+/* ลิงก์ในแถบแจ้งเตือน: พื้นที่กดสูงพอสำหรับนิ้ว (เดิม 20px) */
+.notebox2 button{display:inline-flex;align-items:center;min-height:32px;padding:0 6px}
+/* ปุ่มสองจังหวะ (ยกเลิก/ไม่มา) ตอนรอกดยืนยัน ต้องเปลี่ยนสีให้เห็นชัด — เดิม .btn.danger ชนะ .primary จึงเปลี่ยนแค่ข้อความ */
+.btn.armed,.btn.danger.armed{background:var(--dirty);border-color:var(--dirty);color:#fff}
+/* ช่องค้นหา: เดิม outline:none ไม่มีสิ่งทดแทน กด Tab มาแล้วไม่รู้ว่าอยู่ตรงไหน */
+.search:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 22%,transparent)}
+/* U14 iPhone: แถบล่างของแผงและ toast ต้องเว้นขอบจอ (หน้าใช้ viewport-fit=cover) */
+.sheet-f{padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+
+@media (max-width:900px){
+  /* U9 ปุ่มที่ใช้ทั้งวันบนมือถือ: เช็คอิน · เช็คเอาต์ · สะอาดแล้ว · ออเดอร์ (เดิมสูง 30px) */
+  .btn.sm{height:40px;padding:0 14px;font-size:var(--fs)}
+  .btn.icon,.btn.icon.sm{width:44px;height:44px}
+  .seg button{height:38px;padding:0 12px}
+  .chip,.select{height:40px}
+  #newBtn{width:44px;height:44px}
+  .search{height:44px}
+  .mini-grid button{min-height:40px}
+  .notebox2 button{min-height:44px}
+  .q-acts{gap:8px}
+  /* U11 เวลาซิงก์ล่าสุด + แตะเพื่อรีเฟรช ต้องเห็นบนมือถือด้วย (เดิมซ่อน ปุ่มรีเฟรชอยู่ลึก 2 ชั้น) */
+  .vhead .sync-chip{display:inline-flex;height:38px;flex:none}
+  .toast,.assign-bar{bottom:calc(var(--tab-h) + env(safe-area-inset-bottom) + 16px)}
+}
+
+/* U14 พิมพ์จากโหมดมืด: ค่าสียังเป็นชุดมืด ตัวหนังสือจึงออกมาจางบนกระดาษขาว → บังคับชุดสีสำหรับกระดาษ */
+@media print{
+  :root,:root[data-theme="dark"]{--ink:#000;--ink-2:#222;--ink-3:#444;--ink-4:#777;--surface:#fff;--surface-2:#fff;--surface-3:#eee;--bg:#fff;--line:#999;--line-2:#999;--line-soft:#ccc;--brand-tint:#fff;--brand-strong:#000;
+    --arr-bg:#fff;--arr-ink:#000;--arr-line:#999;--dep-bg:#fff;--dep-ink:#000;--dep-line:#999;--dirty-bg:#fff;--dirty-ink:#000;--dirty-line:#999}
+}

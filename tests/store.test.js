@@ -9,7 +9,7 @@ const { createStore, parseDbUrl } = require("../api/_store.js");
 (async () => {
   const db = new PGlite();
   const query = async (sql, params) => { const r = await db.query(sql, params); return { rows: r.rows, rowCount: r.affectedRows != null ? r.affectedRows : r.rows.length }; };
-  const store = createStore(query);
+  const store = createStore(query, { today: () => "2026-09-30" }); // วันนี้คงที่ ก่อนวันที่ในเทสต์ทั้งหมด
 
   // 1) schema สร้างเอง + ห้องจริง 18 ช่อง + ค่าตั้งค่าเว็บเริ่มต้น
   await store.ensureSchema();
@@ -56,7 +56,11 @@ const { createStore, parseDbUrl } = require("../api/_store.js");
   await store.updateBooking(id, { status: "เช็คเอาต์แล้ว" }, "admin");
   r = await store.updateBooking(id3, { room_no: "704", checkin: "2026-10-03" }, "admin");
   assert.equal(r.ok, true, "รายการที่เช็คเอาต์แล้วต้องไม่บล็อกห้อง");
-  await store.updateBooking(id, { status: "เข้าพักอยู่" }, "admin");
+  // ย้อนเช็คเอาต์ทั้งที่ห้องมีคนใหม่แล้ว → ปฏิเสธ (ไม่งั้นห้องซ้อน) · ย้ายคนใหม่ออกก่อนจึงย้อนได้
+  r = await store.updateBooking(id, { status: "เข้าพักอยู่" }, "admin");
+  assert.equal(r.error, "room-taken", "ย้อนเช็คเอาต์เมื่อห้องถูกจัดให้คนอื่นแล้วต้องถูกปฏิเสธ");
+  r = await store.updateBooking(id3, { room_no: "705" }, "admin"); assert.equal(r.ok, true);
+  r = await store.updateBooking(id, { status: "เข้าพักอยู่" }, "admin"); assert.equal(r.ok, true);
   // เพิ่มรายการใหม่พร้อมห้องที่ชน → โยน error code room-taken
   await assert.rejects(store.addBooking({ name: "คนที่สี่", checkin: "2026-10-04", checkout: "2026-10-05", room_no: "704", status: "ยืนยันแล้ว" }, "admin"), (e) => e.code === "room-taken");
   // ไม่มา / เก็บถาวร ไม่บล็อกห้อง · นำเข้าจากไฟล์ด้วย id BDC-เลขจอง ซ้ำได้โดยไม่เกิดรายการใหม่
@@ -176,6 +180,11 @@ const { createStore, parseDbUrl } = require("../api/_store.js");
     expenses: [], orders: [{ id: "RS-SHEET", created: "", name: "X", room: "702", date: "2026-10-01", time: "09:00", items: "ชาไทย × 1 — ฿40", total: "40", note: "", status: "รอยืนยัน", paid: "", lang: "th", channel: "line" }],
   };
   await store.updateBooking("BDC-1", { room_no: "716", guests: "" }, "staff"); // หลังบ้านจัดห้องแล้ว และ guests ว่างรอเติม
+  // แขกที่เช็คอินแล้ว: อีเมล "ยกเลิก" ต้องไม่ยกเลิก (อีเมลอ่านผิด) — ห้องต้องไม่หลุด
+  const sy0 = await store.syncFromSheet({ bookings: [{ id: id, status: "ยกเลิก", note: "ยกเลิกตามอีเมล" }], rooms: [], expenses: [], orders: [] });
+  assert.equal(sy0.cancelled, 0);
+  assert.equal((await store.listAll()).bookings.find((x) => x.id === id).status, "เข้าพักอยู่", "แขกที่พักอยู่ต้องไม่ถูกยกเลิกจากชีต");
+  await store.updateBooking(id, { status: "ยืนยันแล้ว" }, "admin"); // ยังไม่เช็คอิน → รับการยกเลิกจากอีเมลได้
   const sy = await store.syncFromSheet(syncList);
   assert.deepEqual([sy.added, sy.backfilled, sy.cancelled, sy.orders], [1, 1, 1, 1]);
   all = await store.listAll();
@@ -188,6 +197,32 @@ const { createStore, parseDbUrl } = require("../api/_store.js");
   assert.equal(cancelled.status, "ยกเลิก"); assert.equal(cancelled.room_no, "704"); assert.notEqual(cancelled.name, "ชื่อจากชีต", "ชื่อที่มีอยู่ไม่ถูกทับ");
   assert.equal(all.rooms.find((x) => x.room === "701").clean, "สะอาด", "สถานะห้องจากชีตไม่ทับ (หลังบ้านเป็นตัวจริง)");
   assert.ok(all.orders.find((x) => x.id === "RS-SHEET"));
+  // เจ้าของกู้คืนรายการที่ถูกยกเลิก → ซิงก์รอบถัดไป (ชีตยังเป็น "ยกเลิก") ต้องไม่ยกเลิกซ้ำ
+  assert.equal((await store.updateBooking(id, { status: "ยืนยันแล้ว" }, "admin")).ok, true);
+  const syAgain = await store.syncFromSheet(syncList);
+  assert.equal(syAgain.cancelled, 0, "การยกเลิกจากชีตรับเข้าครั้งเดียว");
+  assert.equal((await store.listAll()).bookings.find((x) => x.id === id).status, "ยืนยันแล้ว", "รายการที่เจ้าของกู้คืนต้องไม่ถูกยกเลิกซ้ำ");
+  // กู้คืนรายการที่ห้องถูกจัดให้คนอื่นไปแล้ว → ปฏิเสธ (ห้องซ้อน)
+  const rA = await store.addBooking({ name: "กู้คืน A", checkin: "2026-11-10", checkout: "2026-11-12", room_no: "710", status: "ยืนยันแล้ว" }, "admin");
+  await store.updateBooking(rA, { status: "ยกเลิก" }, "admin");
+  const rB = await store.addBooking({ name: "กู้คืน B", checkin: "2026-11-11", checkout: "2026-11-13", room_no: "710", status: "ยืนยันแล้ว" }, "admin");
+  r = await store.updateBooking(rA, { status: "ยืนยันแล้ว" }, "admin");
+  assert.equal(r.error, "room-taken", "กู้คืนรายการที่ห้องมีคนอื่นแล้วต้องถูกปฏิเสธ"); assert.equal(r.conflict.id, rB);
+  assert.equal((await store.listAll()).bookings.find((x) => x.id === rA).status, "ยกเลิก");
+  r = await store.updateBooking(rA, { status: "ยืนยันแล้ว", room_no: "" }, "admin");
+  assert.equal(r.ok, true, "กู้คืนพร้อมเอาห้องออกต้องทำได้");
+  // สองคนจัดห้องเดียวกันช่วงวันซ้อนกันพร้อมกัน → ต้องไม่จบที่ทั้งคู่ได้ห้อง
+  const cA = await store.addBooking({ name: "พร้อมกัน ห้อง A", checkin: "2026-11-20", checkout: "2026-11-22" }, "web");
+  const cB = await store.addBooking({ name: "พร้อมกัน ห้อง B", checkin: "2026-11-21", checkout: "2026-11-23" }, "web");
+  await Promise.all([store.updateBooking(cA, { room_no: "713" }, "staff"), store.updateBooking(cB, { room_no: "713" }, "staff")]);
+  all = await store.listAll();
+  assert.ok([cA, cB].filter((x) => all.bookings.find((y) => y.id === x).room_no === "713").length <= 1, "จัดห้องพร้อมกันต้องไม่ได้ห้องเดียวกันทั้งคู่");
+  // แขกที่ "เข้าพักอยู่" แต่เลยวันออกแล้ว ยังถือห้องถึงคืนนี้ → จัดคนใหม่เข้าห้องนั้นคืนนี้ไม่ได้ จนกว่าจะเช็คเอาต์
+  const lateStore = createStore(query, { today: () => "2026-12-10" });
+  const od = await lateStore.addBooking({ name: "เลยวันออก", checkin: "2026-12-05", checkout: "2026-12-08", room_no: "717", status: "เข้าพักอยู่" }, "staff");
+  await assert.rejects(lateStore.addBooking({ name: "คนใหม่", checkin: "2026-12-10", checkout: "2026-12-12", room_no: "717", status: "ยืนยันแล้ว" }, "staff"), (e) => e.code === "room-taken");
+  await lateStore.updateBooking(od, { status: "เช็คเอาต์แล้ว" }, "staff");
+  assert.ok(await lateStore.addBooking({ name: "คนใหม่", checkin: "2026-12-10", checkout: "2026-12-12", room_no: "717", status: "ยืนยันแล้ว" }, "staff"), "เช็คเอาต์แล้วห้องต้องจัดได้");
   // รายการที่เก็บถาวรเพราะไม่มีวันที่ → อีเมลสรุปรายวันเติมวันให้ทีหลัง = ฟื้นกลับเป็นยืนยันแล้ว
   await store.updateBooking("BDC-NEW", { status: "เก็บถาวร" }, "admin");
   const sy2 = await store.syncFromSheet({ bookings: [{ id: "BDC-NEW", source: "Booking.com", name: "Late Mail", checkin: "2026-12-01", checkout: "2026-12-03", status: "ยืนยันแล้ว" }], rooms: [], expenses: [], orders: [] });

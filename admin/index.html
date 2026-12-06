@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/assets/fonts.css">
-<link rel="stylesheet" href="app.css?v=38">
+<link rel="stylesheet" href="app.css?v=39">
 </head>
 <body>
 
@@ -224,13 +224,13 @@
           <div class="row">
             <div class="chips" id="bkStatusChips"></div>
             <span class="grow"></span>
-            <button class="btn" id="exportBtn"><span class="ic" data-ic="download"></span>Export CSV</button>
+            <button class="btn" id="exportBtn"><span class="ic" data-ic="download"></span>ดาวน์โหลด CSV</button>
             <button class="btn soft" id="importBtn"><span class="ic" data-ic="upload"></span>นำเข้าไฟล์ Booking</button>
           </div>
           <div class="row">
             <select class="select" id="bkSource"><option value="">ทุกช่องทาง</option><option value="Booking.com">Booking.com</option><option value="direct">จองตรง / เว็บไซต์</option></select>
             <select class="select" id="bkRange"><option value="upcoming">กำลังพัก + จะเข้าพัก</option><option value="all">ทุกช่วงเวลา</option><option value="past">ที่ผ่านมาแล้ว</option></select>
-            <label class="toggle"><input type="checkbox" id="bkCancel"> แสดงที่ยกเลิก</label>
+            <label class="toggle"><input type="checkbox" id="bkCancel"> แสดงที่ยกเลิก · ไม่มา · เก็บถาวร</label>
             <span class="bk-count" id="bkCount"></span>
           </div>
         </div>
@@ -270,7 +270,7 @@
 <nav class="tabbar" aria-label="เมนูมือถือ" style="display:none" id="tabbar">
   <button data-view="today"><span class="ic" data-ic="sun"></span>วันนี้<span class="b hide" id="tabTodayB"></span></button>
   <button data-view="orders"><span class="ic" data-ic="bell"></span>รูมเซอร์วิส<span class="b hide" id="tabOrdB"></span></button>
-  <button data-view="rooms"><span class="ic" data-ic="grid"></span>ห้อง</button>
+  <button data-view="rooms"><span class="ic" data-ic="grid"></span>ผังห้อง</button>
   <button data-view="bookings"><span class="ic" data-ic="list"></span>รายการจอง<span class="b hide" id="tabBookB"></span></button>
   <button data-view="more"><span class="ic" data-ic="more"></span>เพิ่มเติม</button>
 </nav>
@@ -290,6 +290,6 @@
 <div class="assign-bar" id="assignBar"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=38"></script>
+<script src="app.js?v=39"></script>
 </body>
 </html>

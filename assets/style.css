@@ -1081,7 +1081,7 @@ textarea { resize: vertical; min-height: 4.5rem; }
 .line-fb {
   position: fixed;
   inset: 0;
-  z-index: 250;
+  z-index: 400; /* ต้องอยู่เหนือแผงสั่งรูมเซอร์วิส (300) — เดิม 250 กล่องเปิดอยู่ข้างหลังแผง แขกบนคอมกดส่งแล้วไม่เห็นอะไรเลย */
   background: rgba(46, 35, 26, 0.72);
   display: flex;
   align-items: center;
