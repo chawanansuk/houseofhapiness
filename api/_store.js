@@ -289,6 +289,27 @@ function createStore(query, opts) {
       return id;
     },
 
+    // แขกแก้ฟอร์มแล้วส่งคำขออีกครั้ง: คำขอฉบับก่อน (oldId) ต้องเลิกกันห้อง ไม่งั้นแขกคนเดียวกันห้อง 2–3 เท่า
+    // ยกเลิกเฉพาะเมื่อ: เป็นคำขอจากเว็บ · ยังเป็น "รอยืนยัน" (ทีมงานยังไม่แตะ) · สร้างใน 2 ชม. ที่ผ่านมา
+    // · และเบอร์โทร (9 หลักท้าย) หรือชื่อ ตรงกับคำขอใหม่ — กันคนนอกเดาเลขคำขอแล้วยกเลิกของคนอื่น
+    async supersedeWebRequest(oldId, newId, who) {
+      await ensureSchema();
+      const old = str(oldId), neu = str(newId);
+      if (!/^WEB-[\w-]{6,40}$/.test(old) || !neu || old === neu) return { ok: true, changed: 0 };
+      const phone9 = str(who && who.phone).replace(/\D/g, "").slice(-9);
+      const name = str(who && who.name).trim().toLowerCase();
+      const r = await query(
+        `UPDATE bookings SET status = 'ยกเลิก', updated_at = now(),
+                note = CASE WHEN note = '' THEN $2 ELSE note || ' | ' || $2 END
+          WHERE id = $1 AND status = 'รอยืนยัน' AND source ~ 'เว็บไซต์' AND updated_at > now() - interval '2 hours'
+            AND (($3 <> '' AND right(regexp_replace(phone, '\\D', '', 'g'), 9) = $3) OR ($4 <> '' AND lower(btrim(name)) = $4))`,
+        [old, `แทนที่ด้วยคำขอ ${neu} (แขกแก้ข้อมูลแล้วส่งอีกครั้ง)`, phone9.length >= 7 ? phone9 : "", name],
+      );
+      const changed = r.rowCount == null ? 0 : r.rowCount;
+      if (changed) await audit("web", "update", old, { status: "ยกเลิก", replacedBy: neu });
+      return { ok: true, changed };
+    },
+
     async updateBooking(id, fields, actor) {
       await ensureSchema();
       const keys = Object.keys(fields || {}).filter((k) => BOOKING_EDITABLE.includes(k));

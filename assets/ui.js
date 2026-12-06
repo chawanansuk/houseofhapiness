@@ -326,8 +326,24 @@ document.addEventListener("DOMContentLoaded", () => {
   a.setAttribute("hreflang", "en");
   a.textContent = btn.textContent;
   a.className = btn.className;
-  a.addEventListener("click", () => { try { localStorage.setItem("hoh-lang", "en"); } catch (e) {} });
   btn.replaceWith(a);
+});
+
+/* สลับภาษาด้วยลิงก์ (ไทย ↔ /en/): จำภาษาที่เลือก · พาค่าใน URL ไปด้วย · บอกหน้าปลายทางให้คืนค่าที่กรอกค้างไว้
+   เดิมจำเฉพาะตอนกด EN — กด "ไทย" จากหน้าอังกฤษแล้วหน้าไทยยังแสดงอังกฤษจนต้องกดซ้ำ
+   และลิงก์ทิ้ง ?checkin=…&room=… กับข้อมูลที่กรอกในฟอร์มจองทั้งหมด */
+document.addEventListener("click", (e) => {
+  const a = e.target.closest && e.target.closest(".lang-toggle a[hreflang]");
+  if (!a) return;
+  const lang = a.getAttribute("hreflang") === "en" ? "en" : "th";
+  try { localStorage.setItem("hoh-lang", lang); } catch (_) {}
+  try { sessionStorage.setItem("hoh-lang-switch", String(Date.now())); } catch (_) {}
+  try {
+    const u = new URL(a.href, location.href);
+    if (!u.search && location.search) u.search = location.search;
+    if (!u.hash && location.hash) u.hash = location.hash;
+    a.href = u.pathname + u.search + u.hash;
+  } catch (_) {}
 });
 
 // Lightbox: รองรับเมาส์ คีย์บอร์ด และ screen reader
@@ -386,6 +402,8 @@ document.addEventListener("DOMContentLoaded", () => {
   btn.setAttribute("aria-label", "Back to top");
   btn.textContent = "↑";
   btn.hidden = true;
+  // หน้าที่มีปุ่มแชทลอย (หน้าแรก): วางปุ่มนี้เหนือปุ่มแชท — เดิมสองปุ่มซ้อนตำแหน่งเดียวกัน กดแชทแล้วกลายเป็นเลื่อนขึ้นบน
+  if (document.querySelector(".fab-wrap")) btn.classList.add("above-fab");
   document.body.appendChild(btn);
   btn.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
   window.addEventListener("scroll", () => { btn.hidden = window.scrollY < 600; }, { passive: true });
