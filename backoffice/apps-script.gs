@@ -19,6 +19,7 @@ var ROOMS_SHEET = "Rooms";
 var EXPENSES_SHEET = "Expenses";
 var ORDERS_SHEET = "Orders";
 var LABEL_DONE = "HOH-บันทึกแล้ว";
+var MAX_ROOMS_PER_BOOKING = 5;
 // paid = ยอดที่รับแล้ว (บาท) · pay_status = ค้างชำระ / มัดจำแล้ว / จ่ายครบ / จ่ายผ่าน Booking (v8 — ชีตเก่าจะเติมหัวคอลัมน์ให้เอง)
 var HEADERS = ["id", "source", "name", "checkin", "checkout", "nights", "guests", "rooms", "phone", "amount", "status", "note", "created", "room_no", "paid", "pay_status"];
 var ROOM_HEADERS = ["room", "clean", "note"];
@@ -454,6 +455,7 @@ function scanBookingEmails() {
   var threads = GmailApp.search('from:(booking.com) newer_than:7d -label:"' + LABEL_DONE + '"');
   var news = [];      // การจองใหม่ที่เพิ่งบันทึกรอบนี้ — ใช้ส่งแจ้งเตือนท้ายรอบ
   var failures = [];  // อีเมลที่อ่านไม่ออก — ต้องแจ้งด้วย ไม่งั้นเงียบหาย
+  var cancels = [];   // การยกเลิก / อีเมลเรื่องขอยกเลิก — เจ้าของต้องรู้ทันที (ห้องว่างกลับมาขายได้)
 
   threads.forEach(function (thread) {
     thread.getMessages().forEach(function (msg) {
@@ -461,6 +463,8 @@ function scanBookingEmails() {
         var res = processMessage_(msg);
         if (res && res.kind === "new") news.push(res);
         if (res && res.kind === "digest" && res.created) news = news.concat(res.created);
+        if (res && (res.kind === "cancel" || res.kind === "cancel-request") && !res.repeat) cancels.push(res);
+        if (res && res.kind === "cancel-unmatched") failures.push({ subject: "อีเมลยกเลิกที่หาเลขจองไม่เจอ: " + (msg.getSubject() || "") });
       }
       catch (err) {
         appendBooking_({
@@ -478,16 +482,31 @@ function scanBookingEmails() {
   // แจ้งเตือนเจ้าของทันทีที่เจอจองใหม่ (ไม่ต้องรอสรุปเช้า)
   // ครอบ try ไว้เพราะการแจ้งเตือนพังต้องไม่ทำให้การบันทึกการจองพังตาม
   var sent = false;
-  try { sent = notifyNewBookings_(news, failures); }
+  try { sent = notifyNewBookings_(news, failures, cancels); }
   catch (err) { console.error("notifyNewBookings_ ล้มเหลว: " + err); }
   // บรรทัดนี้โผล่ในหน้า Executions ของ Apps Script — ไว้ดูย้อนหลังว่ารอบไหนเจออะไร ส่งแจ้งเตือนหรือไม่
-  console.log("สแกน " + threads.length + " เธรด · จองใหม่ " + news.length + " · อ่านไม่ออก " + failures.length + " · ส่งแจ้งเตือน: " + (sent ? "ส่งแล้ว" : "ไม่ได้ส่ง"));
+  console.log("สแกน " + threads.length + " เธรด · จองใหม่ " + news.length + " · ยกเลิก " + cancels.length + " · อ่านไม่ออก " + failures.length + " · ส่งแจ้งเตือน: " + (sent ? "ส่งแล้ว" : "ไม่ได้ส่ง"));
 
-  return { newBookings: news.length, failures: failures.length };
+  return { newBookings: news.length, failures: failures.length, cancels: cancels.length };
+}
+
+/** ผู้ส่งต้องเป็นโดเมน booking.com จริง — คำค้น Gmail `from:(booking.com)` จับ "ชื่อผู้ส่ง" ด้วย
+ *  ใครก็ตั้งชื่อว่า Booking.com แล้วส่งอีเมลหัวข้อ "Booking cancelled - <เลขจอง>" มาได้
+ *  ไม่รับที่อยู่ @guest.booking.com (ข้อความที่แขกพิมพ์เอง ส่งต่อผ่าน Booking.com) */
+function isBookingSender_(from) {
+  var s = String(from || "");
+  var m = s.match(/<([^>]+)>/);
+  var addr = (m ? m[1] : s).trim().toLowerCase();
+  var at = addr.lastIndexOf("@");
+  if (at < 0) return false;
+  var domain = addr.slice(at + 1);
+  if (domain === "guest.booking.com") return false;
+  return domain === "booking.com" || /\.booking\.com$/.test(domain);
 }
 
 function processMessage_(msg) {
   var subject = msg.getSubject() || "";
+  if (typeof msg.getFrom === "function" && !isBookingSender_(msg.getFrom())) return { kind: "skip", reason: "sender" };
 
   // อีเมลสรุปรายวัน "Reservations with today's or tomorrow's arrival date"
   // — มีเลขจอง + ชื่อแขก + วันเข้า-ออกครบเป็นตาราง แต่หัวข้อไม่เข้าเงื่อนไข
@@ -507,15 +526,32 @@ function processMessage_(msg) {
   var id = resNo ? "BDC-" + resNo : "MAIL-" + msg.getId().slice(-8);
   var existing = findById_(id) || (resNo ? findByResNo_(resNo) : null);
 
+  // อีเมลที่ "พูดถึง" การยกเลิกแต่ยังไม่ได้ยกเลิกจริง (แขกขอยกเลิกฟรี · นโยบายยกเลิก · โปรโมชั่น)
+  // ห้ามเปลี่ยนสถานะ — ปล่อยห้องผิด = ขายซ้อน แค่จดโน้ตให้เปิด Extranet ตรวจ
+  if (parsed.type === "cancel-request") {
+    if (!existing) return { kind: "skip", reason: "cancel-request-unmatched" };
+    var reqNote = "มีอีเมลเรื่องขอยกเลิก " + fmtDate_(msg.getDate()) + " — ยังไม่ได้ยกเลิกให้ เปิด Extranet ตรวจ";
+    if (String(existing.note || "").indexOf(reqNote) >= 0) return { kind: "cancel-request", id: existing.id, repeat: true };
+    setStatus_(existing._rowIndex, existing.status || "ยืนยันแล้ว", reqNote);
+    return { kind: "cancel-request", id: existing.id, name: existing.name || parsed.name, checkin: existing.checkin, checkout: existing.checkout, room_no: existing.room_no };
+  }
+
   if (parsed.type === "cancel") {
+    var cancelNote = "ยกเลิกตามอีเมล " + fmtDate_(msg.getDate());
     if (existing) {
-      setStatus_(existing._rowIndex, "ยกเลิก", "ยกเลิกตามอีเมล " + fmtDate_(msg.getDate()));
-    } else {
-      appendBooking_({
-        id: id, source: "Booking.com", name: parsed.name, status: "ยกเลิก",
-        note: "อีเมลยกเลิกแต่ไม่พบการจองเดิมในชีต (orphan) — เปิด Pulse ตรวจว่ายกเลิกรายการไหน",
-      });
+      // เธรดเดิมถูกอ่านซ้ำได้ (มีฉบับใหม่เข้ามาในเธรด) — อีเมลยกเลิกฉบับเดียวกันต้องไม่ถูกจดซ้ำ
+      if (/ยกเลิก/.test(String(existing.status || "")) && String(existing.note || "").indexOf(cancelNote) >= 0) {
+        return { kind: "cancel", id: existing.id, repeat: true };
+      }
+      setStatus_(existing._rowIndex, "ยกเลิก", cancelNote);
+      return { kind: "cancel", id: existing.id, name: existing.name || parsed.name, checkin: existing.checkin, checkout: existing.checkout, room_no: existing.room_no };
     }
+    // ไม่มีเลขจอง = ไม่รู้ว่ายกเลิกรายการไหน — ไม่สร้างแถวขยะ แต่ต้องแจ้งเจ้าของให้เปิด Extranet
+    if (!resNo) return { kind: "cancel-unmatched" };
+    appendBooking_({
+      id: id, source: "Booking.com", name: parsed.name, status: "ยกเลิก",
+      note: cancelNote + " | ไม่พบการจองเดิมในชีต — ถ้ารายการนี้อยู่ในหลังบ้าน ระบบจะยกเลิกให้ตามเลขจอง",
+    });
     return { kind: "cancel", id: id, name: parsed.name };
   }
 
@@ -591,10 +627,13 @@ function nightsBetween_(checkin, checkout) {
  * คืน null เมื่อไม่มีอะไรต้องแจ้ง (จะได้ไม่ส่งเมลเปล่า)
  * ข้อมูลที่อีเมลไม่ได้บอกจะเขียนว่าไม่ทราบ ไม่เดาแทน
  */
-function buildNewBookingNotice_(news, failures) {
+function buildNewBookingNotice_(news, failures, cancels) {
   news = news || [];
   failures = failures || [];
-  if (!news.length && !failures.length) return null;
+  cancels = cancels || [];
+  if (!news.length && !failures.length && !cancels.length) return null;
+  var realCancels = cancels.filter(function (c) { return c.kind !== "cancel-request"; });
+  var cancelReqs = cancels.filter(function (c) { return c.kind === "cancel-request"; });
 
   var firstDate = "";
   for (var i = 0; i < news.length; i++) {
@@ -602,7 +641,11 @@ function buildNewBookingNotice_(news, failures) {
   }
 
   var subject;
-  if (!news.length) {
+  if (!news.length && realCancels.length) {
+    subject = "[HOH] ยกเลิก " + realCancels.length + " รายการจาก Booking.com";
+  } else if (!news.length && cancelReqs.length) {
+    subject = "[HOH] แขกขอยกเลิก " + cancelReqs.length + " รายการ — ตรวจ Extranet";
+  } else if (!news.length) {
     subject = "[HOH] อ่านอีเมล Booking.com ไม่สำเร็จ " + failures.length + " ฉบับ";
   } else if (news.length === 1) {
     subject = "[HOH] จองใหม่ " + (firstDate ? "— เข้า " + fmtThaiYMD_(firstDate) : "— อีเมลไม่ระบุวันเข้า");
@@ -627,6 +670,23 @@ function buildNewBookingNotice_(news, failures) {
     });
   }
 
+  var stayLine = function (c) {
+    var bits = [(c.name ? c.name : "(ยังไม่ทราบชื่อ)") + " · #" + c.id];
+    if (isYMD_(c.checkin)) bits.push("เข้า " + fmtThaiYMD_(c.checkin) + (isYMD_(c.checkout) ? " → ออก " + fmtThaiYMD_(c.checkout) : ""));
+    if (c.room_no) bits.push("ห้อง " + c.room_no);
+    return "• " + bits.join(" · ");
+  };
+  if (realCancels.length) {
+    if (L.length) L.push("");
+    L.push("Booking.com แจ้งยกเลิก " + realCancels.length + " รายการ — เปลี่ยนสถานะเป็นยกเลิกแล้ว ห้องกลับมาขายได้:");
+    realCancels.forEach(function (c) { L.push(stayLine(c)); });
+  }
+  if (cancelReqs.length) {
+    if (L.length) L.push("");
+    L.push("มีอีเมลเรื่องขอยกเลิก " + cancelReqs.length + " รายการ — ระบบยังไม่ได้ยกเลิกให้ เปิด Extranet ตรวจและตอบแขก:");
+    cancelReqs.forEach(function (c) { L.push(stayLine(c)); });
+  }
+
   if (failures.length) {
     if (L.length) L.push("");
     L.push("อ่านอีเมลไม่สำเร็จ " + failures.length + " ฉบับ — บันทึกไว้ในชีตให้ตรวจเอง:");
@@ -641,8 +701,8 @@ function buildNewBookingNotice_(news, failures) {
 }
 
 /** ส่งแจ้งเตือนเข้าอีเมลเจ้าของ (บัญชีเดียวกับที่ติดตั้งสคริปต์) */
-function notifyNewBookings_(news, failures) {
-  var notice = buildNewBookingNotice_(news, failures);
+function notifyNewBookings_(news, failures, cancels) {
+  var notice = buildNewBookingNotice_(news, failures, cancels);
   if (!notice) return false;
   MailApp.sendEmail(Session.getEffectiveUser().getEmail(), notice.subject, notice.body);
   return true;
@@ -909,7 +969,8 @@ function parseBookingEmail_(subject, body) {
   var type = "";
 
   // ให้ยกเลิกมีลำดับสูงสุด เพราะหัวข้อบางแบบมีทั้ง "booking" และ "cancelled"
-  if (/cancel(?:led|lation)?|ยกเลิก/i.test(cleanSubject)) type = "cancel";
+  // แต่หัวข้อที่เป็น "คำขอ/นโยบาย/โปรโมชั่น" เรื่องการยกเลิก ไม่ใช่การยกเลิกจริง → cancel-request (ไม่เปลี่ยนสถานะ)
+  if (/cancel(?:led|lation)?|ยกเลิก/i.test(cleanSubject)) type = isCancelRequestSubject_(cleanSubject) ? "cancel-request" : "cancel";
   else if (/modif(?:ied|ication)?|booking changed|reservation changed|change(?:d)?\s+(?:to\s+)?(?:booking|reservation)|เปลี่ยนแปลง|ปรับเปลี่ยน|แก้ไข/i.test(cleanSubject)) type = "modify";
   else if (/new booking|new reservation|reservation confirmed|booking confirmation|การจองใหม่|คุณมีการจองใหม่|ยืนยันการจอง/i.test(cleanSubject)) type = "new";
 
@@ -934,6 +995,10 @@ function parseBookingEmail_(subject, body) {
     amount: extractAmount_(text),
     checkinFromSubject: fromSubject,
   };
+}
+
+function isCancelRequestSubject_(subject) {
+  return /request|wants? to|would like|asking|asks|free cancel|waive|polic(?:y|ies)|\bfees?\b|reminder|reduce|fewer|avoid|how to|tips|คำขอ|ขอยกเลิก|ต้องการยกเลิก|อยากยกเลิก|นโยบาย|ค่าธรรมเนียม|ยกเลิกฟรี|ลดการยกเลิก|ลดอัตรา|วิธี/i.test(String(subject || ""));
 }
 
 function normalizeEmailText_(text) {
@@ -980,7 +1045,11 @@ function extractRooms_(text) {
   var s = String(text);
   var m = s.match(/(?:number of rooms|rooms?|units?|จำนวนห้อง|ห้องพัก)[ \t]*[:：-]?[ \t]*(\d+)/i);
   if (!m) m = s.match(/(\d+)[ \t]*(?:rooms?|units?|ห้อง)(?:\b|$)/i);
-  return m ? m[1] : "";
+  // ที่พักมี 15 ห้อง — เลขเกิน 5 แทบแน่นอนว่าเป็นเลขห้อง ("Room 701") หรือปี ไม่ใช่จำนวนห้อง
+  // ถ้าปล่อยผ่าน การจองเดียวจะกันห้องว่างบนเว็บทั้งตึก → ถือว่าอ่านไม่ได้ ให้คนเติมเอง
+  if (!m) return "";
+  var n = Number(m[1]);
+  return n >= 1 && n <= MAX_ROOMS_PER_BOOKING ? String(n) : "";
 }
 
 function extractAmount_(text) {

@@ -370,4 +370,94 @@ assert.equal(sandbox.isArrivalsDigest_("Booking cancelled - 5566778899"), false)
   assert.ok(mails[0].body.includes("Jane Doe · #BDC-6403247167"));
 }
 
+/* ── อีเมลยกเลิก: ยกเลิกเฉพาะเมื่อเป็นการยกเลิกจริง จากผู้ส่งจริง และรู้ว่ารายการไหน ── */
+{
+  const T = (subj) => plain(sandbox.parseBookingEmail_(subj, "")).type;
+  // ยกเลิกจริง (รูปแบบหัวข้อเดียวกับอีเมลจองใหม่ของ Booking.com: เลขจองอยู่ในวงเล็บ)
+  assert.equal(T("Booking.com - Cancelled booking! (6403247167, Friday, 25 September 2026)"), "cancel");
+  assert.equal(T("Booking.com - มีการยกเลิกการจอง (6403247167, วันศุกร์ที่ 25 กันยายน ค.ศ. 2026)"), "cancel");
+  assert.equal(plain(sandbox.parseBookingEmail_("Booking.com - มีการยกเลิกการจอง (6403247167, วันศุกร์ที่ 25 กันยายน ค.ศ. 2026)", "")).reservationNo, "6403247167");
+  // พูดถึงการยกเลิกแต่ยังไม่ได้ยกเลิก — ก่อนแก้ ทุกหัวข้อด้านล่างถูกอ่านเป็น "ยกเลิก" แล้วปล่อยห้อง
+  for (const subj of [
+    "Guest request: free cancellation for booking 6403247167",
+    "Your guest wants to cancel booking 6403247167 free of charge",
+    "คำขอยกเลิกการจองโดยไม่มีค่าธรรมเนียม (6403247167)",
+    "แขกต้องการยกเลิกการจอง 6403247167",
+    "Reduce cancellations with flexible policies",
+    "Update to your cancellation policy",
+    "5 วิธีลดการยกเลิกการจอง",
+  ]) assert.equal(T(subj), "cancel-request", subj);
+
+  // ผู้ส่ง: ต้องเป็นโดเมน booking.com จริง
+  assert.equal(sandbox.isBookingSender_("Booking.com <noreply@booking.com>"), true);
+  assert.equal(sandbox.isBookingSender_("customer.service@mailer.booking.com"), true);
+  assert.equal(sandbox.isBookingSender_("Booking.com <someone@gmail.com>"), false, "ตั้งชื่อว่า Booking.com แต่ส่งจากที่อื่น");
+  assert.equal(sandbox.isBookingSender_("x@fakebooking.com"), false);
+  assert.equal(sandbox.isBookingSender_("Guest <abc.123@guest.booking.com>"), false, "ข้อความที่แขกพิมพ์เอง");
+
+  // จำนวนห้อง: เลขเกิน 5 ถือว่าอ่านไม่ได้
+  assert.equal(sandbox.extractRooms_("Rooms: 2"), "2");
+  assert.equal(sandbox.extractRooms_("Room 701 has a balcony"), "", "เลขห้องต้องไม่กลายเป็นจำนวนห้อง");
+  assert.equal(sandbox.extractRooms_("Rooms: 2026"), "");
+
+  const rows = [
+    { _rowIndex: 2, id: "BDC-6403247167", name: "Jane Doe", checkin: "2026-09-25", checkout: "2026-09-27", status: "ยืนยันแล้ว", note: "คำขอแขก: เตียงเสริม", room_no: "705" },
+    { _rowIndex: 3, id: "BDC-5550001111", name: "Req Guest", checkin: "2026-10-01", checkout: "2026-10-03", status: "ยืนยันแล้ว", note: "" },
+  ];
+  const appended = [];
+  sandbox.appendBooking_ = (b) => { appended.push(b); };
+  sandbox.readAll_ = () => rows.slice();
+  sandbox.findById_ = (id) => rows.find((r) => r.id === id) || null;
+  sandbox.findByResNo_ = (no) => rows.find((r) => String(r.id).replace(/\D/g, "") === String(no)) || null;
+  sandbox.setStatus_ = (rowIndex, status, extra) => { const r = rows.find((x) => x._rowIndex === rowIndex); r.status = status; if (extra) r.note = r.note ? r.note + " | " + extra : extra; };
+  sandbox.fmtDate_ = () => "2026-09-20 08:15";
+  const mk = (subject, from, id) => ({ getSubject: () => subject, getPlainBody: () => "", getBody: () => "", getDate: () => new Date(), getId: () => id || "msg-cancel01", getFrom: () => from });
+  const BDC = "Booking.com <noreply@booking.com>";
+
+  // ผู้ส่งปลอม → ไม่แตะอะไร
+  let res = sandbox.processMessage_(mk("Booking cancelled - 6403247167", "Booking.com <attacker@example.com>"));
+  assert.equal(res.kind, "skip"); assert.equal(rows[0].status, "ยืนยันแล้ว", "อีเมลจากผู้ส่งปลอมต้องไม่ยกเลิกการจอง");
+
+  // คำขอยกเลิก → ไม่เปลี่ยนสถานะ จดโน้ตครั้งเดียว
+  res = sandbox.processMessage_(mk("คำขอยกเลิกการจองโดยไม่มีค่าธรรมเนียม (5550001111)", BDC));
+  assert.equal(res.kind, "cancel-request"); assert.equal(rows[1].status, "ยืนยันแล้ว", "คำขอยกเลิกต้องไม่ปล่อยห้อง");
+  assert.ok(rows[1].note.includes("มีอีเมลเรื่องขอยกเลิก 2026-09-20 08:15"));
+  res = sandbox.processMessage_(mk("คำขอยกเลิกการจองโดยไม่มีค่าธรรมเนียม (5550001111)", BDC));
+  assert.equal(res.repeat, true); assert.equal(rows[1].note.split("มีอีเมลเรื่องขอยกเลิก").length, 2, "อ่านซ้ำไม่จดซ้ำ");
+
+  // ยกเลิกจริง → สถานะยกเลิก + โน้ตเดิมอยู่ครบ + มีข้อมูลให้แจ้งเตือน
+  res = sandbox.processMessage_(mk("Booking.com - มีการยกเลิกการจอง (6403247167, วันศุกร์ที่ 25 กันยายน ค.ศ. 2026)", BDC));
+  assert.equal(res.kind, "cancel"); assert.equal(res.id, "BDC-6403247167"); assert.equal(res.room_no, "705"); assert.equal(res.checkin, "2026-09-25");
+  assert.equal(rows[0].status, "ยกเลิก"); assert.equal(rows[0].note, "คำขอแขก: เตียงเสริม | ยกเลิกตามอีเมล 2026-09-20 08:15");
+  // เธรดถูกอ่านซ้ำ → ไม่จดซ้ำ ไม่แจ้งซ้ำ
+  res = sandbox.processMessage_(mk("Booking.com - มีการยกเลิกการจอง (6403247167, วันศุกร์ที่ 25 กันยายน ค.ศ. 2026)", BDC));
+  assert.equal(res.repeat, true); assert.equal(rows[0].note, "คำขอแขก: เตียงเสริม | ยกเลิกตามอีเมล 2026-09-20 08:15");
+
+  // ยกเลิกแต่ไม่มีแถวเดิม: มีเลขจอง → จดแถว "ยกเลิก" ให้ฐานข้อมูลจับคู่ตามเลขจอง · ไม่มีเลขจอง → ไม่สร้างแถวขยะ แต่ต้องแจ้ง
+  res = sandbox.processMessage_(mk("Booking cancelled - 7778889990", BDC));
+  assert.equal(res.kind, "cancel"); assert.equal(appended.length, 1); assert.equal(appended[0].id, "BDC-7778889990"); assert.equal(appended[0].status, "ยกเลิก");
+  assert.ok(appended[0].note.startsWith("ยกเลิกตามอีเมล 2026-09-20 08:15"));
+  res = sandbox.processMessage_(mk("Your booking was cancelled", BDC));
+  assert.equal(res.kind, "cancel-unmatched"); assert.equal(appended.length, 1, "ไม่มีเลขจอง ต้องไม่สร้างแถว");
+
+  // ข้อความแจ้งเตือนเจ้าของ
+  const n = sandbox.buildNewBookingNotice_([], [], [{ kind: "cancel", id: "BDC-6403247167", name: "Jane Doe", checkin: "2026-09-25", checkout: "2026-09-27", room_no: "705" }]);
+  assert.equal(n.subject, "[HOH] ยกเลิก 1 รายการจาก Booking.com");
+  assert.ok(n.body.includes("Jane Doe · #BDC-6403247167") && n.body.includes("ห้อง 705") && n.body.includes("ห้องกลับมาขายได้"));
+  const n2 = sandbox.buildNewBookingNotice_([], [], [{ kind: "cancel-request", id: "BDC-5550001111", name: "Req Guest" }]);
+  assert.equal(n2.subject, "[HOH] แขกขอยกเลิก 1 รายการ — ตรวจ Extranet");
+  assert.ok(n2.body.includes("ระบบยังไม่ได้ยกเลิกให้"));
+
+  // ทั้งรอบสแกน: อีเมลยกเลิก 1 ฉบับ → แจ้งเตือน 1 ฉบับ
+  rows[0].status = "ยืนยันแล้ว"; rows[0].note = "";
+  const mails = [];
+  sandbox.MailApp = { sendEmail: (to, subject, body) => mails.push({ to, subject, body }) };
+  sandbox.Session = { getEffectiveUser: () => ({ getEmail: () => "owner@test" }) };
+  sandbox.GmailApp = { getUserLabelByName: () => ({}), createLabel: () => ({}), search: () => [{ getMessages: () => [mk("Booking.com - Cancelled booking! (6403247167, Friday, 25 September 2026)", BDC)], addLabel: () => {} }] };
+  const out = sandbox.scanBookingEmails();
+  assert.equal(out.cancels, 1); assert.equal(rows[0].status, "ยกเลิก");
+  assert.equal(mails.length, 1, "ยกเลิกต้องแจ้งเจ้าของ — ก่อนแก้ไม่มีการแจ้ง");
+  assert.equal(mails[0].subject, "[HOH] ยกเลิก 1 รายการจาก Booking.com");
+}
+
 console.log("Booking email parser tests passed");

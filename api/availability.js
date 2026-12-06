@@ -19,7 +19,8 @@
 // (ชีตอาจยังเป็นชื่อเก่า จนกว่าเจ้าของจะรัน applyRealRoomList — no-op เมื่อชีตอัปเดตแล้ว)
 const ROOM_RENAMES = { "707-สองเตียง": "707twin", "708-สองเตียง": "708twin", "715-สองเตียง": "715twin" };
 const ROOM_REMOVED = ["งิ้ว1", "งิ้ว4", "จั่ว1", "จั่ว4"];
-const { dbEnabled, getStore, INACTIVE_RE } = require("./_store.js");
+const { dbEnabled, getStore, background, INACTIVE_RE } = require("./_store.js");
+const AVAIL_SYNC_MS = 5 * 60 * 1000;
 function normalizeRooms(rooms) {
   const seen = new Set();
   const out = [];
@@ -71,6 +72,10 @@ module.exports = async (req, res) => {
         await getStore().bootstrapFromSheet();
         const d = await getStore().listAll();
         bookings = d.bookings; rooms = normalizeRooms(d.rooms); fromDb = true;
+        // เดิมการจองใหม่/การยกเลิกจากอีเมล Booking.com เข้าฐานข้อมูลเฉพาะตอนมีคนเปิดหลังบ้าน
+        // ช่วงกลางคืนที่ไม่มีใครเปิด เว็บแขกจึงโชว์ห้องว่างจากข้อมูลเก่าได้หลายชั่วโมง (ห้องที่ถูกยกเลิกยังถูกกัน · ห้องที่เพิ่งถูกจองยังดูว่าง)
+        // ตอนนี้คำขอเช็คห้องว่างกระตุ้นการซิงก์เองได้ อย่างมากทุก 5 นาที ทำเบื้องหลัง ไม่ทำให้แขกรอ
+        background(getStore().syncFromSheetIfStale({ minIntervalMs: AVAIL_SYNC_MS }));
       } catch (e) {
         console.error(JSON.stringify({ event: "availability_db_failed_fallback_sheet", reason: String((e && e.message) || e).slice(0, 120) }));
       }

@@ -237,6 +237,60 @@ const { createStore, parseDbUrl } = require("../api/_store.js");
   await store.syncFromSheetIfStale({ url: "https://sheet.fixture/exec", token: "t", fetchImpl: syncFetch });
   assert.equal(syncCalls, afterFirst, "ภายใน 2 นาทีไม่ซิงก์ซ้ำ");
 
+  // 13.1) อีเมลยกเลิกจาก Booking.com → ยกเลิกรายการในฐานข้อมูล โดยไม่ทำโน้ตพนักงานหาย
+  const one = (rows) => ({ bookings: rows, rooms: [], expenses: [], orders: [] });
+  const find = async (bid) => (await store.listAll()).bookings.find((x) => x.id === bid);
+  const cx = await store.addBooking({ id: "BDC-8100000001", source: "Booking.com", name: "Cancel Carl", checkin: "2027-01-10", checkout: "2027-01-12", room_no: "705", status: "ยืนยันแล้ว", note: "แพ้ถั่ว ขอชั้นล่าง" }, "script");
+  let sc = await store.syncFromSheet(one([{ id: cx, status: "ยกเลิก", note: "ยกเลิกตามอีเมล 2027-01-05 09:10" }]));
+  assert.equal(sc.cancelled, 1);
+  let cb = await find(cx);
+  assert.equal(cb.status, "ยกเลิก", "อีเมลยกเลิกต้องยกเลิกรายการในฐานข้อมูล");
+  assert.equal(cb.note, "แพ้ถั่ว ขอชั้นล่าง | ยกเลิกตามอีเมล 2027-01-05 09:10", "โน้ตพนักงานต้องอยู่ครบ และมีท่อนบอกว่ายกเลิกตามอีเมล");
+  // ห้อง 705 ช่วงเดียวกันต้องจัดให้คนใหม่ได้ทันที
+  assert.ok(await store.addBooking({ name: "คนใหม่หลังยกเลิก", checkin: "2027-01-10", checkout: "2027-01-12", room_no: "705", status: "ยืนยันแล้ว" }, "staff"));
+  // เจ้าของกู้คืน (เอาห้องออก) → อีเมลฉบับเดิมไม่ยกเลิกซ้ำ
+  assert.equal((await store.updateBooking(cx, { status: "ยืนยันแล้ว", room_no: "" }, "admin")).ok, true);
+  sc = await store.syncFromSheet(one([{ id: cx, status: "ยกเลิก", note: "ยกเลิกตามอีเมล 2027-01-05 09:10" }]));
+  assert.equal(sc.cancelled, 0, "อีเมลยกเลิกฉบับเดิมไม่ยกเลิกรายการที่เจ้าของกู้คืนแล้ว");
+  // แขกยกเลิกอีกรอบ = อีเมลฉบับใหม่ (เวลาใหม่) → ต้องรับ
+  sc = await store.syncFromSheet(one([{ id: cx, status: "ยกเลิก", note: "ยกเลิกตามอีเมล 2027-01-05 09:10 | ยกเลิกตามอีเมล 2027-01-08 18:40" }]));
+  assert.equal(sc.cancelled, 1, "อีเมลยกเลิกฉบับใหม่หลังกู้คืนต้องยกเลิกได้อีก");
+  cb = await find(cx);
+  assert.equal(cb.status, "ยกเลิก"); assert.ok(cb.note.includes("ยกเลิกตามอีเมล 2027-01-08 18:40") && cb.note.startsWith("แพ้ถั่ว ขอชั้นล่าง"));
+  // แขกเข้าพักแล้ว แต่มีอีเมลยกเลิกมา → ไม่ยกเลิก แต่ต้องมีโน้ตเตือน (ครั้งเดียว)
+  const ih = await store.addBooking({ id: "BDC-8100000002", source: "Booking.com", name: "In House", checkin: "2027-02-01", checkout: "2027-02-03", room_no: "706", status: "เข้าพักอยู่" }, "script");
+  sc = await store.syncFromSheet(one([{ id: ih, status: "ยกเลิก", note: "ยกเลิกตามอีเมล 2027-02-01 20:00" }]));
+  assert.equal(sc.cancelled, 0);
+  cb = await find(ih);
+  assert.equal(cb.status, "เข้าพักอยู่"); assert.ok(/อีเมลแจ้งยกเลิกมาหลังแขกเข้าพักแล้ว/.test(cb.note), "ต้องเตือนว่ามีอีเมลยกเลิกมาหลังเข้าพัก");
+  const noteOnce = cb.note;
+  await store.syncFromSheet(one([{ id: ih, status: "ยกเลิก", note: "ยกเลิกตามอีเมล 2027-02-01 20:00" }]));
+  assert.equal((await find(ih)).note, noteOnce, "โน้ตเตือนไม่ถูกเติมซ้ำ");
+  // 13.2) Booking.com แจ้งแก้ไขการจอง / คำขอแขกที่เพิ่มทีหลัง → ตามมาถึงหลังบ้าน เติมครั้งเดียว ลบแล้วไม่กลับมา
+  const md = await store.addBooking({ id: "BDC-8100000003", source: "Booking.com", name: "Mod Mia", checkin: "2027-03-01", checkout: "2027-03-04", status: "ยืนยันแล้ว", note: "โน้ตเดิม" }, "script");
+  const modNote = "โน้ตในชีต | มีการแก้ไขตามอีเมล 2027-02-20 11:00 | คำขอแขก: เตียงเสริม";
+  sc = await store.syncFromSheet(one([{ id: md, status: "ยืนยันแล้ว", note: modNote }]));
+  cb = await find(md);
+  assert.equal(cb.note, "โน้ตเดิม | มีการแก้ไขตามอีเมล 2027-02-20 11:00 | คำขอแขก: เตียงเสริม", "โน้ตแก้ไข/คำขอแขกต่อท้ายโน้ตเดิม ไม่เอาโน้ตทั่วไปของชีตมาทับ");
+  await store.updateBooking(md, { note: "ตรวจ Extranet แล้ว วันไม่เปลี่ยน" }, "staff");
+  await store.syncFromSheet(one([{ id: md, status: "ยืนยันแล้ว", note: modNote }]));
+  assert.equal((await find(md)).note, "ตรวจ Extranet แล้ว วันไม่เปลี่ยน", "พนักงานลบโน้ตที่ระบบเติมแล้ว ต้องไม่ถูกเติมกลับ");
+  // 13.3) "รอเติมชื่อจาก Pulse" ที่สแกนเนอร์เติมชื่อและวันให้ครบ → ยืนยันแล้ว
+  const pf = await store.addBooking({ id: "BDC-8100000004", source: "Booking.com", name: "", checkin: "2027-04-01", checkout: "", status: "รอเติมชื่อจาก Pulse" }, "script");
+  sc = await store.syncFromSheet(one([{ id: pf, name: "Pulse Pat", checkin: "2027-04-01", checkout: "2027-04-03", status: "ยืนยันแล้ว" }]));
+  cb = await find(pf);
+  assert.equal(cb.status, "ยืนยันแล้ว", "ข้อมูลครบแล้วต้องออกจากคิวรอเติม"); assert.equal(cb.name, "Pulse Pat"); assert.equal(sc.promoted, 1);
+  // 13.4) สองอินสแตนซ์ใช้ฐานข้อมูลเดียวกัน: อินสแตนซ์ที่สองไม่ยิงชีตซ้ำภายในรอบเดียวกัน
+  let callsA = 0, callsB = 0;
+  const mk = (bump) => async (u) => { bump(); return { ok: true, json: async () => (String(u).includes("action=site") ? { site: {}, rates: [] } : one([])) }; };
+  const instA = createStore(query), instB = createStore(query);
+  await query("DELETE FROM site_settings WHERE key = '_sheet_sync_at'");
+  await instA.syncFromSheetIfStale({ url: "https://sheet.fixture/exec", token: "t", fetchImpl: mk(() => callsA++), minIntervalMs: 60000 });
+  await instB.syncFromSheetIfStale({ url: "https://sheet.fixture/exec", token: "t", fetchImpl: mk(() => callsB++), minIntervalMs: 60000 });
+  assert.ok(callsA >= 1, "อินสแตนซ์แรกต้องซิงก์");
+  assert.equal(callsB, 0, "อินสแตนซ์ที่สองต้องไม่ยิงชีตซ้ำ (จองเวลาผ่านฐานข้อมูล)");
+  assert.equal(Object.keys((await store.getSite()).site).some((k) => k.startsWith("_")), false, "คีย์ภายในของระบบต้องไม่หลุดไปที่ /api/site");
+
   // 14) สองคนจอง/สั่งอาหารในวินาทีเดียวกัน — ห้ามมีรายการหาย และ id ต้องไม่ซ้ำ
   const before = (await store.listAll()).bookings.length;
   const twoIds = await Promise.all([

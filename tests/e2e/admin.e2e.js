@@ -701,6 +701,10 @@ const server = http.createServer((req, res) => {
   /* ── รอบแก้บั๊กหลังบ้าน ข้อ 21–27 ── */
   resetDB(); staleNext = null;
   DB.bookings.find((b) => b.id === "BDC-2008").note = "อ่านวันที่จากอีเมลไม่ได้ — เปิดแอป Pulse ยืนยันวันจริง";
+  // อีเมล Booking.com: ยกเลิกเมื่อวาน (ห้อง 710 ว่างกลับมา) · แจ้งแก้ไขการจอง · ยกเลิกเก่าเกิน 2 วัน (ไม่ต้องโชว์)
+  DB.bookings.push(mkB("BDC-4001", "Mail Cancel", 1, 3, "Booking.com", "ยกเลิก", { room_no: "710", note: `แพ้ถั่ว | ยกเลิกตามอีเมล ${d(-1)} 09:10` }));
+  DB.bookings.push(mkB("BDC-4002", "Old Cancel", 2, 4, "Booking.com", "ยกเลิก", { note: `ยกเลิกตามอีเมล ${d(-9)} 09:10` }));
+  DB.bookings.find((b) => b.id === "BDC-2004").note = `มีการแก้ไขตามอีเมล ${d(-1)} 11:00`;
   DB.orders.push({ id: "RS-9", created: today + " 07:00", name: "Kenji Watanabe", room: "709", date: today, time: "08:00", items: "ชาไทย × 1 — ฿40", total: "40", paid: "40", note: "", status: "ส่งแล้ว" });
   const bx = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "th-TH", acceptDownloads: true })).newPage();
   const bxErr = [];
@@ -712,6 +716,13 @@ const server = http.createServer((req, res) => {
   check("ข้อ 27: แถบสัปดาห์นับ /15", /\/15/.test(await bx.locator("#week").innerText()) && !/\/18/.test(await bx.locator("#week").innerText()));
   const freeTxt = ((await bx.locator("#houseSub").innerText()).match(/ว่างคืนนี้ (\d+)/) || [])[1];
   check("ข้อ 27: เมนูข้างบอกห้องว่างเลขเดียวกับหัวการ์ด (ฐาน 15)", !!freeTxt && (await bx.locator("#navRoomsCnt").innerText()).trim() === `${freeTxt} ว่าง` && Number(freeTxt) <= 15);
+
+  // อีเมลยกเลิก/แก้ไขจาก Booking.com ต้องเห็นในหน้าวันนี้
+  const mcTxt = await bx.locator("#g-mailcancel").innerText().catch(() => "");
+  check("อีเมลยกเลิก: หน้าวันนี้มีกลุ่ม 'Booking.com แจ้งยกเลิก' พร้อมรายการที่ยกเลิกเมื่อวาน", mcTxt.includes("Mail Cancel") && mcTxt.includes("ยกเลิกแล้ว"));
+  check("อีเมลยกเลิก: รายการที่ยกเลิกเกิน 2 วันไม่ค้างในกลุ่ม", !mcTxt.includes("Old Cancel"));
+  check("อีเมลยกเลิก: ห้อง 710 ที่เคยกันไว้ ไม่นับเป็นห้องมีแขกแล้ว", await bx.evaluate(() => roomFreeFor("710", TODAY, addDays(TODAY, 3), "")));
+  check("อีเมลแก้ไข: รายการที่ Booking.com แจ้งแก้ไขมีป้ายให้ตรวจ Extranet", (await bx.locator("#queue").innerText()).includes("Booking.com แจ้งแก้ไข · ตรวจ Extranet"));
 
   // 24) ปิดแผ่นแล้วปุ่มในแผ่นต้องกดไม่ได้
   check("ข้อ 24: ตอนยังไม่เปิด แผ่นข้างเป็น inert", await bx.evaluate(() => document.getElementById("sheet").inert === true));
