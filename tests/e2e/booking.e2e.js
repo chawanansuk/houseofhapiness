@@ -190,6 +190,36 @@ async function launch() {
   await page.waitForSelector("#availBadge.ok");
   ok("ห้องเต็ม: เสนอวันใกล้เคียง กดแล้วเปลี่ยนวันและเช็คใหม่เป็นว่าง");
 
+  // ── มือถือ 390px: ปุ่มเช็คห้องว่างในจอแรกของหน้าห้อง → หน้าจองเลือกห้องนั้นให้ · ฟอร์มขึ้นจอแรก · ห้องพักมาก่อนไกด์ ──
+  const ph = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+  const pbox = (sel) => ph.evaluate((s) => { const e = document.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return { top: r.top + scrollY, bottom: r.bottom + scrollY, w: r.width, h: r.height }; }, sel);
+  await ph.goto(`${BASE}/room-deluxe.html`, { waitUntil: "networkidle" });
+  const heroCta = await pbox(".ld-hero-cta");
+  assert.ok(heroCta && heroCta.bottom < 844 && heroCta.h >= 44, "หน้าห้อง: ปุ่มเช็คห้องว่างต้องอยู่ในจอแรกและสูง ≥ 44px");
+  const cr = await pbox(".ld-hero.cover .credit"), fc = await pbox(".ld-hero.cover .ld-facts");
+  assert.ok(cr.bottom <= fc.top || cr.top >= fc.bottom, "หน้าห้อง: ป้ายที่มาของรูปต้องไม่ทับรางข้อมูล");
+  await ph.click(".ld-hero-cta");
+  await ph.waitForLoadState("networkidle");
+  assert.ok(/booking\.html\?room=dlx$/.test(ph.url()), "ปุ่มในหน้าห้อง Deluxe ต้องพาไปหน้าจองพร้อม ?room=dlx");
+  assert.equal(await ph.evaluate(() => (document.querySelector('input[name="room"]:checked') || {}).value), "dlx", "หน้าจองต้องเลือกห้อง Deluxe ให้แล้ว");
+  const firstRoom = await pbox("#roomList label, #roomList input");
+  assert.ok(firstRoom.top < 600, `หน้าจอง: ตัวเลือกห้องแรกต้องอยู่ในจอแรก (อยู่ที่ ${Math.round(firstRoom.top)}px)`);
+  const sb = await pbox(".bk-sticky .btn");
+  assert.ok(sb.h <= 48, "แถบล่างหน้าจอง: ปุ่มต้องไม่ตัดสองบรรทัด");
+  await ph.goto(`${BASE}/booking.html?room=nope`, { waitUntil: "networkidle" });
+  assert.equal(await ph.locator('input[name="room"]:checked').count(), 0, "ค่า room ที่ไม่รู้จักต้องไม่เลือกห้องใด");
+  await ph.goto(`${BASE}/index.html`, { waitUntil: "networkidle" });
+  const rm = await pbox("#rooms"), f48 = await pbox("#first48");
+  assert.ok(rm.top < f48.top && rm.top < 1300, `หน้าแรก: ห้องพักต้องมาก่อนไกด์และอยู่ไม่ลึกเกิน 1.5 จอ (อยู่ที่ ${Math.round(rm.top)}px)`);
+  for (const sel of [".menu-btn", ".lang-toggle button, .lang-toggle a", "#rooms .price-box .btn"]) {
+    const b = await pbox(sel);
+    assert.ok(b && b.h >= 44, `${sel} ต้องสูง ≥ 44px (ได้ ${b && Math.round(b.h)})`);
+  }
+  assert.equal(await ph.evaluate(() => getComputedStyle(document.querySelector("#hbIn")).fontSize), "16px", "ช่องวันที่หน้าแรกต้อง 16px กัน iPhone ซูมเอง");
+  assert.equal(await ph.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "หน้าแรกต้องไม่ล้นแนวนอน");
+  await ph.close();
+  ok("มือถือ: ปุ่มเช็คห้องว่างในหน้าห้อง → เลือกห้องให้ · ฟอร์มจองขึ้นจอแรก · ห้องพักมาก่อนไกด์ · ปุ่มสูง ≥ 44px");
+
   // ── โซนเวลาอเมริกา: new Date("YYYY-MM-DD") เป็น UTC → เคยได้วันก่อนหน้า 1 วัน (ชิป 3 คืนกลายเป็น 2) ──
   const ny = await (await browser.newContext({ timezoneId: "America/New_York" })).newPage();
   await ny.goto(`${BASE}/booking.html`, { waitUntil: "networkidle" });

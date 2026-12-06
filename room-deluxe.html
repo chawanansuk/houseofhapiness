@@ -39,7 +39,7 @@
       <button data-lang="th" onclick="setLang('th')">ไทย</button>
       <button data-lang="en" onclick="setLang('en')">EN</button>
     </div>
-    <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="nav.book">จองเลย</a>
+    <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="nav.book">เช็คห้องว่าง</a>
   </div>
 </nav>
 
@@ -50,6 +50,7 @@
   <div class="kicker">Room · Deluxe with Sofa</div>
   <h1 data-i18n="rm.h1">ห้อง Deluxe ห้องใหญ่ พร้อมโซฟา</h1>
   <div class="ld-price" style="font-size:1rem"><span data-i18n="rooms.ask">สอบถามราคา — ทัก LINE/WhatsApp</span></div>
+  <a class="btn btn-gold ld-hero-cta" href="booking.html?room=dlx" data-i18n="cta.check">เช็คห้องว่าง</a>
   <div class="ld-facts">
     <span data-i18n="rm.f1">🌆 ระเบียงส่วนตัว</span>
     <span data-i18n="rm.f2">👥 พักได้ 3 ท่าน</span>
@@ -110,7 +111,7 @@
   </section>
 
   <div class="ld-cta">
-    <a class="btn btn-gold" href="booking.html" data-i18n="rm.cta">เช็คห้องว่างและจองห้องนี้</a>
+    <a class="btn btn-gold" href="booking.html?room=dlx" data-i18n="rm.cta">เช็คห้องว่าง</a>
     <a class="btn btn-outline" style="color:var(--dark); border-color:var(--gold); background:transparent" href="index.html#reviews" data-i18n="rm.rev">อ่านรีวิวจากผู้เข้าพัก →</a>
   </div>
 <p class="ld-stamp"><span data-i18n="st.by">เขียนโดยทีม House of Happiness</span> · <span data-i18n="st.on">ปรับปรุงล่าสุด</span> <time datetime="2026-10-01">2026-10-01</time></p>
@@ -163,7 +164,7 @@ Object.assign(I18N, {
   "rm.pol.2": { th: "💰 <b>ไม่มีค่ามัดจำ</b> · ชำระเงินสด โอน พร้อมเพย์ หรือลิงก์ชำระเงินที่เราส่งให้",
                en: "💰 <b>No deposit</b> · pay by cash, transfer, PromptPay or a payment link we send you" },
   "rm.other.t": { th: "ห้องแบบอื่นของเรา", en: "Our other room types" },
-  "rm.cta": { th: "เช็คห้องว่างและจองห้องนี้", en: "Check availability & book this room" },
+  "rm.cta": { th: "เช็คห้องว่าง", en: "Check availability" },
   "rm.rev": { th: "อ่านรีวิวจากผู้เข้าพัก →", en: "Read guest reviews →" },
 });
 </script>

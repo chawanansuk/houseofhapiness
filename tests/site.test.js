@@ -416,9 +416,10 @@ console.log("UX TESTS PASSED");
   assert.equal((idx.match(/<a class="hg-card"/g) || []).length, 3, "ส่วนไกด์ในหน้าแรกมี 3 การ์ด");
   assert.match(idx, /href="guides\.html" data-i18n="hg\.all"/, "ต้องมีปุ่มไปหน้ารวมไกด์");
 
-  // V1 — ดันไกด์ให้เห็น: แถบ 48 ชั่วโมงแรกใต้ฮีโร่ ต้องมาก่อนตัวเลข/ห้องพัก และมี 3 การ์ด (ใบที่ 3 สลับตามฤดู)
+  // ลำดับหน้าแรก (เจ้าของอนุมัติ ธ.ค. 2569): ตัวเลขรีวิว → ห้องพัก → ไกด์ 48 ชั่วโมงแรก → รีวิว
+  // เดิมไกด์อยู่ก่อนห้องพัก ทำให้บนมือถือห้องพักอยู่ลึก 2.5 จอ · แถบไกด์ยังต้องมี 3 การ์ด (ใบที่ 3 สลับตามฤดู)
   const f48 = idx.indexOf('<section id="first48"');
-  assert.ok(f48 > -1 && f48 < idx.indexOf('id="numbers"'), "หน้าแรกต้องมี #first48 ก่อนส่วนตัวเลข");
+  assert.ok(f48 > -1 && idx.indexOf('<section id="rooms"') < f48 && f48 < idx.indexOf('<section id="reviews"'), "หน้าแรก: ห้องพักต้องมาก่อน #first48 และ #first48 ต้องอยู่ก่อนรีวิว");
   assert.match(idx, /id="f48Season"/, "การ์ดใบที่ 3 ใน #first48 ต้องสลับตามฤดูได้ (id=f48Season)");
   // ทุกการ์ดในหน้ารวมไกด์ที่ชี้ไปบทความต้องมีเวลาอ่าน/วันที่ (ฝังโดย build-guides-meta ตรวจด้วย --check แล้ว)
   for (const m of gd.matchAll(/<a class="gd-card(?: lg)?" href="([^"]+)">([\s\S]*?)<\/a>/g)) {

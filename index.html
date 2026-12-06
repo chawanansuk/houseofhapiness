@@ -84,7 +84,7 @@
       <button data-lang="th" onclick="setLang('th')">ไทย</button>
       <button data-lang="en" onclick="setLang('en')">EN</button>
     </div>
-    <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="nav.book">จองเลย</a>
+    <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="nav.book">เช็คห้องว่าง</a>
   </div>
 </nav>
 
@@ -98,7 +98,7 @@
   <p class="divider">✦ ✦ ✦</p>
   <p class="tagline" data-i18n="hero.tagline">อพาร์ตโฮเทลอบอุ่นใจกลางคลองสาน ใกล้แม่น้ำเจ้าพระยา สำเพ็ง วัดโพธิ์ และ ICONSIAM</p>
   <div class="cta-row">
-    <a class="btn btn-gold" href="booking.html" data-i18n="hero.direct">จองตรงกับเรา — คุยกับเราโดยตรง</a>
+    <a class="btn btn-gold" href="booking.html" data-i18n="hero.direct">จองตรงกับเรา</a>
     <a class="alt-link" href="https://www.booking.com/hotel/th/house-of-happiness-bangkok.html" target="_blank" rel="noopener" data-i18n="hero.booking">หรือจองผ่าน Booking.com</a>
   </div>
   <form class="hero-book" action="booking.html" method="get">
@@ -130,6 +130,58 @@
 </header>
 
 <main class="site" id="main">
+  <section id="numbers" class="reveal proof" aria-label="ตัวเลขของเรา">
+    <div class="numband">
+      <div><div class="n">8.8<span style="font-size:0.55em">/10</span></div><div class="l" data-i18n="nb.l2">คะแนนจากผู้เข้าพักจริง</div></div>
+      <div><div class="n">770+</div><div class="l" data-i18n="nb.l3">รีวิวบน Booking.com</div></div>
+      <div><div class="n">~2 <span style="font-size:0.55em" data-i18n="nb.km">กม.</span></div><div class="l" data-i18n="nb.l4">ถึง ICONSIAM</div></div>
+      <div><div class="n">24<span style="font-size:0.55em" data-i18n="nb.hr">ชม.</span></div><div class="l" data-i18n="nb.l5">ยืนยันการจองภายใน</div></div>
+    </div>
+  </section>
+
+  <section id="rooms" class="reveal">
+    <div class="sec-head"><h2 data-i18n="rooms.title">ห้องพัก</h2></div>
+    <p class="rail-cue m-only" data-i18n="rail.cue">← เลื่อนซ้าย-ขวาดูห้องแบบอื่น →</p>
+    <div class="room-rail rail" id="roomRail">
+    <div class="room-card">
+      <span class="room-pic"><picture><source type="image/webp" srcset="images/standard-800.webp 800w, images/standard.webp 1024w" sizes="(max-width: 760px) 100vw, 480px"><img class="room-thumb" src="images/standard.jpg" alt="Standard Apartment" width="1024" height="683" loading="lazy" decoding="async" onerror="this.remove()"></picture><span class="prov real" data-i18n="prov.real">ภาพถ่ายจริงจากที่พัก</span></span>
+      <div class="info">
+        <h3 data-i18n="rooms.std.name">ห้อง Standard — เตียงใหญ่</h3>
+        <p data-i18n="rooms.std.desc"></p>
+      </div>
+      <div class="price-box">
+        <div class="amount ask-rate" style="font-size:1.05rem; line-height:1.4" data-i18n="rooms.ask">สอบถามราคา — ทัก LINE/WhatsApp</div>
+        <a class="btn btn-gold btn-sm" href="booking.html?room=std" data-i18n="rooms.cta">เช็คห้องว่าง</a>
+        <a class="room-detail-link" href="room-standard.html" data-i18n="rooms.detail">รายละเอียดห้อง + รูป →</a>
+      </div>
+    </div>
+    <div class="room-card">
+      <span class="room-pic"><picture><source type="image/webp" srcset="images/studio-800.webp 800w, images/studio.webp 1024w" sizes="(max-width: 760px) 100vw, 480px"><img class="room-thumb" src="images/studio.jpg" alt="Studio Apartment twin beds" width="1024" height="683" loading="lazy" decoding="async" onerror="this.remove()"></picture><span class="prov real" data-i18n="prov.real">ภาพถ่ายจริงจากที่พัก</span></span>
+      <div class="info">
+        <h3 data-i18n="rooms.stu.name">ห้อง Studio — 2 เตียงแยก</h3>
+        <p data-i18n="rooms.stu.desc"></p>
+      </div>
+      <div class="price-box">
+        <div class="amount ask-rate" style="font-size:1.05rem; line-height:1.4" data-i18n="rooms.ask">สอบถามราคา — ทัก LINE/WhatsApp</div>
+        <a class="btn btn-gold btn-sm" href="booking.html?room=stu" data-i18n="rooms.cta">เช็คห้องว่าง</a>
+        <a class="room-detail-link" href="room-studio.html" data-i18n="rooms.detail">รายละเอียดห้อง + รูป →</a>
+      </div>
+    </div>
+    <div class="room-card">
+      <span class="room-pic"><picture><source type="image/webp" srcset="images/deluxe-800.webp 800w, images/deluxe.webp 1024w" sizes="(max-width: 760px) 100vw, 480px"><img class="room-thumb" src="images/deluxe.jpg" alt="Deluxe extra-large room with double bed and sofa corner" width="1024" height="683" loading="lazy" decoding="async" onerror="this.remove()"></picture><span class="prov real" data-i18n="prov.real">ภาพถ่ายจริงจากที่พัก</span></span>
+      <div class="info">
+        <h3 data-i18n="rooms.dlx.name">ห้อง Deluxe — ห้องใหญ่ พร้อมโซฟา</h3>
+        <p data-i18n="rooms.dlx.desc"></p>
+      </div>
+      <div class="price-box">
+        <div class="amount ask-rate" style="font-size:1.05rem; line-height:1.4" data-i18n="rooms.ask">สอบถามราคา — ทัก LINE/WhatsApp</div>
+        <a class="btn btn-gold btn-sm" href="booking.html?room=dlx" data-i18n="rooms.cta">เช็คห้องว่าง</a>
+        <a class="room-detail-link" href="room-deluxe.html" data-i18n="rooms.detail">รายละเอียดห้อง + รูป →</a>
+      </div>
+    </div>
+    </div>
+  </section>
+
   <section id="first48" class="reveal first48">
     <div class="sec-head"><h2 data-i18n="f48.t">48 ชั่วโมงแรกของคุณที่คลองสาน</h2></div>
     <p class="hg-lead" data-i18n="f48.d">ไกด์ที่เราเขียนให้แขกเราโดยเฉพาะ — มาถึงยังไง วันแรกไปไหน และช่วงนี้มีอะไร</p>
@@ -146,58 +198,6 @@
         <picture><source type="image/webp" srcset="images/attractions/sooksiam-800.webp 800w, images/attractions/sooksiam.webp 1280w" sizes="(max-width: 760px) 100vw, 330px"><img src="images/attractions/sooksiam.jpg" alt="วันฝนตกก็เที่ยวได้" data-i18n="rl.rainy-day-indoor.t" data-i18n-attr="alt" width="1280" height="960" loading="lazy" decoding="async"></picture>
         <span class="b"><span class="t" data-i18n="rl.rainy-day-indoor.t">วันฝนตกก็เที่ยวได้</span><span class="d" data-i18n="rl.rainy-day-indoor.d">แผนในร่มทั้งวัน ห้าง คาเฟ่ วิหารมีหลังคา</span></span>
       </a>
-    </div>
-  </section>
-
-  <section id="numbers" class="reveal proof" aria-label="ตัวเลขของเรา">
-    <div class="numband">
-      <div><div class="n">8.8<span style="font-size:0.55em">/10</span></div><div class="l" data-i18n="nb.l2">คะแนนจากผู้เข้าพักจริง</div></div>
-      <div><div class="n">770+</div><div class="l" data-i18n="nb.l3">รีวิวบน Booking.com</div></div>
-      <div><div class="n">~2 <span style="font-size:0.55em" data-i18n="nb.km">กม.</span></div><div class="l" data-i18n="nb.l4">ถึง ICONSIAM</div></div>
-      <div><div class="n">24<span style="font-size:0.55em" data-i18n="nb.hr">ชม.</span></div><div class="l" data-i18n="nb.l5">ยืนยันการจองภายใน</div></div>
-    </div>
-  </section>
-
-  <section id="rooms" class="reveal">
-    <div class="sec-head"><h2 data-i18n="rooms.title">ห้องพักและราคา</h2></div>
-    <p class="rail-cue m-only" data-i18n="rail.cue">← เลื่อนซ้าย-ขวาดูห้องแบบอื่น →</p>
-    <div class="room-rail rail" id="roomRail">
-    <div class="room-card">
-      <span class="room-pic"><picture><source type="image/webp" srcset="images/standard-800.webp 800w, images/standard.webp 1024w" sizes="(max-width: 760px) 100vw, 480px"><img class="room-thumb" src="images/standard.jpg" alt="Standard Apartment" width="1024" height="683" loading="lazy" decoding="async" onerror="this.remove()"></picture><span class="prov real" data-i18n="prov.real">ภาพถ่ายจริงจากที่พัก</span></span>
-      <div class="info">
-        <h3 data-i18n="rooms.std.name">ห้อง Standard — เตียงใหญ่</h3>
-        <p data-i18n="rooms.std.desc"></p>
-      </div>
-      <div class="price-box">
-        <div class="amount ask-rate" style="font-size:1.05rem; line-height:1.4" data-i18n="rooms.ask">สอบถามราคา — ทัก LINE/WhatsApp</div>
-        <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="rooms.cta">เช็คห้องว่างและจอง</a>
-        <a class="room-detail-link" href="room-standard.html" data-i18n="rooms.detail">รายละเอียดห้อง + รูป →</a>
-      </div>
-    </div>
-    <div class="room-card">
-      <span class="room-pic"><picture><source type="image/webp" srcset="images/studio-800.webp 800w, images/studio.webp 1024w" sizes="(max-width: 760px) 100vw, 480px"><img class="room-thumb" src="images/studio.jpg" alt="Studio Apartment twin beds" width="1024" height="683" loading="lazy" decoding="async" onerror="this.remove()"></picture><span class="prov real" data-i18n="prov.real">ภาพถ่ายจริงจากที่พัก</span></span>
-      <div class="info">
-        <h3 data-i18n="rooms.stu.name">ห้อง Studio — 2 เตียงแยก</h3>
-        <p data-i18n="rooms.stu.desc"></p>
-      </div>
-      <div class="price-box">
-        <div class="amount ask-rate" style="font-size:1.05rem; line-height:1.4" data-i18n="rooms.ask">สอบถามราคา — ทัก LINE/WhatsApp</div>
-        <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="rooms.cta">เช็คห้องว่างและจอง</a>
-        <a class="room-detail-link" href="room-studio.html" data-i18n="rooms.detail">รายละเอียดห้อง + รูป →</a>
-      </div>
-    </div>
-    <div class="room-card">
-      <span class="room-pic"><picture><source type="image/webp" srcset="images/deluxe-800.webp 800w, images/deluxe.webp 1024w" sizes="(max-width: 760px) 100vw, 480px"><img class="room-thumb" src="images/deluxe.jpg" alt="Deluxe extra-large room with double bed and sofa corner" width="1024" height="683" loading="lazy" decoding="async" onerror="this.remove()"></picture><span class="prov real" data-i18n="prov.real">ภาพถ่ายจริงจากที่พัก</span></span>
-      <div class="info">
-        <h3 data-i18n="rooms.dlx.name">ห้อง Deluxe — ห้องใหญ่ พร้อมโซฟา</h3>
-        <p data-i18n="rooms.dlx.desc"></p>
-      </div>
-      <div class="price-box">
-        <div class="amount ask-rate" style="font-size:1.05rem; line-height:1.4" data-i18n="rooms.ask">สอบถามราคา — ทัก LINE/WhatsApp</div>
-        <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="rooms.cta">เช็คห้องว่างและจอง</a>
-        <a class="room-detail-link" href="room-deluxe.html" data-i18n="rooms.detail">รายละเอียดห้อง + รูป →</a>
-      </div>
-    </div>
     </div>
   </section>
 
