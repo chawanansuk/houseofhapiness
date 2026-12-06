@@ -75,7 +75,7 @@ module.exports = async (req, res) => {
         // เดิมการจองใหม่/การยกเลิกจากอีเมล Booking.com เข้าฐานข้อมูลเฉพาะตอนมีคนเปิดหลังบ้าน
         // ช่วงกลางคืนที่ไม่มีใครเปิด เว็บแขกจึงโชว์ห้องว่างจากข้อมูลเก่าได้หลายชั่วโมง (ห้องที่ถูกยกเลิกยังถูกกัน · ห้องที่เพิ่งถูกจองยังดูว่าง)
         // ตอนนี้คำขอเช็คห้องว่างกระตุ้นการซิงก์เองได้ อย่างมากทุก 5 นาที ทำเบื้องหลัง ไม่ทำให้แขกรอ
-        background(getStore().syncFromSheetIfStale({ minIntervalMs: AVAIL_SYNC_MS }));
+        background(getStore().syncFromSheetIfStale({ minIntervalMs: AVAIL_SYNC_MS, via: "availability" }));
       } catch (e) {
         console.error(JSON.stringify({ event: "availability_db_failed_fallback_sheet", reason: String((e && e.message) || e).slice(0, 120) }));
       }
