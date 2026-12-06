@@ -691,6 +691,12 @@ function prefillFromQuery() {
   // รับค่าเช็คเอาท์เฉพาะที่เข้าพักครบขั้นต่ำ 2 คืน
   if (isYMD(co) && co >= $("checkout").min) $("checkout").value = co;
   if (/^(10|[1-9])$/.test(String(g || ""))) $("guests").value = g;
+  // มาจากปุ่ม "เช็คห้องว่าง" ในหน้าห้องพัก/การ์ดห้อง (booking.html?room=std|stu|dlx) → เลือกห้องนั้นให้เลย
+  const rm = String(qp.get("room") || "");
+  if (CONFIG.rooms.some((r) => r.id === rm)) {
+    const pick = document.querySelector('input[name="room"][value="' + rm + '"]');
+    if (pick) pick.checked = true;
+  }
 }
 
 document.addEventListener("input", update);

@@ -46,14 +46,17 @@ function dictFor(html) {
 function rewriteUrl(url, pages) {
   if (!url) return url;
   if (/^(https?:|mailto:|tel:|data:|#|\/)/i.test(url)) return url;
-  const [file, hash = ""] = url.split("#");
+  const [beforeHash, hash = ""] = url.split("#");
+  // ลิงก์ที่มี query (เช่น booking.html?room=std) ต้องแยก query ออกก่อนเทียบชื่อไฟล์ แล้วต่อกลับตอนท้าย
+  const [file, query = ""] = beforeHash.split("?");
   if (!file) return url;
-  if (/^(assets|images|api|admin|print|design|db|data)\//.test(file)) return "/" + file + (hash ? "#" + hash : "");
+  const tail = (query ? "?" + query : "") + (hash ? "#" + hash : "");
+  if (/^(assets|images|api|admin|print|design|db|data)\//.test(file)) return "/" + file + tail;
   // ไฟล์คงที่ที่วางอยู่ที่รากเว็บ
   if (/^(site\.webmanifest|robots\.txt|sitemap\.xml|llms\.txt|favicon\.ico)$/.test(file)) return "/" + file;
-  if (pages.has(file)) return "/en/" + file + (hash ? "#" + hash : "");
+  if (pages.has(file)) return "/en/" + file + tail;
   // หน้าที่ยังไม่มีเวอร์ชันอังกฤษ (เช่น รูมเซอร์วิส) ให้ลิงก์กลับไปหน้าไทยที่ราก ไม่ใช่ /en/ ที่ไม่มีไฟล์
-  if (/\.html$/.test(file) && fs.existsSync(path.join(root, file))) return "/" + file + (hash ? "#" + hash : "");
+  if (/\.html$/.test(file) && fs.existsSync(path.join(root, file))) return "/" + file + tail;
   return url;
 }
 

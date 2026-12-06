@@ -37,7 +37,9 @@ const server = http.createServer((req, res) => {
   const errs = []; p.on("pageerror", (e) => errs.push(String(e)));
   await p.goto(`${BASE}/services.html`, { waitUntil: "networkidle" });
   const card = '.rs-card[data-id="fried-rice"]';
-  await p.locator(card).scrollIntoViewIfNeeded();
+  // วางการ์ดไว้กลางจอ ไม่ให้ปุ่มไปอยู่ใต้แถบเมนูที่ตรึงด้านบน (เทสต์กดไม่ได้ ทั้งที่ผู้ใช้เลื่อนเองได้)
+  const centre = (pg) => pg.locator(card).evaluate((e) => e.scrollIntoView({ block: "center", behavior: "instant" }));
+  await centre(p);
 
   // ── ตัวเลือกเนื้อสัตว์ต่อรายการ: หมู 1 แล้วเปลี่ยนเป็นไก่ + 2 ──
   await p.selectOption(`${card} .rs-var`, "0");
@@ -95,6 +97,7 @@ const server = http.createServer((req, res) => {
   // ── หน้าอังกฤษ: ปุ่มคัดลอกต้องไม่ขึ้น undefined ──
   const pe = await desk.newPage();
   await pe.goto(`${BASE}/en/services.html`, { waitUntil: "networkidle" });
+  await centre(pe);
   await pe.click(`${card} .qplus`); await pe.click(`${card} .qplus`);
   await pe.click("#rsBarBtn");
   await pe.fill("#rsName", "E2E Guest"); await pe.fill("#rsRoom", "701"); await pe.selectOption("#rsTime", "10:00");

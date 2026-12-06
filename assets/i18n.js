@@ -4,7 +4,8 @@
 const I18N = {
   /* ── ส่วนกลาง ── */
   "nav.home":        { th: "หน้าหลัก", en: "Home" },
-  "nav.book":        { th: "จองเลย", en: "Book Now" },
+  "nav.book":        { th: "เช็คห้องว่าง", en: "Check availability" },
+  "cta.check":       { th: "เช็คห้องว่าง", en: "Check availability" },
   "nav.rooms":       { th: "ห้องพัก", en: "Rooms" },
   "nav.gallery":     { th: "รูปภาพ", en: "Gallery" },
   "nav.location":    { th: "ที่ตั้ง", en: "Location" },
@@ -25,7 +26,7 @@ const I18N = {
   /* ── หน้าหลัก ── */
   "hero.tagline":    { th: "อพาร์ตโฮเทลห้องพัก 3 แบบ ในคลองสาน ฝั่งธนบุรี · BTS สายสีทองสถานีคลองสาน · ~2 กม. ถึง ICONSIAM · ข้ามเรือ 5 บาทถึงเยาวราชและวัดโพธิ์",
                        en: "Apartments in 3 layouts in Khlong San, Thonburi side · Gold Line BTS at Khlong San station · ~2 km to ICONSIAM · a ฿5 ferry to Chinatown and Wat Pho" },
-  "hero.direct":     { th: "จองตรงกับเรา — คุยกับเราโดยตรง", en: "Book Direct — Talk to Us Directly" },
+  "hero.direct":     { th: "จองตรงกับเรา", en: "Book Direct" },
   "hero.booking":    { th: "หรือจองผ่าน Booking.com", en: "or book on Booking.com" },
   "hero.rating":     { th: "คะแนนรีวิว <strong>8.8 / 10</strong> จากผู้เข้าพักจริงกว่า 770 รีวิวบน Booking.com",
                        en: "Rated <strong>8.8 / 10</strong> from 770+ verified guest reviews on Booking.com" },
@@ -34,7 +35,7 @@ const I18N = {
                        en: "House of Happiness offers serviced apartments in three styles — Standard (double bed), Studio (twin beds) and Deluxe (extra-large with sofa corner). Every unit has a city-view balcony, air conditioning, a refrigerator, and a flat-screen TV. A coin-operated laundry is available on site. Free Wi-Fi and complimentary bottled water with every stay." },
   "svc.link.t":      { th: "รูมเซอร์วิส — สั่งอาหารถึงหน้าห้อง", en: "Room service — Thai food to your door" },
   "svc.link.d":      { th: "มัสมั่น ผัดไทย ของหวานไทย กาแฟเย็น สั่งล่วงหน้าทาง LINE", en: "Massaman, pad thai, Thai desserts, iced coffee — order ahead on LINE" },
-  "rooms.title":     { th: "ห้องพักและราคา", en: "Rooms & Rates" },
+  "rooms.title":     { th: "ห้องพัก", en: "Rooms" },
   "rooms.std.name":  { th: "ห้อง Standard — เตียงใหญ่", en: "Standard Apartment — Double Bed" },
   "rooms.std.desc":  { th: "เตียงใหญ่ 1 เตียง · ระเบียงวิวเมือง · ตู้เย็น · แอร์ · ทีวี · ห้องน้ำในตัว (ฝักบัว) · พัก 2 ท่าน",
                        en: "1 double bed · city-view balcony · fridge · air-con · TV · en-suite bathroom (shower) · sleeps 2" },
@@ -49,7 +50,7 @@ const I18N = {
   "bk.roomnote":     { th: "ทุกห้องมีระเบียง ตู้เย็น ห้องน้ำในตัว", en: "Every room has a balcony, fridge and private bathroom" },
   "bk.askline":      { th: "💬 ราคา: สอบถามทาง LINE/WhatsApp ได้เลย — เราตอบไวมาก", en: "💬 Price: just ask us on LINE/WhatsApp — we reply fast" },
   "rooms.night":     { th: "/ คืน", en: "/ night" },
-  "rooms.cta":       { th: "เช็คห้องว่างและจอง", en: "Check availability & book" },
+  "rooms.cta":       { th: "เช็คห้องว่าง", en: "Check availability" },
   "gallery.title":   { th: "รูปห้องพัก", en: "Gallery" },
   "gallery.bedroom": { th: "ห้องนอน", en: "Bedroom" },
   "gallery.living":  { th: "มุมโซฟานั่งเล่น", en: "Sofa corner" },
@@ -283,7 +284,7 @@ const I18N = {
   "cr.none":         { th: "ตอนนี้ไม่มีรูปที่ต้องระบุเครดิต", en: "No photos currently require attribution." },
   "cr.back":         { th: "← กลับไปหน้าที่เที่ยวใกล้ที่พัก", en: "← Back to things to do nearby" },
   "atr.credits":     { th: "เครดิตรูปภาพ (Wikimedia Commons)", en: "Photo credits (Wikimedia Commons)" },
-  "atr.book":        { th: "จองห้องพักกับเรา", en: "Book your stay" },
+  "atr.book":        { th: "จองตรงกับเรา", en: "Book Direct" },
 
   "atr.skypark.n":   { th: "สวนลอยฟ้าเจ้าพระยา", en: "Chao Phraya Sky Park" },
   "atr.skypark.d":   { th: "สวนบนสะพานข้ามแม่น้ำแห่งแรกของโลก จุดชมพระอาทิตย์ตกสุดสวย", en: "The world's first park bridge across a river — a beautiful sunset spot" },
@@ -336,7 +337,7 @@ const I18N = {
   "lc.note":         { th: "* เวลาเปิด-ปิดและระยะเวลาเดินเป็นค่าโดยประมาณ ร้านริมทางอาจหยุดตามสะดวก — ไม่แน่ใจถามเราได้เสมอ",
                        en: "* Hours and walking times are approximate; street stalls sometimes take days off — just ask us anytime" },
   "lc.cta.d":        { th: "อยากตื่นมามีของอร่อยทั้งซอยรออยู่หน้าบ้านไหม?", en: "Want to wake up with this whole street of food at your doorstep?" },
-  "lc.cta.b":        { th: "จองห้องพักกับเรา", en: "Book your stay" },
+  "lc.cta.b":        { th: "จองตรงกับเรา", en: "Book Direct" },
   "near.local":      { th: "🍜 ไกด์ลับ: กิน-เที่ยวรอบซอย →", en: "🍜 Insider guide: eat & explore our soi →" },
 
   /* ── หน้าจอง ── */
@@ -459,7 +460,7 @@ const I18N = {
   "ph.pakkhlong": { th: "กล้วยไม้สีม่วงมัดเป็นช่อวางขายที่ปากคลองตลาด", en: "Bundles of purple orchids for sale at Pak Khlong Talat flower market" },
 
   /* แถบปุ่มติดขอบล่างของหน้าบทความบนมือถือ */
-  "sb.rates": { th: "เช็คห้องว่าง", en: "Check rates" },
+  "sb.rates": { th: "เช็คห้องว่าง", en: "Check availability" },
   "sb.line": { th: "ถามทางไลน์", en: "Ask on LINE" },
   "sb.share": { th: "ส่งเข้า LINE", en: "Share" },
   "st.voice.walk": { th: "✍️ ทีม House of Happiness · เดินเส้นนี้เอง · ปรับปรุง {d}", en: "✍️ The House of Happiness team · we walked this route ourselves · updated {d}" },

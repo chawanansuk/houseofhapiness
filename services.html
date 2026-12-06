@@ -108,13 +108,13 @@
 .rs-body h3{font-family:"Prompt",sans-serif; font-size:1.05rem; color:var(--dark); line-height:1.35}
 .rs-en{font-size:0.8rem; color:var(--gold-dark); font-weight:600; margin-top:0.1rem}
 .rs-desc{font-size:0.83rem; color:var(--muted); line-height:1.55; margin:0.45rem 0 0.7rem; flex:1}
-.rs-var{border:1.5px solid var(--line); border-radius:10px; padding:0.45rem 0.6rem; font-family:inherit; font-size:0.9rem;
+.rs-var{border:1.5px solid var(--line); border-radius:10px; padding:0.45rem 0.6rem; font-family:inherit; font-size:16px;
   background:#fff; color:var(--dark); margin-bottom:0.7rem; width:100%}
 .rs-foot{display:flex; align-items:center; justify-content:space-between; gap:0.6rem; margin-top:auto}
 .rs-price{font-family:"Prompt",sans-serif; font-size:1.15rem; font-weight:700; color:var(--dark)}
 /* ── ตัวเลือกจำนวน (− n +) ── */
 .qty{display:flex; align-items:center; gap:0; border:1.5px solid var(--line); border-radius:999px; overflow:hidden; background:#fff}
-.qty button{width:38px; height:38px; border:0; background:transparent; font-size:1.25rem; color:var(--gold-dark); cursor:pointer; line-height:1}
+.qty button{width:44px; height:44px; border:0; background:transparent; font-size:1.25rem; color:var(--gold-dark); cursor:pointer; line-height:1}
 .qty button:active{background:rgba(138,90,52,.1)}
 .qty .qn{min-width:30px; text-align:center; font-family:"Prompt",sans-serif; font-weight:700; font-size:1rem; color:var(--muted)}
 .qty.has .qn{color:var(--dark)}
@@ -168,7 +168,7 @@
   .rs-body{padding:0.65rem 0.7rem 0.8rem}
   .rs-body h3{font-size:0.92rem}
   .rs-desc{display:none}
-  .rs-var{margin:0.4rem 0 0.5rem; font-size:0.84rem; padding:0.4rem 0.5rem}
+  .rs-var{margin:0.4rem 0 0.5rem; font-size:16px; padding:0.4rem 0.5rem}
   .rs-foot{flex-direction:column; align-items:stretch; text-align:center}
 }
 </style>
@@ -186,7 +186,7 @@
       <button data-lang="th" onclick="setLang('th')">ไทย</button>
       <button data-lang="en" onclick="setLang('en')">EN</button>
     </div>
-    <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="nav.book">จองเลย</a>
+    <a class="btn btn-gold btn-sm" href="booking.html" data-i18n="nav.book">เช็คห้องว่าง</a>
   </div>
 </nav>
 

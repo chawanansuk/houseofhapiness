@@ -1938,3 +1938,77 @@ details.m-fold { background: none; border: 0; border-radius: 0; padding: 0; marg
 .room.selected::after { top: 50%; right: .8rem; transform: translateY(-50%); width: 1.35rem; height: 1.35rem; font-size: .75rem; box-shadow: none; }
 .room.selected .txt { padding-right: 1.8rem; }
 .room-note { margin: .2rem 0 0; font-size: .84rem; color: var(--muted); }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   UI pass ธ.ค. 2569 — หน้าเว็บแขก (U1–U8)
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* U1 หน้าห้องพัก: ปุ่มเช็คห้องว่างใต้ชื่อห้อง (เดิมปุ่มจองแรกอยู่ลึกเกือบท้ายหน้า) */
+.ld-hero-cta { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0.6rem 1.5rem; margin: 0.15rem 0 0.1rem; }
+
+/* U4 พื้นที่กดขั้นต่ำ 44px สำหรับนิ้ว · ช่องกรอก 16px กัน iPhone ซูมเองตอนแตะ */
+.menu-btn { width: 44px; height: 44px; }
+.lang-toggle button, .lang-toggle a { min-height: 44px; min-width: 44px; justify-content: center; }
+.chip-btn { min-height: 44px; padding: 0.35rem 1.05rem; }
+.btn-sm { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+.qty button { width: 44px; height: 44px; }
+.room-detail-link { padding: 0.7rem 0; margin-top: 0.15rem; }
+#faq summary { padding-top: 0.85rem; padding-bottom: 0.85rem; }
+.hero-book input, .hero-book select, .rs-var { font-size: 16px; }
+@media (max-width: 760px) {
+  .rs-var { font-size: 16px; min-height: 44px; }
+  .topnav .nav-right { gap: 0.35rem; }
+}
+
+/* U5 ตัวหนังสือท้ายหน้า: เดิม #8a7761 บนพื้นเข้ม = 3.4:1 → #b3a28c = 5.8:1 */
+.foot-col h4, .foot-bottom, .foot-brand address, .foot-credit { color: #b3a28c; }
+/* ปุ่ม LINE ในแถบล่าง: ตัวขาวบนเขียว LINE = 2.3:1 → ตัวเขียวเข้มบนเขียวเดิม = 6.4:1 (คงสีแบรนด์ LINE) */
+.ld-bar .bar-line { color: #10301c; font-weight: 700; }
+/* หน้าจอง: บรรทัดรองวางบนรูปโดยตรง อ่านยาก → สีสว่างขึ้นและมีเงารองหลังตัวหนังสือ */
+.hero.bk-hero .sub { color: #f8ead3; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.65), 0 0 2px rgba(0, 0, 0, 0.5); }
+
+@media (max-width: 760px) {
+  /* U6 รูปพื้นหลัง hero บนมือถือ: WebP 800px (121 KB) แทน JPG เต็ม (365 KB) — ตำแหน่งและ overlay เหมือนเดิม */
+  .hero {
+    background:
+      radial-gradient(60rem 30rem at 85% -10%, rgba(138,90,52,0.10), transparent 60%),
+      linear-gradient(160deg, rgba(251,247,239,0.90) 0%, rgba(247,241,230,0.86) 55%, rgba(241,230,212,0.90) 100%),
+      url("../images/attractions/riverboat-800.webp") center 65% / cover no-repeat,
+      linear-gradient(160deg, #fbf7ef 0%, var(--cream) 60%, #f1e6d4 100%);
+  }
+  .hero.bk-hero {
+    background:
+      linear-gradient(180deg, rgba(62,47,35,.22) 0%, rgba(62,47,35,.42) 45%, rgba(46,33,22,.92) 100%),
+      url("../images/attractions/riverboat-800.webp") center 60% / cover no-repeat, var(--dark);
+  }
+}
+
+@media (max-width: 640px) {
+  /* U2 หน้าจอง: ขั้นตอน 3 ข้อย่อเหลือแถวเดียว (หัวข้อ + คำอธิบายซ่อน) ให้ช่องกรอกแรกขึ้นมาอยู่ในจอแรก */
+  .bk-steps { padding: 0.9rem 1rem 0; }
+  .bk-steps h2 { display: none; }
+  .bk-steps-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.4rem; counter-reset: bkstep; }
+  .bk-step-card { padding: 0.5rem 0.45rem; border-radius: 10px; gap: 0; box-shadow: none; text-align: center; justify-content: center; counter-increment: bkstep; }
+  .bk-step-card b { font-size: 0.78rem; line-height: 1.4; }
+  .bk-step-card b::before { content: counter(bkstep) ". "; color: var(--gold-dark); }
+  .bk-step-card span { display: none; }
+  .hero.bk-hero { padding-top: 2.2rem; padding-bottom: 1.6rem; }
+  /* แถบล่างหน้าจอง: ปุ่มไม่ตัดสองบรรทัด แถบเตี้ยลง */
+  .bk-sticky { gap: 0.6rem; padding-top: 0.5rem; padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)); }
+  .bk-sticky .lbl { font-size: 0.76rem; }
+  .bk-sticky .btn { white-space: nowrap; flex: none; }
+
+  /* U8 รูปหัวหน้าห้อง/บทความ: ป้ายที่มาของรูปย้ายขึ้นมุมขวาบน ไม่ทับรางข้อมูลด้านล่าง */
+  .ld-hero.cover .credit { top: 10px; bottom: auto; right: 10px; }
+  .ld-hero.cover .in { padding-bottom: 1.5rem; }
+  /* รางข้อมูลเลื่อนได้: ขอบขวาจางลงให้รู้ว่ามีป้ายต่อ และเว้นท้ายรางให้ป้ายสุดท้ายพ้นส่วนที่จาง */
+  .ld-hero.cover .ld-facts {
+    padding-right: 2.6rem;
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 84%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 84%, transparent 100%);
+  }
+}
+
+/* U3 หน้าแรก: ตัวเลข 4 ช่องบนจอแคบเรียง 2×2 (เดิม 3 คอลัมน์ ช่องที่ 4 ตกบรรทัดเดี่ยว) */
+@media (max-width: 480px) { #numbers.proof .numband { grid-template-columns: repeat(2, 1fr); gap: 0.9rem 0.4rem; } }
+@media (max-width: 640px) { .bk-step-card { align-items: center; } }
