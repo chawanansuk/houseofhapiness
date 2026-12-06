@@ -212,6 +212,19 @@ function statusPill(st){
   return `<span class="pill ${cls}">${esc(lbl)}</span>`;
 }
 function srcMark(b){ return isDirect(b) ? `<span class="src direct">${/เว็บไซต์/.test(String(b.source||''))?'เว็บไซต์':esc(b.source||'จองตรง')}</span>` : `<span class="src bdc">B.com</span>`; }
+// ป้ายจากอีเมล Booking.com ที่ต้องมีคนเปิด Extranet ตรวจ (ระบบจดไว้ในโน้ต — ลบท่อนนั้นออกจากโน้ตเมื่อตรวจแล้ว ป้ายจะหายไป)
+const otaFlag = b => {
+  const n = String(b.note||'');
+  if (/มีอีเมลเรื่องขอยกเลิก/.test(n)) return 'แขกขอยกเลิก · ตรวจ Extranet';
+  if (/อีเมลแจ้งยกเลิกมาหลังแขกเข้าพัก/.test(n)) return 'มีอีเมลยกเลิกหลังเข้าพัก · ตรวจ Extranet';
+  if (/มีการแก้ไขตามอีเมล/.test(n)) return 'Booking.com แจ้งแก้ไข · ตรวจ Extranet';
+  return '';
+};
+// วันที่ระบบรับ "ยกเลิก" จากอีเมล Booking.com (ท่อน "ยกเลิกตามอีเมล 2026-12-06 09:10" ในโน้ต) — เอาฉบับล่าสุด
+const mailCancelDay = b => { const m = String(b.note||'').match(/ยกเลิกตามอีเมล (\d{4}-\d{2}-\d{2})/g); return m ? m[m.length-1].slice(-10) : ''; };
+const MAIL_CANCEL_WINDOW = 2;
+const mailCancelled = () => BOOKINGS.filter(b => /ยกเลิก/.test(String(b.status||'')) && mailCancelDay(b) >= addDays(TODAY, -MAIL_CANCEL_WINDOW) && (!isYMD(b.checkout) || b.checkout >= TODAY))
+  .sort((a,b) => String(a.checkin) < String(b.checkin) ? -1 : 1);
 const reqBadge = b => { const r = guestReqOf(b); return r ? `<span class="req" title="${esc(r)}">⚠ ${esc(r.length>36?r.slice(0,36)+'…':r)}</span>` : ''; };
 function todayQueue(){
   const arrivals = BOOKINGS.filter(b => active(b) && !isInhouse(b) && !isCheckedOut(b) && b.checkin===TODAY);
@@ -638,6 +651,8 @@ function bookingRow(b, acts, opts={}){
   if(opts.amount && hasAmt(b) && !isStaff()) meta.push(`<span class="num">฿${baht(bahtNum(b.amount))}</span>`);
   const req = guestReqOf(b);
   if(req) meta.push(reqBadge(b));
+  const flag = active(b) && !isCheckedOut(b) ? otaFlag(b) : '';
+  if(flag) meta.push(`<span class="req ota-flag">⚠ ${flag}</span>`);
   const nt = noteWithoutReq(b);
   if(nt && opts.note) meta.push(`<span title="${esc(nt)}">${ic('note')}${esc(nt.length>44?nt.slice(0,44)+'…':nt)}</span>`);
   return `<div class="q-row" data-act="open-booking" data-id="${esc(b.id)}">
@@ -687,6 +702,9 @@ function renderToday(){
   g('g-pend','รอยืนยัน', q.pending.slice().sort((a,b)=>String(a.checkin)<String(b.checkin)?-1:1).map(b => bookingRow(b, `<button class="btn sm ghost" data-act="msg" data-id="${esc(b.id)}" aria-label="ข้อความยืนยัน">${ic('message')}</button><button class="btn sm good" data-act="confirm-open" data-id="${esc(b.id)}">${ic('check')}ยืนยัน</button>`, {amount:true, note:true})), 'ไม่มีรายการรอยืนยัน');
   g('g-msg','ข้อความถึงแขก (ก่อนวันเข้าพัก · ขอบคุณหลังเช็คเอาต์)', guestMsgQueue().map(({b, kind}) => { const sent = isMsgSent(b, kind); return bookingRow(b, `<span class="pill ${kind==='pre'?'arr':'done'} plain">${GUEST_MSG[kind].tag}</span><button class="btn sm ${sent?'ghost':'primary'}" data-act="guest-msg" data-kind="${kind}" data-id="${esc(b.id)}">${sent ? `${ic('check')}ส่งแล้ว` : `${ic('message')}เขียนข้อความ`}</button>`); }), 'ไม่มีข้อความที่ต้องส่งวันนี้');
   g('g-un','รอจัดห้อง (ยืนยันแล้ว · วันถัดไป)', q.unassigned.map(b => bookingRow(b, `<span class="faint" style="font-size:12px">${relDay(b.checkin)}</span><button class="btn sm" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`)), 'จัดห้องครบทุกรายการ');
+  // ยกเลิกจากอีเมล Booking.com ใน 2 วันล่าสุด: ทีมต้องรู้ว่าห้องไหนว่างกลับมา และเลิกเตรียมห้องให้แขกคนนั้น
+  const mc = mailCancelled();
+  if(mc.length) g('g-mailcancel', `Booking.com แจ้งยกเลิก <span class="faint" style="font-weight:400">· ${MAIL_CANCEL_WINDOW} วันล่าสุด · ห้องว่างกลับมาแล้ว</span>`, mc.map(b => bookingRow(b, `<span class="pill cancel">ยกเลิกแล้ว</span>`, {note:true})), '');
   // รอเติมข้อมูล: แสดงเฉพาะที่เข้ามาใน 7 วัน + แถวสรุปรายการเก่า (นำเข้าไฟล์ Extranet / เก็บถาวร)
   const infoOld = q.needsInfo.length - q.needsInfoRecent.length;
   const infoRows = q.needsInfoRecent.map(b => bookingRow(b, `<button class="btn sm soft" data-act="edit" data-id="${esc(b.id)}">${ic('edit')}เติมข้อมูล</button>`, {note:true, pill:true}));

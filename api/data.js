@@ -16,7 +16,7 @@
  * รหัสเจ้าของ → role "admin" / รหัสพนักงาน → role "staff" (ยอดเงินถูกตัดออกฝั่งเซิร์ฟเวอร์)
  */
 
-const { dbEnabled, getStore } = require("./_store.js");
+const { dbEnabled, getStore, background } = require("./_store.js");
 const { resolveRole } = require("./_auth.js");
 
 // ผังจริง ส.ค. 2026: เปลี่ยนชื่อห้องสองเตียง + ถอดงิ้ว1/งิ้ว4 ออก
@@ -75,7 +75,7 @@ module.exports = async (req, res) => {
     try {
       await getStore().bootstrapFromSheet(); // ครั้งแรกเท่านั้น (ฐานข้อมูลว่าง) — ดึงข้อมูลเดิมจากชีตมาให้เอง
       // ซิงก์ชีตทำเบื้องหลัง ไม่ await — ไม่งั้นคำขอที่โชคร้ายทุก 2 นาทีจะช้าเท่าชีต (1-3 วิ) ซึ่งเป็นสิ่งที่เราย้ายมาเพื่อหนี
-      getStore().syncFromSheetIfStale().catch(() => {});
+      background(getStore().syncFromSheetIfStale());
       const [d, audit, activity] = await Promise.all([
         getStore().listAll(),
         role === "admin" ? getStore().listAudit(400).catch(() => []) : Promise.resolve([]),

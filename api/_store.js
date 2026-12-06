@@ -196,6 +196,7 @@ function createStore(query, opts) {
   let bootstrapTried = false;
   let lastSyncAt = 0;
   const SYNC_INTERVAL_MS = 120 * 1000;
+  const SYNC_KEY = "_sheet_sync_at";
   return {
     ensureSchema,
     async ping() { await query("SELECT 1"); return true; },
@@ -396,7 +397,7 @@ function createStore(query, opts) {
 
     async getSite() {
       await ensureSchema();
-      const [s, r] = await Promise.all([query("SELECT key, value FROM site_settings"), query('SELECT "from", "to", room, price, note FROM rates ORDER BY "from"')]);
+      const [s, r] = await Promise.all([query("SELECT key, value FROM site_settings WHERE left(key, 1) <> '_'"), query('SELECT "from", "to", room, price, note FROM rates ORDER BY "from"')]);
       const site = {};
       for (const row of s.rows) site[row.key] = row.value;
       return { site, rates: r.rows };
@@ -411,8 +412,17 @@ function createStore(query, opts) {
       await ensureSchema();
       const out = { added: 0, backfilled: 0, cancelled: 0, rooms: 0, expenses: 0, orders: 0 };
       const existing = new Map((await query("SELECT id, name, checkin, checkout, guests, rooms, amount, status, note FROM bookings")).rows.map((r) => [r.id, r]));
-      // การยกเลิกจากอีเมลรับเข้าครั้งเดียวต่อรายการ — ฐานข้อมูลไม่เขียนกลับชีต ถ้ารับซ้ำทุกรอบ เจ้าของจะกู้คืนในหลังบ้านไม่ได้เลย
-      const cancelSeen = new Set((await query("SELECT DISTINCT target FROM audit_log WHERE actor = 'script' AND action = 'sync' AND fields->>'status' = 'ยกเลิก'")).rows.map((r) => r.target));
+      // ความจำของการซิงก์ (จาก audit_log): ฐานข้อมูลไม่เขียนกลับชีต ชีตจึงยังเป็น "ยกเลิก" และยังมีโน้ตเดิมตลอดไป
+      // ถ้ารับซ้ำทุกรอบ เจ้าของจะกู้คืนรายการไม่ได้ และพนักงานจะลบโน้ตที่ระบบเติมไม่ได้เลย
+      // - cancelSeen: รายการนี้เคยรับ "ยกเลิก" จากอีเมลฉบับไหนแล้ว (จำเป็นรายฉบับ ไม่ใช่รายรายการ
+      //   แขกยกเลิก → เจ้าของกู้คืน → แขกยกเลิกอีกรอบด้วยอีเมลฉบับใหม่ ต้องรับได้)
+      // - noteSeen: ท่อนโน้ตที่เคยเติมให้รายการนี้แล้ว
+      const cancelSeen = new Map(), noteSeen = new Map();
+      for (const r of (await query("SELECT target, fields->>'status' AS status, fields->>'note' AS note FROM audit_log WHERE actor = 'script' AND action = 'sync' AND (fields->>'status' = 'ยกเลิก' OR fields->>'note' IS NOT NULL)")).rows) {
+        if (str(r.status) === "ยกเลิก") { if (!cancelSeen.has(r.target)) cancelSeen.set(r.target, []); cancelSeen.get(r.target).push(str(r.note)); }
+        if (str(r.note)) noteSeen.set(r.target, (noteSeen.get(r.target) || "") + " | " + str(r.note));
+      }
+      const noteParts = (v) => str(v).split("|").map((x) => x.trim()).filter(Boolean);
       for (const b of (list && list.bookings) || []) {
         const id = str(b.id); if (!id) continue;
         const cur = existing.get(id);
@@ -422,13 +432,37 @@ function createStore(query, opts) {
         }
         const fields = {};
         for (const k of ["name", "checkin", "checkout", "guests", "rooms", "amount"]) if (!str(cur[k]) && str(b[k])) fields[k] = str(b[k]);
+        // โน้ตจากสแกนเนอร์ที่ต้องตามมาถึงหลังบ้าน: Booking.com แจ้งแก้ไขการจอง · คำขอแขก · อีเมลเรื่องขอยกเลิก
+        // เติมต่อท้ายโน้ตเดิม (ไม่ทับสิ่งที่พนักงานพิมพ์) และเติมครั้งเดียว — พนักงานลบออกแล้วต้องไม่กลับมาอีก
+        const curNote = str(cur.note), curSt = str(cur.status), sheetParts = noteParts(b.note), seenNotes = noteSeen.get(id) || "";
+        const add = [];
+        for (const p of sheetParts) if (/^(มีการแก้ไขตามอีเมล|คำขอแขก:|มีอีเมลเรื่องขอยกเลิก)/.test(p) && !curNote.includes(p) && !seenNotes.includes(p)) add.push(p);
+        const stamps = sheetParts.filter((p) => /^ยกเลิกตามอีเมล/.test(p));
+        const latest = stamps[stamps.length - 1] || "";
+        const seenCancel = cancelSeen.get(id);
+        // เคยรับอีเมลยกเลิกฉบับนี้แล้ว (หรือเป็นบันทึกรุ่นเก่าที่ไม่ได้เก็บว่าเป็นฉบับไหน) → ไม่รับซ้ำ
+        const already = Boolean(seenCancel) && (!latest || seenCancel.some((n) => !n || n.includes(latest)));
+        const arrived = /เข้าพัก|เช็คเอาต์|checked.?out/i.test(curSt);
         // ไม่ยกเลิกรายการที่ปล่อยห้องอยู่แล้ว (ไม่มา/เก็บถาวร) หรือแขกมาถึงแล้ว (เข้าพักอยู่/เช็คเอาต์แล้ว) — อีเมลยกเลิกหลังเช็คอินคืออีเมลที่อ่านผิด
-        if (/ยกเลิก|cancel/i.test(str(b.status)) && !INACTIVE_RE.test(str(cur.status)) && !/เข้าพัก|เช็คเอาต์|checked.?out/i.test(str(cur.status)) && !cancelSeen.has(id)) {
-          fields.status = "ยกเลิก"; if (str(b.note) && str(b.note) !== str(cur.note)) fields.note = str(b.note); out.cancelled++;
+        if (/ยกเลิก|cancel/i.test(str(b.status)) && !INACTIVE_RE.test(curSt) && !arrived && !already) {
+          fields.status = "ยกเลิก"; out.cancelled++;
+          // เดิมเอาโน้ตของชีตมาทับทั้งช่อง → โน้ตที่พนักงานพิมพ์ในหลังบ้านหาย ตอนนี้เติมเฉพาะท่อน "ยกเลิกตามอีเมล …"
+          const mark = latest || "ยกเลิกตามอีเมล Booking.com";
+          if (!curNote.includes(mark)) add.push(mark);
+        } else if (/ยกเลิก|cancel/i.test(str(b.status)) && arrived && latest && !curNote.includes(latest) && !seenNotes.includes(latest)) {
+          // ไม่ยกเลิกให้ แต่ต้องไม่เงียบ: พนักงานควรรู้ว่ามีอีเมลยกเลิกมาทั้งที่แขกเข้าพักแล้ว
+          add.push(`อีเมลแจ้งยกเลิกมาหลังแขกเข้าพักแล้ว ระบบไม่ได้ยกเลิกให้ ตรวจใน Extranet (${latest})`);
+        }
+        if (add.length) fields.note = [curNote].concat(add).filter(Boolean).join(" | ");
+        // "รอเติมชื่อจาก Pulse" ที่ข้อมูลครบแล้ว (สแกนเนอร์เติมชื่อและวันให้ทีหลัง) → ยืนยันแล้ว ไม่ค้างในคิวรอเติมข้อมูล
+        if (!fields.status && /รอเติม/.test(curSt) && str(fields.name || cur.name)
+          && /^\d{4}-\d{2}-\d{2}$/.test(str(fields.checkin || cur.checkin)) && /^\d{4}-\d{2}-\d{2}$/.test(str(fields.checkout || cur.checkout))
+          && (fields.name || fields.checkin || fields.checkout)) {
+          fields.status = "ยืนยันแล้ว"; out.promoted = (out.promoted || 0) + 1;
         }
         // รายการที่เจ้าของ "เก็บถาวร" เพราะไม่มีวันที่ แต่อีเมลสรุปเช็คอินเพิ่งเติมวันให้ = แขกมาจริง → ฟื้นกลับเป็นยืนยันแล้ว
         // (อีเมลสรุปมาก่อนวันเข้า 1 วัน ห้องจึงกลับมากันไว้ทันเวลา)
-        else if (ARCHIVED_RE.test(str(cur.status)) && (fields.checkin || fields.checkout)
+        if (!fields.status && ARCHIVED_RE.test(str(cur.status)) && (fields.checkin || fields.checkout)
           && /^\d{4}-\d{2}-\d{2}$/.test(fields.checkin || cur.checkin) && /^\d{4}-\d{2}-\d{2}$/.test(fields.checkout || cur.checkout)) {
           fields.status = "ยืนยันแล้ว"; out.revived = (out.revived || 0) + 1;
         }
@@ -438,7 +472,8 @@ function createStore(query, opts) {
           const sets = keys.map((k, i) => `${k} = $${i + 2}`);
           if (fields.checkin || fields.checkout) { sets.push(`nights = $${keys.length + 2}`); vals.push(nightsOf(ci, co)); }
           await query(`UPDATE bookings SET ${sets.join(", ")}, updated_at = now() WHERE id = $1`, [id, ...vals]);
-          if (!fields.status || fields.status === "ยืนยันแล้ว") out.backfilled++;
+          if ((!fields.status || fields.status === "ยืนยันแล้ว") && Object.keys(fields).some((k) => k !== "note" && k !== "status")) out.backfilled++;
+          else if (!fields.status) out.notes = (out.notes || 0) + 1;
           await audit("script", "sync", id, fields);
         }
       }
@@ -485,8 +520,19 @@ function createStore(query, opts) {
       const token = (opts.token != null ? opts.token : (process.env.SHEET_TOKEN || "")).trim();
       if (!url || !token) return null;
       const now = Date.now();
-      if (now - lastSyncAt < (opts.minIntervalMs != null ? opts.minIntervalMs : SYNC_INTERVAL_MS)) return null;
+      const interval = opts.minIntervalMs != null ? opts.minIntervalMs : SYNC_INTERVAL_MS;
+      if (now - lastSyncAt < interval) return null;
       lastSyncAt = now;
+      // จองเวลาซิงก์ผ่านฐานข้อมูล: Vercel มีหลายอินสแตนซ์ และตอนนี้หน้าเว็บแขกก็กระตุ้นซิงก์ได้
+      // ถ้าแต่ละอินสแตนซ์จำเวลาแยกกัน จะยิงชีตถี่เกินโควต้า Apps Script — ให้อินสแตนซ์เดียวต่อรอบเป็นคนซิงก์
+      if (interval > 0) {
+        try {
+          await ensureSchema();
+          const claim = await query(`INSERT INTO site_settings (key, value, description) VALUES ($1, $2, 'เวลาซิงก์ชีตล่าสุด (ระบบใช้เอง ห้ามแก้)')
+            ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value WHERE site_settings.value::bigint <= $3 RETURNING value`, [SYNC_KEY, String(now), now - interval]);
+          if (!claim.rows.length) return null; // อินสแตนซ์อื่นเพิ่งซิงก์ไป
+        } catch (_) { /* จองไม่ได้ก็ซิงก์ตามปกติ ดีกว่าไม่ซิงก์เลย */ }
+      }
       const f = opts.fetchImpl || fetch;
       try {
         const sep = url.includes("?") ? "&" : "?";
@@ -503,7 +549,8 @@ function createStore(query, opts) {
         if (out.added || out.backfilled || out.cancelled || out.orders) console.info(JSON.stringify({ event: "db_sync_from_sheet", ...out }));
         return out;
       } catch (e) {
-        lastSyncAt = now - SYNC_INTERVAL_MS + 30000; // ล้มเหลว → ลองใหม่ใน 30 วิ
+        lastSyncAt = now - interval + 30000; // ล้มเหลว → ลองใหม่ใน 30 วิ
+        if (interval > 0) await query("UPDATE site_settings SET value = $2 WHERE key = $1", [SYNC_KEY, String(now - interval + 30000)]).catch(() => {});
         console.error(JSON.stringify({ event: "db_sync_failed", reason: String((e && e.message) || e).slice(0, 160) }));
         return null;
       }
@@ -578,4 +625,17 @@ function getStore() {
 // สำหรับเทส: ฉีด store ที่ต่อ PGlite แทน pool จริง (ต้องตั้ง DATABASE_URL เป็นค่าอะไรก็ได้ให้ dbEnabled() เป็นจริง)
 function __setStore(s) { pgStore = s; }
 
-module.exports = { dbEnabled, dbConfigError, parseDbUrl, getStore, createStore, __setStore, hardenPublicSchema, securityStatus, BOOKING_EDITABLE, ORDER_EDITABLE, INACTIVE_RE };
+// งานเบื้องหลังที่ต้องทำให้จบแม้ตอบผู้ใช้ไปแล้ว (เช่น ซิงก์ชีต 1-3 วิ)
+// Vercel พักฟังก์ชันทันทีที่ตอบเสร็จ งานที่ไม่ได้ await อาจค้างครึ่งทางจนกว่าจะมีคำขอถัดไป
+// ถ้าแพลตฟอร์มมี waitUntil ให้ฝากงานไว้กับมัน · ไม่มี (เทสต์/เครื่องตัวเอง) ก็ปล่อยวิ่งตามปกติ
+function background(promise) {
+  const p = Promise.resolve(promise).catch(() => {});
+  try {
+    const ctx = globalThis[Symbol.for("@vercel/request-context")];
+    const cur = ctx && typeof ctx.get === "function" ? ctx.get() : null;
+    if (cur && typeof cur.waitUntil === "function") cur.waitUntil(p);
+  } catch (_) { /* ไม่มี context ก็ไม่เป็นไร */ }
+  return p;
+}
+
+module.exports = { dbEnabled, dbConfigError, parseDbUrl, getStore, createStore, __setStore, hardenPublicSchema, securityStatus, background, BOOKING_EDITABLE, ORDER_EDITABLE, INACTIVE_RE };

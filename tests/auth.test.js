@@ -2,8 +2,8 @@
 const assert = require("assert");
 process.env.ADMIN_PASSWORD = "owner-secret";
 process.env.STAFF_PASSWORD = "staff-secret";
-const { resolveRole, safeEqual, MAX_FAILS, __reset } = require("../api/_auth.js");
-const req = (key, ip = "1.2.3.4") => ({ headers: key == null ? { "x-forwarded-for": ip } : { "x-admin-key": key, "x-forwarded-for": ip } });
+const { resolveRole, safeEqual, MAX_FAILS, IP_MAX_FAILS, __reset } = require("../api/_auth.js");
+const req = (key, ip = "1.2.3.4", ua) => ({ headers: Object.assign(key == null ? { "x-forwarded-for": ip } : { "x-admin-key": key, "x-forwarded-for": ip }, ua ? { "user-agent": ua } : {}) });
 
 (async () => {
   assert.equal(safeEqual("abc", "abc"), true);
@@ -26,6 +26,22 @@ const req = (key, ip = "1.2.3.4") => ({ headers: key == null ? { "x-forwarded-fo
   const blocked = await resolveRole(req("owner-secret", "5.5.5.5"));
   assert.equal(blocked.role, null); assert.equal(blocked.blocked, true);
   assert.equal((await resolveRole(req("owner-secret", "6.6.6.6"))).role, "admin");
+  // Wi-Fi เดียวกันทั้งตึก (IP เดียว): แขกเดารหัสจากมือถือ 8 ครั้ง → มือถือแขกถูกบล็อก แต่เครื่องเคาน์เตอร์ยังเข้าได้
+  __reset();
+  for (let i = 0; i < MAX_FAILS; i++) await resolveRole(req("guess" + i, "7.7.7.7", "GuestPhone/1.0"));
+  assert.equal((await resolveRole(req("owner-secret", "7.7.7.7", "GuestPhone/1.0"))).blocked, true, "เครื่องที่เดาผิดครบต้องถูกบล็อก");
+  assert.equal((await resolveRole(req("staff-secret", "7.7.7.7", "FrontDesk/Chrome"))).role, "staff", "เครื่องเคาน์เตอร์บน Wi-Fi เดียวกันต้องไม่ถูกล็อกตาม");
+  // ล็อกอินสำเร็จไม่ล้างตัวนับ: เดาผิด 7 → สำเร็จ 1 → ผิดอีก 1 = ครบ 8 ต้องบล็อก
+  __reset();
+  for (let i = 0; i < MAX_FAILS - 1; i++) await resolveRole(req("guess" + i, "8.8.8.8", "Mixed/1.0"));
+  assert.equal((await resolveRole(req("owner-secret", "8.8.8.8", "Mixed/1.0"))).role, "admin");
+  await resolveRole(req("guess-last", "8.8.8.8", "Mixed/1.0"));
+  assert.equal((await resolveRole(req("owner-secret", "8.8.8.8", "Mixed/1.0"))).blocked, true, "ล็อกอินสำเร็จต้องไม่ล้างตัวนับการเดาผิด");
+  // สลับ User-Agent ทุกครั้งเพื่อหนีตัวนับต่อเครื่อง → ชนเพดานรวมต่อ IP
+  __reset();
+  await Promise.all(Array.from({ length: IP_MAX_FAILS }, (_, i) => resolveRole(req("guess" + i, "4.4.4.4", "Rotating/" + i))));
+  assert.equal((await resolveRole(req("owner-secret", "4.4.4.4", "Fresh/UA"))).blocked, true, "เดาผิดรวม 40 ครั้งจาก IP เดียว ต้องบล็อกทั้ง IP");
+  assert.equal((await resolveRole(req("owner-secret", "4.4.4.5", "Fresh/UA"))).role, "admin", "IP อื่นไม่กระทบ");
   // /api/migrate ใช้ตัวตรวจเดียวกัน: เจ้าของเท่านั้น
   delete process.env.DATABASE_URL;
   const migrate = require("../api/migrate.js");

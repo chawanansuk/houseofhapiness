@@ -175,5 +175,30 @@ const d = (off) => new Date(Date.now() + off * 86400000).toISOString().slice(0, 
   process.env.SHEET_WEBAPP_URL = ""; process.env.SHEET_TOKEN = "";
   global.fetch = async () => { throw new Error("fetch must not be called in db mode"); };
 
+  // 14) อีเมลยกเลิกจาก Booking.com ต้องถึงเว็บแขกโดยไม่ต้องมีใครเปิดหลังบ้าน:
+  //     คำขอเช็คห้องว่างกระตุ้นการซิงก์ชีตเอง → รอบถัดไปห้องที่ถูกยกเลิกกลับมาว่าง
+  const bdc = await realStore.addBooking({ id: "BDC-9100000001", source: "Booking.com", name: "Cancel By Mail", checkin: d(20), checkout: d(22), room_no: "709", status: "ยืนยันแล้ว" }, "script");
+  r = await call(availability, { query: { checkin: d(20), checkout: d(22) } });
+  const before = r.body.available;
+  process.env.SHEET_WEBAPP_URL = "https://sheet.fixture/exec"; process.env.SHEET_TOKEN = "t";
+  let sheetReads = 0;
+  global.fetch = async (u) => { sheetReads++; return { ok: true, status: 200, json: async () => (String(u).includes("action=site") ? { site: {}, rates: [] } : { bookings: [{ id: bdc, status: "ยกเลิก", note: "ยกเลิกตามอีเมล 2026-12-06 09:10" }], rooms: [], expenses: [], orders: [] }) }; };
+  await db.query("DELETE FROM site_settings WHERE key = '_sheet_sync_at'");
+  // อินสแตนซ์ใหม่ (ยังไม่เคยซิงก์) — เหมือนฟังก์ชันที่เพิ่งตื่นตอนกลางคืน
+  store.__setStore(store.createStore(async (sql, params) => { const q = await db.query(sql, params); return { rows: q.rows, rowCount: q.affectedRows != null ? q.affectedRows : q.rows.length }; }));
+  r = await call(availability, { query: { checkin: d(20), checkout: d(22) } });
+  for (let i = 0; i < 40 && (await realStore.listAll()).bookings.find((x) => x.id === bdc).status !== "ยกเลิก"; i++) await new Promise((ok) => setTimeout(ok, 25));
+  assert.ok(sheetReads >= 1, "เช็คห้องว่างต้องกระตุ้นการซิงก์ชีต (ไม่ต้องรอคนเปิดหลังบ้าน)");
+  assert.equal((await realStore.listAll()).bookings.find((x) => x.id === bdc).status, "ยกเลิก", "การยกเลิกจากอีเมลต้องเข้าฐานข้อมูล");
+  r = await call(availability, { query: { checkin: d(20), checkout: d(22) } });
+  assert.equal(r.body.available, before + 1, "ห้องที่ถูกยกเลิกต้องกลับมาว่างบนเว็บแขก");
+  const readsAfter = sheetReads;
+  await call(availability, { query: { checkin: d(20), checkout: d(22) } });
+  await new Promise((ok) => setTimeout(ok, 50));
+  assert.equal(sheetReads, readsAfter, "ภายใน 5 นาทีไม่ยิงชีตซ้ำ");
+  store.__setStore(realStore);
+  process.env.SHEET_WEBAPP_URL = ""; process.env.SHEET_TOKEN = "";
+  global.fetch = async () => { throw new Error("fetch must not be called in db mode"); };
+
   console.log("API DB-MODE TESTS PASSED");
 })().catch((e) => { console.error(e); process.exit(1); });

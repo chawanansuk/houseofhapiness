@@ -860,3 +860,6 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 
 /* แผ่นข้างรับโฟกัสเองตอนเปิด (tabindex=-1) — ไม่ต้องมีกรอบโฟกัสรอบทั้งแผ่น */
 .sheet:focus{outline:none}
+
+/* ป้ายจากอีเมล Booking.com ที่ต้องเปิด Extranet ตรวจ (แก้ไขการจอง · ขอยกเลิก) */
+.req.ota-flag{color:var(--dirty-ink);background:var(--dirty-bg);border-color:var(--dirty-line)}
