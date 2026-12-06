@@ -546,7 +546,8 @@ function createStore(query, opts) {
         const out = await this.syncFromSheet(list);
         // แท็บ Site/Rates: เจ้าของแก้ในชีตแล้วเว็บต้องอัปเดตตาม (ประกาศหน้าแรก/ราคา/เรทเทศกาล)
         if (site && !site.error) Object.assign(out, await this.syncSiteFromSheet(site));
-        if (out.added || out.backfilled || out.cancelled || out.orders) console.info(JSON.stringify({ event: "db_sync_from_sheet", ...out }));
+        // จดทุกรอบที่ซิงก์สำเร็จ (อย่างมาก 1 บรรทัดต่อ 2 นาที) — ไว้ตรวจย้อนหลังว่าการซิงก์เบื้องหลังวิ่งจริง แม้รอบนั้นไม่มีอะไรเปลี่ยน
+        console.info(JSON.stringify({ event: "db_sync_from_sheet", via: opts.via || "admin", ms: Date.now() - now, ...out }));
         return out;
       } catch (e) {
         lastSyncAt = now - interval + 30000; // ล้มเหลว → ลองใหม่ใน 30 วิ
