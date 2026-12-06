@@ -857,3 +857,6 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
   :root,:root[data-theme="dark"]{--ink:#000;--ink-2:#222;--ink-3:#444;--ink-4:#777;--surface:#fff;--surface-2:#fff;--surface-3:#eee;--bg:#fff;--line:#999;--line-2:#999;--line-soft:#ccc;--brand-tint:#fff;--brand-strong:#000;
     --arr-bg:#fff;--arr-ink:#000;--arr-line:#999;--dep-bg:#fff;--dep-ink:#000;--dep-line:#999;--dirty-bg:#fff;--dirty-ink:#000;--dirty-line:#999}
 }
+
+/* แผ่นข้างรับโฟกัสเองตอนเปิด (tabindex=-1) — ไม่ต้องมีกรอบโฟกัสรอบทั้งแผ่น */
+.sheet:focus{outline:none}

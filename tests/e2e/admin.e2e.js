@@ -48,7 +48,17 @@ resetDB();
 const updates = [];
 // จำลองพฤติกรรมจริงของ Apps Script: รอบอ่านถัดจากการเขียน room_no อาจได้ค่าเก่ากลับมา 1 ครั้ง
 let staleNext = null;
+// คุมเซิร์ฟเวอร์จำลอง: ตอบช้า (เทสต์กดซ้ำ) · ให้คำสั่งบางชนิดล้มเหลว (เทสต์แจ้งผลตรงความจริง)
+let slowMs = 0;
+const failActs = new Set();
 const MIME = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".webmanifest":"application/json", ".woff2":"font/woff2" };
+function apply(j){
+  if (j.action === "update") { const b = DB.bookings.find((x) => x.id === j.id); if (b && j.fields) { if ("room_no" in j.fields) staleNext = { id: b.id, room_no: b.room_no }; Object.assign(b, j.fields); } }
+  if (j.action === "roomclean") { const r = DB.rooms.find((x) => x.room === j.room); if (r) { r.clean = j.clean; if (j.note !== undefined) r.note = j.note; } }
+  if (j.action === "add") DB.bookings.push({ ...j, id: j.id || "WEB-E2E-NEW", rooms: j.rooms || 1 });
+  if (j.action === "expadd") DB.expenses.push({ ...j, id: "EXP-E2E-1" });
+  if (j.action === "orderupdate") { const o = DB.orders.find((x) => x.id === j.id); if (o && j.fields) Object.assign(o, j.fields); }
+}
 const server = http.createServer((req, res) => {
   const url = req.url.split("?")[0];
   if (url === "/api/data") {
@@ -65,11 +75,9 @@ const server = http.createServer((req, res) => {
     req.on("end", () => {
       let j = {}; try { j = JSON.parse(body); } catch {}
       updates.push(j);
-      if (j.action === "update") { const b = DB.bookings.find((x) => x.id === j.id); if (b && j.fields) { if ("room_no" in j.fields) staleNext = { id: b.id, room_no: b.room_no }; Object.assign(b, j.fields); } }
-      if (j.action === "roomclean") { const r = DB.rooms.find((x) => x.room === j.room); if (r) { r.clean = j.clean; if (j.note !== undefined) r.note = j.note; } }
-      if (j.action === "add") DB.bookings.push({ ...j, id: j.id || "WEB-E2E-NEW", rooms: j.rooms || 1 });
-      if (j.action === "expadd") DB.expenses.push({ ...j, id: "EXP-E2E-1" });
-      if (j.action === "orderupdate") { const o = DB.orders.find((x) => x.id === j.id); if (o && j.fields) Object.assign(o, j.fields); }
+      if (failActs.has(j.action)) { res.statusCode = 503; res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify({ ok: false, error: "db-unavailable" })); }
+      if (slowMs) { const wait = slowMs; return setTimeout(() => { apply(j); res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ ok: true, saved: true, id: j.id || "WEB-E2E-NEW" })); }, wait); }
+      apply(j);
       res.setHeader("Content-Type", "application/json");
       res.end(JSON.stringify({ ok: true, saved: true, id: j.id || "WEB-E2E-NEW" }));
     });
@@ -689,6 +697,123 @@ const server = http.createServer((req, res) => {
   check("ไม่มี JavaScript error ใน flow เลยวันเข้า/เก็บถาวร/นำเข้า", ltErr.length === 0);
   if (ltErr.length) console.log(ltErr.join("\n"));
   await lt.close();
+
+  /* ── รอบแก้บั๊กหลังบ้าน ข้อ 21–27 ── */
+  resetDB(); staleNext = null;
+  DB.bookings.find((b) => b.id === "BDC-2008").note = "อ่านวันที่จากอีเมลไม่ได้ — เปิดแอป Pulse ยืนยันวันจริง";
+  DB.orders.push({ id: "RS-9", created: today + " 07:00", name: "Kenji Watanabe", room: "709", date: today, time: "08:00", items: "ชาไทย × 1 — ฿40", total: "40", paid: "40", note: "", status: "ส่งแล้ว" });
+  const bx = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "th-TH", acceptDownloads: true })).newPage();
+  const bxErr = [];
+  bx.on("pageerror", (e) => bxErr.push(String(e)));
+  await login(bx, "x");
+
+  // 27) ตัวเลขห้องว่างใช้ 15 ห้องที่ขายจริงทุกจุด
+  check("ข้อ 27: หัวการ์ดสถานะบ้านนับจาก 15 ห้อง", (await bx.locator("#houseSub").innerText()).includes("จาก 15 ห้อง"));
+  check("ข้อ 27: แถบสัปดาห์นับ /15", /\/15/.test(await bx.locator("#week").innerText()) && !/\/18/.test(await bx.locator("#week").innerText()));
+  const freeTxt = ((await bx.locator("#houseSub").innerText()).match(/ว่างคืนนี้ (\d+)/) || [])[1];
+  check("ข้อ 27: เมนูข้างบอกห้องว่างเลขเดียวกับหัวการ์ด (ฐาน 15)", !!freeTxt && (await bx.locator("#navRoomsCnt").innerText()).trim() === `${freeTxt} ว่าง` && Number(freeTxt) <= 15);
+
+  // 24) ปิดแผ่นแล้วปุ่มในแผ่นต้องกดไม่ได้
+  check("ข้อ 24: ตอนยังไม่เปิด แผ่นข้างเป็น inert", await bx.evaluate(() => document.getElementById("sheet").inert === true));
+  await bx.evaluate(() => openRoom("709"));
+  await bx.waitForTimeout(300);
+  check("ข้อ 24: เปิดแผ่นแล้วโฟกัสอยู่ในแผ่น และแผ่นไม่ inert", await bx.evaluate(() => { const s = document.getElementById("sheet"); return !s.inert && s.contains(document.activeElement); }));
+  await bx.locator('#sheet [data-act="checkout"]').focus();
+  let b0 = updates.length;
+  await bx.keyboard.press("Escape");
+  await bx.waitForTimeout(300);
+  await bx.keyboard.press("Enter");
+  await bx.keyboard.press("Space");
+  await bx.waitForTimeout(400);
+  check("ข้อ 24: ปิดแผ่นแล้วกด Enter/Space ไม่เช็คเอาต์แขก", updates.length === b0);
+  check("ข้อ 24: ปิดแล้วแผ่นกลับเป็น inert และโฟกัสไม่ค้างในแผ่น", await bx.evaluate(() => { const s = document.getElementById("sheet"); return s.inert && !s.contains(document.activeElement); }));
+
+  // 21) กดสร้างซ้ำระหว่างรอ = ได้รายการเดียว
+  slowMs = 500;
+  await bx.click("#newBtn");
+  await bx.waitForTimeout(300);
+  await bx.fill("#fName", "Double Tap Guest");
+  b0 = updates.length;
+  await bx.evaluate(() => { const b = document.querySelector('[data-act="save-new"]'); b.click(); b.click(); b.click(); });
+  await bx.waitForTimeout(1500);
+  check("ข้อ 21: กดสร้างการจอง 3 ครั้งติด = ส่ง add ครั้งเดียว", updates.slice(b0).filter((u) => u.action === "add").length === 1);
+  await bx.evaluate(() => { location.hash = "#money"; });
+  await bx.waitForTimeout(400);
+  await bx.click("#expAdd");
+  await bx.waitForTimeout(300);
+  await bx.fill("#eAmt", "99999");
+  b0 = updates.length;
+  await bx.evaluate(() => { const b = document.querySelector('[data-act="save-expense"]'); b.click(); b.click(); });
+  await bx.waitForTimeout(1500);
+  check("ข้อ 21: กดบันทึกรายจ่าย 2 ครั้งติด = ส่ง expadd ครั้งเดียว", updates.slice(b0).filter((u) => u.action === "expadd").length === 1);
+  slowMs = 0;
+
+  // 26) CSV สรุปเดือนตรงกับหน้าจอ
+  check("ข้อ 26: เลขติดลบล้วนไม่ถูกเติม ' (รวมยอดใน Excel ได้) แต่ข้อความขึ้นต้น - หรือ = ยังถูกกัน",
+    await bx.evaluate(() => safeCsvCell(-4200) === "-4200" && safeCsvCell("-12.5") === "-12.5" && safeCsvCell("-cmd|x") === "'-cmd|x" && safeCsvCell("=1+1") === "'=1+1"));
+  const [dl] = await Promise.all([bx.waitForEvent("download"), bx.click("#sumCsv")]);
+  const csvTxt = fs.readFileSync(await dl.path(), "utf8");
+  const rowOf = (label) => (csvTxt.split("\r\n").find((l) => l.startsWith(label)) || "").split(",");
+  const tileIncome = (await bx.locator("#moneyTiles .tile .val").first().innerText()).replace(/[^0-9-]/g, "");
+  check("ข้อ 26: CSV มีรายรับรูมเซอร์วิส ฿40", rowOf("รายรับรูมเซอร์วิส")[2] === "40");
+  check("ข้อ 26: รายรับรวมใน CSV เท่ากับตัวเลขบนหน้าจอ", rowOf("รายรับรวม")[2] === tileIncome && Number(tileIncome) > 40);
+  check("ข้อ 26: คงเหลือติดลบเป็นตัวเลข ไม่มี ' นำหน้า", /^-\d+$/.test(rowOf("คงเหลือ")[2] || ""));
+  check("ข้อ 26: CSV บอกคืนตามปฏิทินและอัตราเข้าพัก", csvTxt.includes("คืนที่มีแขกพักในเดือนนี้ (ตามปฏิทิน)") && csvTxt.includes("อัตราเข้าพัก (%)"));
+
+  // 22) เติมชื่อ/วัน พร้อมพิมพ์โน้ต: โน้ตที่พิมพ์ต้องอยู่ ลบเฉพาะคำเตือนของระบบ
+  await bx.evaluate(() => { location.hash = "#today"; });
+  await bx.waitForTimeout(400);
+  await bx.evaluate(() => openEdit("BDC-2008"));
+  await bx.waitForTimeout(300);
+  await bx.fill("#fName", "Nora Fix");
+  await bx.fill("#fOut", d(6));
+  await bx.fill("#fNote", "อ่านวันที่จากอีเมลไม่ได้ — เปิดแอป Pulse ยืนยันวันจริง | แพ้ถั่ว ขอห้องชั้นล่าง");
+  b0 = updates.length;
+  await bx.click('[data-act="save-edit"]');
+  await bx.waitForTimeout(700);
+  const ed = updates.slice(b0).find((u) => u.id === "BDC-2008");
+  check("ข้อ 22: โน้ตที่พนักงานพิมพ์ยังอยู่ คำเตือนของระบบหายไป", !!ed && ed.fields.note === "แพ้ถั่ว ขอห้องชั้นล่าง" && ed.fields.status === "ยืนยันแล้ว");
+
+  // 25) แจ้งคิวแม่บ้านล้มเหลวต้องบอกตามจริง
+  failActs.add("roomclean");
+  await bx.locator('#g-dep [data-act="checkout"][data-id="BDC-2003"]').click();
+  await bx.waitForTimeout(900);
+  const coToast = await bx.locator("#toast").innerText();
+  check("ข้อ 25: เช็คเอาต์ได้แต่แจ้งคิวแม่บ้านพลาด → ข้อความบอกว่าไม่สำเร็จ (ไม่ขึ้นว่าเข้าคิวแล้ว)", /ไม่สำเร็จ/.test(coToast) && !/เข้าคิวทำความสะอาด/.test(coToast) && (await bx.locator("#toast").getAttribute("class")).includes("err"));
+  const doneBtn = bx.locator('[data-act="clean-done"][data-no="716"]').first();
+  await doneBtn.click();
+  await bx.waitForTimeout(700);
+  check("ข้อ 25: กดสะอาดแล้วไม่สำเร็จ → ปุ่มกลับมากดใหม่ได้", await doneBtn.isEnabled());
+  failActs.clear();
+  b0 = updates.length;
+  await doneBtn.click();
+  await bx.waitForTimeout(700);
+  check("ข้อ 25: กดซ้ำหลังระบบกลับมา → บันทึกห้อง 716 สะอาด", updates.slice(b0).some((u) => u.action === "roomclean" && u.room === "716" && u.clean === "สะอาด"));
+
+  // 23) ไทม์ไลน์: จับขอบขวาแล้วขยับนิดเดียวต้องไม่เปลี่ยนวันออก
+  await bx.evaluate(() => { location.hash = "#timeline"; });
+  await bx.waitForTimeout(500);
+  const bar = bx.locator('#tl .bar[data-id="BDC-2006"]');
+  await bar.scrollIntoViewIfNeeded();
+  const cellW = await bx.evaluate(() => Number(document.getElementById("tl").dataset.cell));
+  let bb = await bar.boundingBox();
+  const rx = bb.x + bb.width - 5, ry = bb.y + bb.height / 2;
+  b0 = updates.length;
+  await bx.mouse.move(rx, ry); await bx.mouse.down(); await bx.mouse.move(rx + 10, ry, { steps: 4 }); await bx.mouse.up();
+  await bx.waitForTimeout(500);
+  check("ข้อ 23: ลากขอบขวาแค่ 10px → ไม่บันทึกอะไร", updates.length === b0);
+  bb = await bar.boundingBox();
+  const rx2 = bb.x + bb.width - 5;
+  await bx.mouse.move(rx2, ry); await bx.mouse.down(); await bx.mouse.move(rx2 + cellW, ry, { steps: 8 });
+  const tagTxt = await bx.locator(".drag-tag").innerText();
+  await bx.mouse.up();
+  await bx.waitForTimeout(700);
+  const rz = updates.slice(b0).find((u) => u.id === "BDC-2006");
+  check("ข้อ 23: ลากไป 1 ช่องวัน → วันออกเลื่อน 1 วันพอดี (ไม่ใช่ 2)", !!rz && rz.fields.checkout === d(7));
+  check("ข้อ 23: ป้ายระหว่างลากบอกวันใหม่และวันเดิม", /เดิม/.test(tagTxt));
+  check("ไม่มี JavaScript error ในรอบแก้บั๊กข้อ 21–27", bxErr.length === 0);
+  if (bxErr.length) console.log(bxErr.join("\n"));
+  await bx.close();
 
   await dt.close();
   await browser.close();
