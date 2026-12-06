@@ -416,7 +416,7 @@ const state = {
   assign:null, roomFilter:'all',
   calMonth: null, calDay: null,
   bkStatus:'all', bkSource:'', bkRange:'upcoming', bkCancel:false,
-  expMonth: null, hkFlag: false, archiveDays: 30,
+  expMonth: null, hkFlag: false, archiveDays: 30, planDays: 7,
 };
 const role = () => (DATA && DATA.role) || 'admin';
 const isStaff = () => role() === 'staff';
@@ -536,7 +536,7 @@ async function afterAction(localMutate, msg){
 }
 
 /* ---------- navigation ---------- */
-const VIEWS = { today:['วันนี้',''], orders:['รูมเซอร์วิส','ออเดอร์จากเว็บ · จ่ายเงินสดตอนส่ง'], timeline:['ไทม์ไลน์','ผังการเข้าพักรายห้อง'], rooms:['ผังห้อง','สถานะห้องตอนนี้ · แตะห้องเพื่อจัดการ'], calendar:['ปฏิทิน','ความหนาแน่นผู้เข้าพักรายเดือน'], bookings:['รายการจอง',''], money:['รายรับ-รายจ่าย','เฉพาะเจ้าของ'] };
+const VIEWS = { today:['วันนี้',''], orders:['รูมเซอร์วิส','ออเดอร์จากเว็บ · จ่ายเงินสดตอนส่ง'], timeline:['ไทม์ไลน์','ผังการเข้าพักรายห้อง'], rooms:['ผังห้อง','สถานะห้องตอนนี้ · แตะห้องเพื่อจัดการ'], calendar:['ปฏิทิน','ความหนาแน่นผู้เข้าพักรายเดือน'], bookings:['รายการจอง',''], money:['รายรับ-รายจ่าย','เฉพาะเจ้าของ'], plan:['แผนแม่บ้าน','ห้องเข้า-ออกล่วงหน้า · ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู'] };
 function go(v){ if(v==='money' && isStaff()) v='today'; if(v==='clean') v='today'; /* หน้าแม่บ้านยุบเข้าหน้าวันนี้แล้ว */ state.view = v; try { if(location.hash !== '#'+v) history.replaceState(null,'','#'+v); } catch(e){} render(); window.scrollTo({top:0}); }
 function renderNav(){
   const q = todayQueue();
@@ -580,7 +580,7 @@ function render(){
   if (!DATA) return;
   renderNav(); renderHead();
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id==='view-'+state.view));
-  ({ today:renderToday, orders:renderOrdersPage, timeline:renderTimeline, rooms:renderRooms, calendar:renderCalendar, bookings:renderBookings, money:renderMoney })[state.view]();
+  ({ today:renderToday, orders:renderOrdersPage, timeline:renderTimeline, rooms:renderRooms, calendar:renderCalendar, bookings:renderBookings, money:renderMoney, plan:renderPlan })[state.view]();
   paintIcons($('appView'));
 }
 
@@ -1396,8 +1396,91 @@ async function deleteExpense(id){
   await afterAction(() => { DATA.expenses = (DATA.expenses||[]).filter(x => x.id !== id); }, 'ลบรายจ่ายแล้ว');
 }
 function openMore(){
-  const items = [['timeline','ไทม์ไลน์','timeline'],['calendar','ปฏิทิน','calendar'],['bookings','รายการจอง','list']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet']]);
+  const items = [['plan','แผนแม่บ้าน (ล่วงหน้า)','broom'],['timeline','ไทม์ไลน์','timeline'],['calendar','ปฏิทิน','calendar'],['bookings','รายการจอง','list']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet']]);
   openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button>${isStaff() ? '' : `<button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
+}
+
+/* ---------- แผนแม่บ้านล่วงหน้า: ห้องออก/เข้า/พักต่อ รายวัน — ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู ---------- */
+const BED_LABEL = { dbl:'เตียงใหญ่', twin:'2 เตียง', none:'ยังไม่จัดห้อง' };
+// การจอง 1 รายการ → รายห้อง (การจองหลายห้องระบุเลขห้องได้ห้องเดียว ห้องที่เหลือ = ยังไม่จัดห้อง)
+function planUnits(b){
+  const no = String(b.room_no||'').trim(), r = no ? roomOf(no) : null;
+  const first = { b, no, label: no ? roomLabel(no) : '', bed: no ? (r && r.twin ? 'twin' : 'dbl') : 'none' };
+  return [first].concat(Array.from({ length: roomsCount(b) - 1 }, () => ({ b, no:'', label:'', bed:'none' })));
+}
+function planDay(d){
+  const dated = b => active(b) && isYMD(b.checkin);
+  // ออกวันนี้ที่กดเช็คเอาต์ไปแล้วยังนับ (ผ้าชุดนั้นต้องเปลี่ยนวันนี้) · วันถัดไปนับเฉพาะที่ยังไม่ออก
+  const outs = BOOKINGS.filter(b => dated(b) && effCheckout(b) === d && (!isCheckedOut(b) || d === TODAY)).flatMap(planUnits);
+  const ins = BOOKINGS.filter(b => dated(b) && b.checkin === d && !isCheckedOut(b)).flatMap(planUnits);
+  const stay = BOOKINGS.filter(b => coversNight(b, d) && b.checkin < d).reduce((n, b) => n + roomsCount(b), 0);
+  const inRooms = new Set(ins.map(u => u.no).filter(Boolean));
+  outs.forEach(u => { u.rush = !!u.no && inRooms.has(u.no); u.done = isCheckedOut(u.b); u.guess = !isYMD(u.b.checkout); });
+  const beds = { dbl:0, twin:0, none:0 }; outs.forEach(u => beds[u.bed]++);
+  const byRoom = (a, b) => (a.no ? 0 : 1) - (b.no ? 0 : 1) || String(a.label).localeCompare(String(b.label), 'th', { numeric:true });
+  return { d, outs: outs.sort(byRoom), ins: ins.sort(byRoom), stay, beds, rush: outs.filter(u => u.rush).length };
+}
+function planData(){
+  const days = Array.from({ length: state.planDays }, (_, i) => planDay(addDays(TODAY, i)));
+  const beds = { dbl:0, twin:0, none:0 }; days.forEach(x => Object.keys(beds).forEach(k => beds[k] += x.beds[k]));
+  const totalOut = days.reduce((n, x) => n + x.outs.length, 0);
+  const peak = days.reduce((m, x) => x.outs.length > m.outs.length ? x : m, days[0]);
+  return { days, beds, totalOut, peak, rush: days.reduce((n, x) => n + x.rush, 0), undated: BOOKINGS.filter(undated).length };
+}
+const bedLine = beds => ['dbl','twin','none'].filter(k => beds[k]).map(k => `${BED_LABEL[k]} ${beds[k]}`).join(' · ');
+function renderPlan(){
+  const P = planData(), n = state.planDays;
+  const chip = (u, kind) => {
+    const g = String(u.b.guests||'').trim();
+    const tags = [u.bed === 'twin' ? '2 เตียง' : '', g ? `${g} คน` : '', kind === 'out' && u.rush ? 'เข้าต่อวันนี้' : '', kind === 'out' && u.done ? 'ออกแล้ว' : '', kind === 'out' && u.guess ? 'ไม่ทราบวันออก' : ''].filter(Boolean);
+    return `<button class="plan-chip ${u.bed} ${kind === 'out' && u.rush ? 'rush' : ''} ${kind === 'out' && u.done ? 'done' : ''}" data-act="open-booking" data-id="${esc(u.b.id)}" title="${esc(displayName(u.b))}"><b>${u.no ? esc(u.label) : 'ยังไม่จัดห้อง'}</b>${tags.length ? `<span>${esc(tags.join(' · '))}</span>` : ''}</button>`;
+  };
+  const dayRow = x => `<div class="plan-day ${x.d === TODAY ? 'today' : ''} ${dow(x.d) === 0 || dow(x.d) === 6 ? 'we' : ''}" data-d="${x.d}">
+      <div class="plan-date"><b>${TH_DOW_AB[dow(x.d)]} ${fmtD(x.d)}</b><span>${x.d === TODAY ? 'วันนี้' : relDay(x.d)}</span></div>
+      <div class="plan-nums"><div class="out"><b>${x.outs.length}</b><span>ออก</span></div><div class="in"><b>${x.ins.length}</b><span>เข้า</span></div><div><b>${x.stay}</b><span>พักต่อ</span></div></div>
+      <div class="plan-rooms">
+        ${x.outs.length ? `<div class="plan-line"><span class="lbl">ออก</span><div class="chips">${x.outs.map(u => chip(u, 'out')).join('')}</div></div>` : ''}
+        ${x.ins.length ? `<div class="plan-line"><span class="lbl">เข้า</span><div class="chips">${x.ins.map(u => chip(u, 'in')).join('')}</div></div>` : ''}
+        ${!x.outs.length && !x.ins.length ? `<div class="faint plan-none">ไม่มีห้องเข้า-ออก</div>` : ''}
+        ${x.outs.length ? `<div class="plan-beds">ผ้าที่ต้องเปลี่ยน: ${esc(bedLine(x.beds))}${x.rush ? ` · <b>เข้าต่อวันเดียวกัน ${x.rush} ห้อง (ต้องเสร็จก่อน 14:00)</b>` : ''}</div>` : ''}
+      </div>
+    </div>`;
+  $('planPage').innerHTML = `
+    <div class="plan-tools">
+      <div class="seg" role="group" aria-label="ช่วงวัน">${[7,14].map(d => `<button data-act="plan-days" data-d="${d}" class="${n===d?'on':''}">${d} วัน</button>`).join('')}</div>
+      <span class="grow"></span>
+      <button class="btn" data-act="plan-copy">${ic('copy')}คัดลอกส่ง LINE</button>
+      <button class="btn" data-act="plan-print">${ic('printer')}พิมพ์</button>
+    </div>
+    <div class="team-stats plan-stats">
+      <div><b>${P.totalOut}</b><span>ห้องออกรวม ${n} วัน${P.totalOut ? ` · ${esc(bedLine(P.beds))}` : ''}</span></div>
+      <div><b>${P.peak.outs.length ? `${TH_DOW_AB[dow(P.peak.d)]} ${fmtD(P.peak.d)}` : '—'}</b><span>${P.peak.outs.length ? `วันที่ออกมากที่สุด · ${P.peak.outs.length} ห้อง` : 'ยังไม่มีห้องออกในช่วงนี้'}</span></div>
+      <div><b>${P.rush}</b><span>ห้องที่ออกแล้วมีแขกเข้าต่อวันเดียวกัน</span></div>
+    </div>
+    ${P.undated ? `<div class="notebox2" style="margin-top:12px">มี ${P.undated} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป${isStaff() ? ' แจ้งเจ้าของให้นำเข้าไฟล์ Booking' : ` <button data-act="open-import">นำเข้าไฟล์ Booking</button>`}</div>` : ''}
+    <div class="card plan-list">${P.days.map(dayRow).join('')}</div>
+    <p class="faint plan-foot">นับจากการจองในระบบ ณ ตอนนี้ · การจองใหม่ แขกพักต่อ หรือออกก่อนกำหนดจะเปลี่ยนตัวเลข เปิดดูซ้ำทุกเช้า · แตะเลขห้องเพื่อดูการจอง</p>`;
+}
+function buildPlanText(){
+  const P = planData(), n = state.planDays, L = [];
+  L.push(`🧺 แผนแม่บ้าน ${n} วัน (${fmtD(P.days[0].d)} – ${fmtD(P.days[n-1].d)})`);
+  P.days.forEach(x => {
+    L.push('');
+    L.push(`${TH_DOW_AB[dow(x.d)]} ${fmtD(x.d)}${x.d === TODAY ? ' (วันนี้)' : ''} · ออก ${x.outs.length} · เข้า ${x.ins.length} · พักต่อ ${x.stay}`);
+    const rooms = us => { const named = us.filter(u => u.no).map(u => u.label + (u.bed === 'twin' ? ' (2 เตียง)' : '') + (u.rush ? ' *' : '')), none = us.filter(u => !u.no).length; return named.concat(none ? [`ยังไม่จัดห้อง ${none}`] : []).join(', '); };
+    if (x.outs.length) L.push(`  ออก: ${rooms(x.outs)}`);
+    if (x.ins.length) L.push(`  เข้า: ${rooms(x.ins.map(u => ({ ...u, rush:false })))}`);
+    if (x.rush) L.push(`  * เข้าต่อวันเดียวกัน ${x.rush} ห้อง ต้องเสร็จก่อน 14:00`);
+  });
+  L.push('');
+  L.push(`รวมห้องออก ${n} วัน: ${P.totalOut} ห้อง${P.totalOut ? ` (${bedLine(P.beds)})` : ''}`);
+  if (P.undated) L.push(`หมายเหตุ: มี ${P.undated} การจองที่ยังไม่มีวันที่ ตัวเลขอาจขาด`);
+  return L.join('\n');
+}
+function openPlanText(){
+  openSheet({ title: 'แผนแม่บ้านล่วงหน้า', sub: '<span class="faint">คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้</span>',
+    body: `<div class="f"><textarea id="sumBox" rows="16" style="min-height:320px;font-family:var(--mono);font-size:12.5px;line-height:1.5">${esc(buildPlanText())}</textarea></div>`,
+    foot: `<button class="btn primary" data-act="copy-sum">${ic('copy')}คัดลอก</button>${navigator.share ? `<button class="btn" data-act="share-sum">${ic('share')}แชร์</button>` : ''}<button class="btn" data-act="close-sheet">ปิด</button>` });
 }
 
 /* ---------- การใช้งานของทีม (เจ้าของเท่านั้น) — นับจากการกดบันทึกใน audit_log ไม่นับการเปิดดู ---------- */
@@ -1807,6 +1890,9 @@ document.addEventListener('click', e => {
   else if(act==='close-sheet') closeSheet();
   else if(act==='summary'){ e.stopPropagation(); openSummary(); }
   else if(act==='team'){ e.stopPropagation(); openTeam(); }
+  else if(act==='plan-days'){ state.planDays = Number(el.dataset.d) === 14 ? 14 : 7; renderPlan(); paintIcons($('view-plan')); }
+  else if(act==='plan-copy'){ openPlanText(); }
+  else if(act==='plan-print'){ window.print(); }
   else if(act==='open-order'){ e.stopPropagation(); openOrder(id); }
   else if(act==='orders-all'){ e.stopPropagation(); openOrdersAll(); }
   else if(act==='order-confirm'){ e.stopPropagation(); setOrder(id, { status:'ยืนยันแล้ว' }, 'ยืนยันออเดอร์แล้ว — อย่าลืมตอบแขกในแชท'); }

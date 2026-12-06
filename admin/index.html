@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/assets/fonts.css">
-<link rel="stylesheet" href="app.css?v=36">
+<link rel="stylesheet" href="app.css?v=37">
 </head>
 <body>
 
@@ -63,6 +63,7 @@
         <a href="#orders" data-view="orders"><span class="ic" data-ic="bell"></span>รูมเซอร์วิส<span class="cnt" id="navOrdCnt"></span></a>
         <a href="#timeline" data-view="timeline"><span class="ic" data-ic="timeline"></span>ไทม์ไลน์</a>
         <a href="#rooms" data-view="rooms"><span class="ic" data-ic="grid"></span>ผังห้อง<span class="cnt" id="navRoomsCnt"></span></a>
+        <a href="#plan" data-view="plan"><span class="ic" data-ic="broom"></span>แผนแม่บ้าน</a>
       </div>
       <div class="nav-group">
         <div class="nav-label">ข้อมูล</div>
@@ -121,7 +122,7 @@
               <div class="card-b" id="house"></div>
             </div>
             <div class="card" id="g-dirty">
-              <div class="card-h"><h2>แม่บ้าน</h2><span class="sub" id="hkSub"></span><span class="grow"></span><button class="btn ghost sm" data-act="hk-toggle" id="hkToggle" title="แจ้งห้องที่ต้องทำความสะอาดเพิ่ม"><span class="ic" data-ic="broom"></span>แจ้งห้อง</button></div>
+              <div class="card-h"><h2>แม่บ้าน</h2><span class="sub" id="hkSub"></span><span class="grow"></span><button class="btn ghost sm" data-go="plan" title="ห้องเข้า-ออกล่วงหน้า 7-14 วัน">แผนล่วงหน้า <span class="ic" data-ic="arrow"></span></button><button class="btn ghost sm" data-act="hk-toggle" id="hkToggle" title="แจ้งห้องที่ต้องทำความสะอาดเพิ่ม"><span class="ic" data-ic="broom"></span>แจ้งห้อง</button></div>
               <div id="hkList"></div>
               <div class="card-b hide" id="hkFlag"></div>
             </div>
@@ -141,6 +142,11 @@
       <!-- ================= ROOM SERVICE ================= -->
       <section class="view" id="view-orders">
         <div class="card" id="ordersPage"></div>
+      </section>
+
+      <!-- ================= HOUSEKEEPING PLAN ================= -->
+      <section class="view" id="view-plan">
+        <div id="planPage"></div>
       </section>
 
       <section class="view" id="view-timeline">
@@ -284,6 +290,6 @@
 <div class="assign-bar" id="assignBar"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=36"></script>
+<script src="app.js?v=37"></script>
 </body>
 </html>
