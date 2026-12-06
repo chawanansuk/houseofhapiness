@@ -91,6 +91,9 @@ module.exports = async (req, res) => {
   if (dbEnabled()) {
     try {
       const id = await getStore().addBooking(row, "web");
+      // คำขอนี้เป็นฉบับแก้ไขของคำขอก่อนหน้าจากหน้าเดียวกัน → เลิกกันห้องของฉบับเก่า (ล้มเหลวก็ไม่กระทบการบันทึกฉบับใหม่)
+      const replaces = clean(b.replaces, 60);
+      if (replaces) await getStore().supersedeWebRequest(replaces, id, { phone: row.phone, name: row.name }).catch(() => {});
       console.info(JSON.stringify({ event: "booking_saved", bookingId: String(id) }));
       return res.status(201).json({ ok: true, saved: true, id: String(id) });
     } catch (e) {

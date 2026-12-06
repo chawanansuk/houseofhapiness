@@ -2012,3 +2012,7 @@ details.m-fold { background: none; border: 0; border-radius: 0; padding: 0; marg
 /* U3 หน้าแรก: ตัวเลข 4 ช่องบนจอแคบเรียง 2×2 (เดิม 3 คอลัมน์ ช่องที่ 4 ตกบรรทัดเดี่ยว) */
 @media (max-width: 480px) { #numbers.proof .numband { grid-template-columns: repeat(2, 1fr); gap: 0.9rem 0.4rem; } }
 @media (max-width: 640px) { .bk-step-card { align-items: center; } }
+
+/* ปุ่มกลับขึ้นบน: หน้าที่มีปุ่มแชทลอย ให้อยู่เหนือปุ่มแชท (ปุ่มแชทสูง 54px + ระยะห่าง) */
+.to-top.above-fab { bottom: calc(4.6rem + 66px); }
+@media (min-width: 761px) { .to-top.above-fab { bottom: calc(1.2rem + 66px); } }

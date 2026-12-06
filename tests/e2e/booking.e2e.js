@@ -27,6 +27,8 @@ const server = http.createServer((req, res) => {
     res.writeHead(200, { "Content-Type": "application/json" });
     // วันเต็ม (เช็คอิน +20) → ตอบ full พร้อมวันใกล้เคียง (+23 ถึง +25)
     if (q.get("checkin") === ymd(20)) return res.end(JSON.stringify({ ok: true, demo: false, total: 20, available: 0, nights: 2, full: true, alternatives: q.get("suggest") === "1" ? [{ checkin: ymd(23), checkout: ymd(25) }] : undefined }));
+    // เหลือห้องเดียว (เช็คอิน +40) — ใช้ทดสอบคำเตือนเมื่อขอห้องมากกว่าที่ว่าง
+    if (q.get("checkin") === ymd(40)) return res.end(JSON.stringify({ ok: true, demo: false, total: 15, available: 1, nights: 2, full: false }));
     return res.end(JSON.stringify({ ok: true, demo: false, total: 20, available: 9, nights: 2, full: false }));
   }
   if (p === "/api/site") {
@@ -42,9 +44,11 @@ const server = http.createServer((req, res) => {
     let body = "";
     req.on("data", (c) => (body += c));
     req.on("end", () => {
-      try { bookCalls.push(JSON.parse(body)); } catch { bookCalls.push({ parseError: body }); }
+      let j = null;
+      try { j = JSON.parse(body); bookCalls.push(j); } catch { bookCalls.push({ parseError: body }); }
+      if (j && j.name === "HANG") return; // จำลองเน็ตค้าง: ไม่ตอบเลย
       res.writeHead(201, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ ok: true, saved: true, id: "WEB-E2E-1" }));
+      res.end(JSON.stringify({ ok: true, saved: true, id: "WEB-E2E-" + bookCalls.length }));
     });
     return;
   }
@@ -189,6 +193,71 @@ async function launch() {
   assert.equal(await page.inputValue("#checkout"), ymd(25));
   await page.waitForSelector("#availBadge.ok");
   ok("ห้องเต็ม: เสนอวันใกล้เคียง กดแล้วเปลี่ยนวันและเช็คใหม่เป็นว่าง");
+
+  // ── วันย้อนหลัง · พักเกิน 30 คืน · ขอห้องมากกว่าที่ว่าง · คำขอฉบับแก้ไข · เน็ตค้าง · สลับภาษาไม่ทำข้อมูลหาย ──
+  const v = await (await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "th-TH" })).newPage();
+  v.on("dialog", (dlg) => dlg.dismiss());
+  await v.goto(`${BASE}/booking.html?room=std`, { waitUntil: "networkidle" });
+  await v.fill("#name", "E2E ตรวจวัน"); await v.fill("#phone", "0812345678");
+  const setDates = async (a, b) => { await v.fill("#checkin", a); await v.dispatchEvent("#checkin", "change"); await v.fill("#checkout", b); await v.dispatchEvent("#checkout", "change"); };
+  await setDates(ymd(-3), ymd(1));
+  assert.equal(await v.getAttribute("#btnLine", "aria-disabled"), "true", "วันเช็คอินย้อนหลังต้องส่งคำขอไม่ได้");
+  assert.ok((await v.textContent("#readyHint")).includes("ผ่านมาแล้ว") && (await v.textContent("#availBadge")).includes("ผ่านมาแล้ว"), "ต้องบอกเหตุผลว่าวันเช็คอินผ่านมาแล้ว");
+  await setDates(ymd(5), ymd(45));
+  assert.equal(await v.getAttribute("#btnLine", "aria-disabled"), "true", "พักเกิน 30 คืนต้องส่งคำขอไม่ได้");
+  assert.ok((await v.textContent("#availBadge")).includes("30 คืน"), "ต้องบอกว่ารับไม่เกิน 30 คืน ไม่ใช่ 'ระบบขัดข้อง'");
+  ok("วันย้อนหลังและพักเกิน 30 คืน: ส่งไม่ได้ พร้อมบอกเหตุผล");
+  await setDates(ymd(40), ymd(42));
+  await v.waitForSelector("#availBadge.low");
+  await v.selectOption("#rooms", "3");
+  await v.waitForFunction(() => /เหลือ 1 ห้อง แต่คุณเลือก 3 ห้อง/.test(document.getElementById("roomsHint").textContent));
+  assert.equal(await v.getAttribute("#btnLine", "aria-disabled"), "false", "ยังส่งคำขอได้ (เราช่วยจัดทางแชท)");
+  await v.selectOption("#rooms", "1");
+  assert.ok(!/เหลือ 1 ห้อง/.test(await v.textContent("#roomsHint")), "ลดจำนวนห้องแล้วคำเตือนต้องหาย");
+  ok("ขอห้องมากกว่าที่ว่าง: เตือนใต้ช่องจำนวนห้อง");
+  // ส่งคำขอ แล้วแก้หมายเหตุและส่งอีกครั้ง → คำขอที่สองต้องอ้างเลขคำขอแรก
+  const before = bookCalls.length;
+  await v.click("#btnCopy");
+  await v.waitForFunction(() => /WEB-E2E-/.test(document.getElementById("bookingSaveStatus").textContent));
+  const firstId = (await v.textContent("#bookingSaveStatus")).match(/WEB-E2E-\d+/)[0];
+  await v.fill("#note", "ขอห้องชั้นบน");
+  await v.dispatchEvent("#note", "input");
+  await v.click("#btnCopy");
+  await v.waitForTimeout(600);
+  assert.equal(bookCalls.length, before + 2, "แก้ฟอร์มแล้วส่งอีกครั้ง = บันทึกฉบับแก้ไข 1 ครั้ง");
+  assert.equal(bookCalls[before].replaces, "", "คำขอแรกไม่มีฉบับก่อนหน้า");
+  assert.equal(bookCalls[before + 1].replaces, firstId, "คำขอฉบับแก้ไขต้องอ้างเลขคำขอก่อนหน้า ให้ระบบเลิกกันห้องของฉบับเก่า");
+  ok("แก้ฟอร์มแล้วส่งอีกครั้ง: อ้างเลขคำขอเดิม (ไม่กันห้องซ้ำ)");
+  // สลับภาษา: ข้อมูลที่กรอกและค่าใน URL ต้องตามไป · กดกลับเป็นไทยครั้งเดียวต้องได้หน้าไทย
+  await v.click(".lang-toggle a[hreflang='en']");
+  await v.waitForLoadState("networkidle");
+  assert.ok(/\/en\/booking\.html\?room=std$/.test(v.url()), "สลับเป็นอังกฤษต้องพาค่าใน URL ไปด้วย (ได้ " + v.url() + ")");
+  assert.deepEqual(await v.evaluate(() => [document.querySelector('input[name="room"]:checked')?.value, checkin.value !== "", document.getElementById("name").value, document.getElementById("phone").value, document.getElementById("note").value]),
+    ["std", true, "E2E ตรวจวัน", "0812345678", "ขอห้องชั้นบน"], "ข้อมูลที่กรอกต้องไม่หายเมื่อสลับเป็นอังกฤษ");
+  assert.equal(await v.inputValue("#checkin"), ymd(40));
+  await v.click(".lang-toggle a[hreflang='th']");
+  await v.waitForLoadState("networkidle");
+  assert.ok((await v.textContent(".bk-hero h1")).includes("จองตรงกับ"), "กด 'ไทย' ครั้งเดียวต้องได้หน้าภาษาไทย");
+  assert.equal(await v.inputValue("#name"), "E2E ตรวจวัน", "ข้อมูลต้องไม่หายเมื่อสลับกลับเป็นไทย");
+  await v.goto(`${BASE}/booking.html`, { waitUntil: "networkidle" });
+  assert.equal(await v.inputValue("#name"), "", "เปิดหน้าใหม่ตามปกติ ฟอร์มต้องว่าง (ไม่คืนค่าค้าง)");
+  ok("สลับภาษา: ข้อมูลและค่าใน URL ตามไป · กดไทยครั้งเดียวเป็นไทย · เปิดใหม่ฟอร์มว่าง");
+  // เน็ตค้าง: 15 วินาทีต้องขึ้นว่าบันทึกไม่สำเร็จและกดซ้ำได้
+  await v.check('input[name="room"][value="std"]');
+  await setDates(ymd(50), ymd(52));
+  await v.fill("#name", "HANG"); await v.fill("#phone", "0800000000"); await v.dispatchEvent("#phone", "input");
+  await v.click("#btnCopy");
+  await v.waitForSelector("#bookingSaveStatus.failed", { timeout: 20000 });
+  ok("เน็ตค้าง: ตัดที่ 15 วินาที แจ้งว่าบันทึกไม่สำเร็จ");
+  // หน้าแรก: ปุ่มกลับขึ้นบนต้องไม่ทับปุ่มแชท
+  await v.setViewportSize({ width: 390, height: 844 });
+  await v.goto(`${BASE}/index.html`, { waitUntil: "networkidle" });
+  await v.evaluate(() => scrollTo(0, 1500));
+  await v.waitForSelector(".to-top:not([hidden])");
+  const hit = await v.evaluate(() => { const f = document.querySelector(".fab-main").getBoundingClientRect(); const el = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2); return !!(el && el.closest(".fab-wrap")); });
+  assert.ok(hit, "ปุ่มแชทต้องกดได้ (ปุ่มกลับขึ้นบนต้องไม่ทับ)");
+  await v.close();
+  ok("หน้าแรก: ปุ่มกลับขึ้นบนอยู่เหนือปุ่มแชท ไม่ทับกัน");
 
   // ── มือถือ 390px: ปุ่มเช็คห้องว่างในจอแรกของหน้าห้อง → หน้าจองเลือกห้องนั้นให้ · ฟอร์มขึ้นจอแรก · ห้องพักมาก่อนไกด์ ──
   const ph = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();

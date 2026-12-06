@@ -164,6 +164,9 @@ for (const file of [...pages].sort()) {
   if (ogTitle) ogTitle.content = doc.title;
   const ogDesc = doc.querySelector('meta[property="og:description"]');
   if (ogDesc) ogDesc.content = enDesc;
+  // การ์ดแชร์ของ X/Twitter ต้องเป็นอังกฤษด้วย (เดิมเปลี่ยนเฉพาะ og: หน้าอังกฤษจึงแชร์ออกไปเป็นหัวข้อไทย)
+  setMeta('meta[name="twitter:title"]', "content", doc.title);
+  setMeta('meta[name="twitter:description"]', "content", enDesc);
   for (const el of doc.querySelectorAll('link[rel="alternate"][hreflang]')) el.remove();
   const head = doc.querySelector("head");
   for (const [lang, href] of [["th", thUrl], ["en", enUrl], ["x-default", thUrl]]) {
@@ -171,9 +174,14 @@ for (const file of [...pages].sort()) {
     l.rel = "alternate"; l.setAttribute("hreflang", lang); l.href = href;
     head.appendChild(l);
   }
-  const loc = doc.createElement("meta");
+  // og:locale ต้องมีอันเดียว: หน้าไทยที่ประกาศ th_TH ไว้แล้วให้แก้ค่าเดิม ไม่เพิ่มซ้ำ
+  const locs = [...doc.querySelectorAll('meta[property="og:locale"]')];
+  const loc = locs[0] || doc.createElement("meta");
+  locs.slice(1).forEach((el) => el.remove());
   loc.setAttribute("property", "og:locale"); loc.content = "en_US";
-  head.appendChild(loc);
+  if (!locs.length) head.appendChild(loc);
+  // หน้าอังกฤษ: ภาษาทางเลือกคือไทย (หน้าไทยประกาศ en_US ไว้ ถ้าคัดลอกมาตรง ๆ จะกลายเป็น en_US ซ้ำสองบรรทัด)
+  setMeta('meta[property="og:locale:alternate"]', "content", "th_TH");
 
   /* 4) ปุ่มสลับภาษาเป็นลิงก์ระหว่าง URL สองภาษา ไม่ใช่ปุ่มสลับในหน้า */
   const toggle = doc.querySelector(".lang-toggle");
@@ -242,6 +250,8 @@ for (const file of [...pages].sort()) {
       if (o["@type"] === "ListItem" && typeof o.name === "string" && enNames[o.name]) o.name = enNames[o.name];
       if (o["@type"] === "Article") {
         if (o.alternativeHeadline) { o.headline = o.alternativeHeadline; delete o.alternativeHeadline; }
+        // หน้าที่ไม่ได้เตรียมหัวข้ออังกฤษไว้: ใช้ชื่อหน้าอังกฤษ (ส่วนก่อนชื่อแบรนด์) แทนหัวข้อไทย
+        else if (typeof o.headline === "string" && /[ก-ฺเ-๛]/.test(o.headline)) o.headline = doc.title.split(/\s+[|—–]\s+/)[0].trim();
         o.description = enDesc;
         o.inLanguage = "en";
       }

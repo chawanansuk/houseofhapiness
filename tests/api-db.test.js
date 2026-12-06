@@ -134,6 +134,24 @@ const d = (off) => new Date(Date.now() + off * 86400000).toISOString().slice(0, 
   process.env.SHEET_WEBAPP_URL = ""; process.env.SHEET_TOKEN = "";
   global.fetch = async () => { throw new Error("fetch must not be called in db mode"); };
 
+  // 12.5) แขกแก้ฟอร์มแล้วส่งอีกครั้ง: คำขอฉบับก่อนต้องเลิกกันห้อง (ยกเลิกพร้อมหมายเหตุ) — ไม่งั้นแขกคนเดียวกันห้อง 2–3 เท่า
+  const post = (body, ip) => call(book, { method: "POST", headers: { "x-forwarded-for": ip }, body: { guests: "2", rooms: "1", room: "Standard", ...body } });
+  const statusOf = async (bid) => (await call(data, { headers: admin })).body.bookings.find((x) => x.id === bid);
+  const a1 = (await post({ name: "Dup Guest", phone: "081-222-3333", checkin: d(20), checkout: d(22) }, "203.0.113.70")).body.id;
+  const a2 = (await post({ name: "Dup Guest", phone: "0812223333", checkin: d(20), checkout: d(23), note: "เพิ่ม 1 คืน", replaces: a1 }, "203.0.113.70")).body.id;
+  assert.notEqual(a1, a2);
+  let oldReq = await statusOf(a1);
+  assert.equal(oldReq.status, "ยกเลิก", "คำขอฉบับก่อนต้องถูกยกเลิกเมื่อแขกส่งฉบับแก้ไข");
+  assert.ok(oldReq.note.includes(`แทนที่ด้วยคำขอ ${a2}`), "ต้องมีหมายเหตุบอกว่าถูกแทนที่ด้วยคำขอไหน");
+  assert.equal((await statusOf(a2)).status, "รอยืนยัน");
+  // คนอื่น (เบอร์และชื่อไม่ตรง) อ้างเลขคำขอของแขกคนนี้ → ต้องไม่ยกเลิกให้
+  await post({ name: "Stranger", phone: "0899999999", checkin: d(30), checkout: d(32), replaces: a2 }, "203.0.113.71");
+  assert.equal((await statusOf(a2)).status, "รอยืนยัน", "เลขคำขอที่เดาได้ต้องไม่ถูกคนอื่นยกเลิก");
+  // คำขอที่ทีมงานยืนยันแล้ว แขกส่งซ้ำก็ต้องไม่ยกเลิกของเดิม
+  await call(update, { method: "POST", headers: admin, body: { action: "update", id: a2, fields: { status: "ยืนยันแล้ว" } } });
+  await post({ name: "Dup Guest", phone: "0812223333", checkin: d(20), checkout: d(23), note: "ถามอีกรอบ", replaces: a2 }, "203.0.113.70");
+  assert.equal((await statusOf(a2)).status, "ยืนยันแล้ว", "คำขอที่ยืนยันแล้วต้องไม่ถูกแทนที่");
+
   // 13) ฐานข้อมูลเขียนไม่ได้: การแก้ไขต้องตอบ 503 และห้ามไปเขียนชีตแล้วบอกว่าสำเร็จ (ค่าที่แก้ในชีตไม่กลับเข้าฐานข้อมูล)
   process.env.SHEET_WEBAPP_URL = "https://sheet.fixture/exec"; process.env.SHEET_TOKEN = "t";
   let sheetWrites = 0;
