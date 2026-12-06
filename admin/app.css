@@ -812,3 +812,7 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
   .plan-nums>div,.team-stats>div{background:#fff;border-color:#bbb}
   .plan-nums b,.plan-chip span,.plan-date span,.plan-beds{color:#000!important}
 }
+/* ตัวเลือกภาษาของงานแม่บ้าน */
+#g-dirty .card-h{flex-wrap:wrap;row-gap:2px}
+#g-dirty .card-h .sub{order:9;flex-basis:100%}
+.hk-lang-btn{min-width:40px;font-weight:600}

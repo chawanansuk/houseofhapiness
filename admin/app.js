@@ -401,11 +401,12 @@ async function payFull(id){
 /* ---------- แม่บ้าน (การ์ดข้างในหน้าวันนี้ — แทนหน้าแยกเดิม) ---------- */
 function renderHK(){
   const list = $('hkList'); if(!list) return;
+  paintHkLabels();
   const dirty = ROOMS.filter(r => CLEAN[r.no]==='dirty').map(r => ({r, rs: roomState(r.no)})).sort((a,b) => (b.rs.arriving?2:b.rs.next?1:0) - (a.rs.arriving?2:a.rs.next?1:0));
-  $('hkSub').textContent = dirty.length ? `${dirty.length} ห้องรอทำความสะอาด` : 'สะอาดหมดทุกห้อง';
-  list.innerHTML = dirty.length ? dirty.map(({r, rs}) => `<div class="hk-card ${rs.arriving?'urgent':''}" data-act="open-room" data-no="${esc(r.no)}"><div class="hk-no">${esc(roomLabel(r.no))}</div><div><div class="hk-title">${rs.arriving ? `ด่วน — ${esc(displayName(rs.arriving))} เช็คอินวันนี้` : (rs.next ? `แขกถัดไป ${relDay(rs.next.checkin)}` : 'ยังไม่มีแขกถัดไป')}</div><div class="hk-sub">${esc(r.type)}${guestReqOf(rs.arriving||{})?` · <b>⚠ ${esc(guestReqOf(rs.arriving))}</b>`:''}</div></div><button class="btn good sm" data-act="clean-done" data-no="${esc(r.no)}">${ic('check')}สะอาดแล้ว</button></div>`).join('')
-    : `<div class="q-empty">${ic('checkCircle')}ไม่มีห้องค้างทำความสะอาด</div>`;
-  $('hkFlag').innerHTML = `<div class="faint" style="font-size:12px;margin-bottom:8px">แตะห้องเพื่อแจ้ง "รอทำความสะอาด" (แตะสองครั้ง)</div><div class="hk-clean">${ROOMS.filter(r => CLEAN[r.no]!=='dirty').map(r => { const rs = roomState(r.no); return `<button class="${rs.inHouse?'occ-now':''}" data-act="clean-flag" data-no="${esc(r.no)}">${esc(roomLabel(r.no))}<small>${rs.inHouse ? 'มีแขกพัก' : (rs.arriving ? 'เข้าวันนี้' : 'ว่าง')}</small></button>`; }).join('')}</div>`;
+  $('hkSub').textContent = dirty.length ? hk('dirtyN', dirty.length) : hk('allClean');
+  list.innerHTML = dirty.length ? dirty.map(({r, rs}) => `<div class="hk-card ${rs.arriving?'urgent':''}" data-act="open-room" data-no="${esc(r.no)}"><div class="hk-no">${esc(roomLabel(r.no))}</div><div><div class="hk-title">${rs.arriving ? esc(hk('urgent', displayName(rs.arriving))) : (rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext'))}</div><div class="hk-sub">${r.twin ? hk('tTwin') : hk('tDouble')}${guestReqOf(rs.arriving||{})?` · <b>⚠ ${esc(guestReqOf(rs.arriving))}</b>`:''}</div></div><button class="btn good sm" data-act="clean-done" data-no="${esc(r.no)}">${ic('check')}${hk('cleanDone')}</button></div>`).join('')
+    : `<div class="q-empty">${ic('checkCircle')}${hk('noDirty')}</div>`;
+  $('hkFlag').innerHTML = `<div class="faint" style="font-size:12px;margin-bottom:8px">${hk('flagHint')}</div><div class="hk-clean">${ROOMS.filter(r => CLEAN[r.no]!=='dirty').map(r => { const rs = roomState(r.no); return `<button class="${rs.inHouse?'occ-now':''}" data-act="clean-flag" data-no="${esc(r.no)}">${esc(roomLabel(r.no))}<small>${rs.inHouse ? hk('occupied') : (rs.arriving ? hk('arrToday') : hk('vacant'))}</small></button>`; }).join('')}</div>`;
   $('hkFlag').classList.toggle('hide', !state.hkFlag);
 }
 
@@ -541,6 +542,7 @@ function go(v){ if(v==='money' && isStaff()) v='today'; if(v==='clean') v='today
 function renderNav(){
   const q = todayQueue();
   document.querySelectorAll('.nav a, .tabbar button').forEach(a => a.classList.toggle('on', a.dataset.view===state.view));
+  paintHkLabels();
   document.body.classList.toggle('staff-mode', isStaff());
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hide', isStaff()));
   const tasks = q.arrivals.length + q.departures.length + q.pending.length + q.needsInfoRecent.length + q.dirty.length + q.overdue.length + q.late.length;
@@ -572,6 +574,7 @@ function renderHead(){
   $('vTitle').textContent = t;
   let ctx = c;
   if(state.view==='today') ctx = `${fmtLong(TODAY)}<span class="sync"> · <i></i>ซิงก์ล่าสุด ${esc(SYNC_AT)} · ${esc(lastImportLabel())}</span>`;
+  if(state.view==='plan'){ $('vTitle').textContent = hk('plan'); ctx = hk('planSub'); }
   if(state.view==='bookings') ctx = `${BOOKINGS.filter(active).length} รายการที่ไม่ยกเลิก · ${BOOKINGS.filter(b=>!active(b)).length} ยกเลิก`;
   $('vCtx').innerHTML = ctx;
   const chip = $('syncChip'); if(chip){ chip.innerHTML = `<i></i>${esc(SYNC_AT||'—')}`; chip.title = `ซิงก์ล่าสุด ${SYNC_AT} · แตะเพื่อรีเฟรช`; }
@@ -992,7 +995,7 @@ async function setClean(no, dirty){
   const r1 = await apiUpdate({ action: 'roomclean', room: no, clean: dirty ? 'รอทำความสะอาด' : 'สะอาด' });
   if(!r1) return;
   await afterAction(() => { if(dirty) CLEAN[no]='dirty'; else delete CLEAN[no]; const rr = (DATA.rooms||[]).find(x=>String(x.room||'').trim()===no); if(rr) rr.clean = dirty?'รอทำความสะอาด':'สะอาด'; },
-    dirty ? `แจ้งทำความสะอาดห้อง ${roomLabel(no)} แล้ว` : `ห้อง ${roomLabel(no)} สะอาดแล้ว ✓`);
+    dirty ? hk('toastDirty', roomLabel(no)) : hk('toastClean', roomLabel(no)));
 }
 function startAssign(id){ state.assign = id; const b = bookingById(id); closeSheet(); if(state.view!=='rooms' && state.view!=='timeline') go('rooms'); else render(); renderAssignBar(); if(b) toast(`เลือกห้องให้ ${displayName(b)} (${fmtD(b.checkin)}–${fmtD(effCheckout(b))})`); }
 function cancelAssign(){ state.assign = null; renderAssignBar(); render(); }
@@ -1077,7 +1080,7 @@ function openRoom(no){
   const acts = [];
   if(rs.inHouse) acts.push(`<button class="btn primary" data-act="checkout" data-id="${esc(rs.inHouse.id)}">${ic('logout')}เช็คเอาต์ ${esc(displayName(rs.inHouse).split(' ')[0])}</button>`);
   if(rs.arriving) acts.push(`<button class="btn ${rs.dirty?'':'primary'}" data-act="checkin" data-id="${esc(rs.arriving.id)}">${ic('login')}เช็คอิน ${esc(displayName(rs.arriving).split(' ')[0])}</button>`);
-  acts.push(rs.dirty ? `<button class="btn good" data-act="clean-done" data-no="${esc(no)}">${ic('check')}สะอาดแล้ว</button>` : `<button class="btn" data-act="clean-flag" data-no="${esc(no)}">${ic('broom')}แจ้งทำความสะอาด</button>`);
+  acts.push(rs.dirty ? `<button class="btn good" data-act="clean-done" data-no="${esc(no)}">${ic('check')}${hk('cleanDone')}</button>` : `<button class="btn" data-act="clean-flag" data-no="${esc(no)}">${ic('broom')}${hk('flagClean')}</button>`);
   if(!rs.inHouse) acts.push(`<button class="btn soft" data-act="new-at" data-no="${esc(no)}" data-d="${TODAY}">${ic('plus')}จองห้องนี้</button>`);
   openSheet({
     title: `ห้อง ${esc(roomLabel(no))} <small class="faint" style="font-size:13px;font-weight:400">${esc(r.type)}${r.twin?' · 2 เตียง':''}${r.tag?' · '+esc(r.tag):''}</small>`,
@@ -1396,12 +1399,70 @@ async function deleteExpense(id){
   await afterAction(() => { DATA.expenses = (DATA.expenses||[]).filter(x => x.id !== id); }, 'ลบรายจ่ายแล้ว');
 }
 function openMore(){
-  const items = [['plan','แผนแม่บ้าน (ล่วงหน้า)','broom'],['timeline','ไทม์ไลน์','timeline'],['calendar','ปฏิทิน','calendar'],['bookings','รายการจอง','list']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet']]);
+  const items = [['plan',hk('planMore'),'broom'],['timeline','ไทม์ไลน์','timeline'],['calendar','ปฏิทิน','calendar'],['bookings','รายการจอง','list']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet']]);
   openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button>${isStaff() ? '' : `<button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
 }
 
+/* ---------- ภาษาของงานแม่บ้าน (ไทย / English) — จำไว้ในเครื่องนี้ ใช้กับหน้าแผนแม่บ้านและการ์ดแม่บ้าน ---------- */
+const HK_LANG_KEY = 'hoh-hk-lang';
+let hkLang = (() => { try { return localStorage.getItem(HK_LANG_KEY) === 'en' ? 'en' : 'th'; } catch(_) { return 'th'; } })();
+const HK_TXT = {
+  th: {
+    plan:'แผนแม่บ้าน', planSub:'ห้องเข้า-ออกล่วงหน้า · ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู', planMore:'แผนแม่บ้าน (ล่วงหน้า)',
+    days:'วัน', range:'ช่วงวัน', lang:'ภาษา', copyLine:'คัดลอกส่ง LINE', print:'พิมพ์', copy:'คัดลอก', share:'แชร์', close:'ปิด',
+    out:'ออก', in:'เข้า', stay:'พักต่อ', today:'วันนี้', tomorrow:'พรุ่งนี้', inDays:n => `อีก ${n} วัน`,
+    dbl:'เตียงใหญ่', twin:'2 เตียง', none:'ยังไม่จัดห้อง', guests:n => `${n} คน`,
+    rushTag:'เข้าต่อวันนี้', doneTag:'ออกแล้ว', guessTag:'ไม่ทราบวันออก',
+    noMove:'ไม่มีห้องเข้า-ออก', linen:'ผ้าที่ต้องเปลี่ยน', rushLine:n => `เข้าต่อวันเดียวกัน ${n} ห้อง (ต้องเสร็จก่อน 14:00)`,
+    totalOut:n => `ห้องออกรวม ${n} วัน`, peak:n => `วันที่ออกมากที่สุด · ${n} ห้อง`, noOut:'ยังไม่มีห้องออกในช่วงนี้', rushStat:'ห้องที่ออกแล้วมีแขกเข้าต่อวันเดียวกัน',
+    undated:n => `มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป`, tellOwner:'แจ้งเจ้าของให้นำเข้าไฟล์ Booking', importBtn:'นำเข้าไฟล์ Booking',
+    foot:'นับจากการจองในระบบ ณ ตอนนี้ · การจองใหม่ แขกพักต่อ หรือออกก่อนกำหนดจะเปลี่ยนตัวเลข เปิดดูซ้ำทุกเช้า · แตะเลขห้องเพื่อดูการจอง',
+    txtTitle:(n, a, b) => `🧺 แผนแม่บ้าน ${n} วัน (${a} – ${b})`, txtToday:' (วันนี้)', txtTwin:' (2 เตียง)', txtNone:n => `ยังไม่จัดห้อง ${n}`,
+    txtRush:n => `  * เข้าต่อวันเดียวกัน ${n} ห้อง ต้องเสร็จก่อน 14:00`, txtTotal:(n, t) => `รวมห้องออก ${n} วัน: ${t} ห้อง`, txtUndated:n => `หมายเหตุ: มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขอาจขาด`,
+    sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
+    hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
+    urgent:nm => `ด่วน — ${nm} เช็คอินวันนี้`, nextGuest:w => `แขกถัดไป ${w}`, noNext:'ยังไม่มีแขกถัดไป', cleanDone:'สะอาดแล้ว', flagClean:'แจ้งทำความสะอาด',
+    flagHint:'แตะห้องเพื่อแจ้ง "รอทำความสะอาด" (แตะสองครั้ง)', occupied:'มีแขกพัก', arrToday:'เข้าวันนี้', vacant:'ว่าง', tapAgain:'แตะอีกครั้งเพื่อยืนยัน',
+    tDouble:'ดับเบิล', tTwin:'ทวิน', toastDirty:r => `แจ้งทำความสะอาดห้อง ${r} แล้ว`, toastClean:r => `ห้อง ${r} สะอาดแล้ว ✓`,
+  },
+  en: {
+    plan:'Housekeeping plan', planSub:'Check-outs and arrivals ahead · for preparing sheets, duvets and towels', planMore:'Housekeeping plan',
+    days:'days', range:'Days ahead', lang:'Language', copyLine:'Copy for LINE', print:'Print', copy:'Copy', share:'Share', close:'Close',
+    out:'Out', in:'In', stay:'Stay', today:'Today', tomorrow:'Tomorrow', inDays:n => `In ${n} days`,
+    dbl:'Double bed', twin:'Twin beds', none:'No room yet', guests:n => `${n} ${Number(n) === 1 ? 'guest' : 'guests'}`,
+    rushTag:'New guest same day', doneTag:'Checked out', guessTag:'Check-out date unknown',
+    noMove:'No check-outs or arrivals', linen:'Linen to change', rushLine:n => `${n} ${n === 1 ? 'room has' : 'rooms have'} a new guest the same day (ready before 14:00)`,
+    totalOut:n => `Check-outs in ${n} days`, peak:n => `Busiest day · ${n} ${n === 1 ? 'room' : 'rooms'} out`, noOut:'No check-outs in this period', rushStat:'Rooms with a new guest the same day',
+    undated:n => `${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. The numbers below may be incomplete.`, tellOwner:'Ask the owner to import the Booking.com file.', importBtn:'Import Booking file',
+    foot:'Based on bookings in the system right now · New bookings, extensions and early check-outs change the numbers, so check again every morning · Tap a room number to see the booking',
+    txtTitle:(n, a, b) => `🧺 Housekeeping plan, ${n} days (${a} – ${b})`, txtToday:' (today)', txtTwin:' (twin)', txtNone:n => `no room yet ${n}`,
+    txtRush:n => `  * ${n} ${n === 1 ? 'room has' : 'rooms have'} a new guest the same day. Ready before 14:00`, txtTotal:(n, t) => `Total check-outs in ${n} days: ${t} ${t === 1 ? 'room' : 'rooms'}`, txtUndated:n => `Note: ${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. Numbers may be incomplete`,
+    sheetTitle:'Housekeeping plan', sheetSub:'Copy and paste into the housekeeping LINE group. You can edit the text first.',
+    hk:'Housekeeping', planAhead:'Plan ahead', flagRoom:'Flag room', dirtyN:n => `${n} ${n === 1 ? 'room' : 'rooms'} to clean`, allClean:'All rooms clean', noDirty:'No rooms waiting to be cleaned',
+    urgent:nm => `Urgent — ${nm} checks in today`, nextGuest:w => `Next guest ${w}`, noNext:'No next guest yet', cleanDone:'Cleaned', flagClean:'Needs cleaning',
+    flagHint:'Tap a room twice to mark it "needs cleaning"', occupied:'Occupied', arrToday:'Arrives today', vacant:'Vacant', tapAgain:'Tap again to confirm',
+    tDouble:'Double', tTwin:'Twin', toastDirty:r => `Room ${r} marked for cleaning`, toastClean:r => `Room ${r} is clean ✓`,
+  },
+};
+const hk = (k, ...a) => { const v = (HK_TXT[hkLang] || HK_TXT.th)[k]; return typeof v === 'function' ? v(...a) : v; };
+const EN_DOW_AB = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], EN_MON_AB = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const hkDate = ymd => hkLang === 'en' ? `${EN_DOW_AB[dow(ymd)]} ${toD(ymd).getDate()} ${EN_MON_AB[toD(ymd).getMonth()]}` : `${TH_DOW_AB[dow(ymd)]} ${fmtD(ymd)}`;
+const hkDay = ymd => hkLang === 'en' ? `${toD(ymd).getDate()} ${EN_MON_AB[toD(ymd).getMonth()]}` : fmtD(ymd);
+const hkRel = ymd => { const n = diffDays(TODAY, ymd); return n === 0 ? hk('today') : n === 1 ? hk('tomorrow') : n > 1 ? hk('inDays', n) : relDay(ymd); };
+const hkLangSeg = () => `<div class="seg hk-lang" role="group" aria-label="${hk('lang')}"><button data-act="hk-lang" data-l="th" class="${hkLang==='th'?'on':''}" lang="th">ไทย</button><button data-act="hk-lang" data-l="en" class="${hkLang==='en'?'on':''}" lang="en">EN</button></div>`;
+function setHkLang(l){
+  hkLang = l === 'en' ? 'en' : 'th';
+  try { localStorage.setItem(HK_LANG_KEY, hkLang); } catch(_){}
+  render();
+}
+// ป้ายคงที่ใน index.html ที่เป็นของงานแม่บ้าน (เมนู · หัวการ์ด) เปลี่ยนตามภาษาที่เลือก
+function paintHkLabels(){
+  const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+  set('navPlanLbl', hk('plan')); set('hkTitle', hk('hk')); set('hkPlanLbl', hk('planAhead')); set('hkFlagLbl', hk('flagRoom'));
+  const sw = $('hkLangBtn'); if (sw) { sw.textContent = hkLang === 'en' ? 'ไทย' : 'EN'; sw.dataset.l = hkLang === 'en' ? 'th' : 'en'; sw.setAttribute('aria-label', hkLang === 'en' ? 'เปลี่ยนเป็นภาษาไทย' : 'Switch to English'); }
+}
+
 /* ---------- แผนแม่บ้านล่วงหน้า: ห้องออก/เข้า/พักต่อ รายวัน — ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู ---------- */
-const BED_LABEL = { dbl:'เตียงใหญ่', twin:'2 เตียง', none:'ยังไม่จัดห้อง' };
 // การจอง 1 รายการ → รายห้อง (การจองหลายห้องระบุเลขห้องได้ห้องเดียว ห้องที่เหลือ = ยังไม่จัดห้อง)
 function planUnits(b){
   const no = String(b.room_no||'').trim(), r = no ? roomOf(no) : null;
@@ -1427,60 +1488,62 @@ function planData(){
   const peak = days.reduce((m, x) => x.outs.length > m.outs.length ? x : m, days[0]);
   return { days, beds, totalOut, peak, rush: days.reduce((n, x) => n + x.rush, 0), undated: BOOKINGS.filter(undated).length };
 }
-const bedLine = beds => ['dbl','twin','none'].filter(k => beds[k]).map(k => `${BED_LABEL[k]} ${beds[k]}`).join(' · ');
+const bedLine = beds => ['dbl','twin','none'].filter(k => beds[k]).map(k => `${hk(k)} ${beds[k]}`).join(' · ');
 function renderPlan(){
   const P = planData(), n = state.planDays;
   const chip = (u, kind) => {
     const g = String(u.b.guests||'').trim();
-    const tags = [u.bed === 'twin' ? '2 เตียง' : '', g ? `${g} คน` : '', kind === 'out' && u.rush ? 'เข้าต่อวันนี้' : '', kind === 'out' && u.done ? 'ออกแล้ว' : '', kind === 'out' && u.guess ? 'ไม่ทราบวันออก' : ''].filter(Boolean);
-    return `<button class="plan-chip ${u.bed} ${kind === 'out' && u.rush ? 'rush' : ''} ${kind === 'out' && u.done ? 'done' : ''}" data-act="open-booking" data-id="${esc(u.b.id)}" title="${esc(displayName(u.b))}"><b>${u.no ? esc(u.label) : 'ยังไม่จัดห้อง'}</b>${tags.length ? `<span>${esc(tags.join(' · '))}</span>` : ''}</button>`;
+    const tags = [u.bed === 'twin' ? hk('twin') : '', g ? hk('guests', g) : '', kind === 'out' && u.rush ? hk('rushTag') : '', kind === 'out' && u.done ? hk('doneTag') : '', kind === 'out' && u.guess ? hk('guessTag') : ''].filter(Boolean);
+    return `<button class="plan-chip ${u.bed} ${kind === 'out' && u.rush ? 'rush' : ''} ${kind === 'out' && u.done ? 'done' : ''}" data-act="open-booking" data-id="${esc(u.b.id)}" title="${esc(displayName(u.b))}"><b>${u.no ? esc(u.label) : hk('none')}</b>${tags.length ? `<span>${esc(tags.join(' · '))}</span>` : ''}</button>`;
   };
   const dayRow = x => `<div class="plan-day ${x.d === TODAY ? 'today' : ''} ${dow(x.d) === 0 || dow(x.d) === 6 ? 'we' : ''}" data-d="${x.d}">
-      <div class="plan-date"><b>${TH_DOW_AB[dow(x.d)]} ${fmtD(x.d)}</b><span>${x.d === TODAY ? 'วันนี้' : relDay(x.d)}</span></div>
-      <div class="plan-nums"><div class="out"><b>${x.outs.length}</b><span>ออก</span></div><div class="in"><b>${x.ins.length}</b><span>เข้า</span></div><div><b>${x.stay}</b><span>พักต่อ</span></div></div>
+      <div class="plan-date"><b>${hkDate(x.d)}</b><span>${hkRel(x.d)}</span></div>
+      <div class="plan-nums"><div class="out"><b>${x.outs.length}</b><span>${hk('out')}</span></div><div class="in"><b>${x.ins.length}</b><span>${hk('in')}</span></div><div><b>${x.stay}</b><span>${hk('stay')}</span></div></div>
       <div class="plan-rooms">
-        ${x.outs.length ? `<div class="plan-line"><span class="lbl">ออก</span><div class="chips">${x.outs.map(u => chip(u, 'out')).join('')}</div></div>` : ''}
-        ${x.ins.length ? `<div class="plan-line"><span class="lbl">เข้า</span><div class="chips">${x.ins.map(u => chip(u, 'in')).join('')}</div></div>` : ''}
-        ${!x.outs.length && !x.ins.length ? `<div class="faint plan-none">ไม่มีห้องเข้า-ออก</div>` : ''}
-        ${x.outs.length ? `<div class="plan-beds">ผ้าที่ต้องเปลี่ยน: ${esc(bedLine(x.beds))}${x.rush ? ` · <b>เข้าต่อวันเดียวกัน ${x.rush} ห้อง (ต้องเสร็จก่อน 14:00)</b>` : ''}</div>` : ''}
+        ${x.outs.length ? `<div class="plan-line"><span class="lbl">${hk('out')}</span><div class="chips">${x.outs.map(u => chip(u, 'out')).join('')}</div></div>` : ''}
+        ${x.ins.length ? `<div class="plan-line"><span class="lbl">${hk('in')}</span><div class="chips">${x.ins.map(u => chip(u, 'in')).join('')}</div></div>` : ''}
+        ${!x.outs.length && !x.ins.length ? `<div class="faint plan-none">${hk('noMove')}</div>` : ''}
+        ${x.outs.length ? `<div class="plan-beds">${hk('linen')}: ${esc(bedLine(x.beds))}${x.rush ? ` · <b>${esc(hk('rushLine', x.rush))}</b>` : ''}</div>` : ''}
       </div>
     </div>`;
+  $('planPage').lang = hkLang;
   $('planPage').innerHTML = `
     <div class="plan-tools">
-      <div class="seg" role="group" aria-label="ช่วงวัน">${[7,14].map(d => `<button data-act="plan-days" data-d="${d}" class="${n===d?'on':''}">${d} วัน</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="${hk('range')}">${[7,14].map(d => `<button data-act="plan-days" data-d="${d}" class="${n===d?'on':''}">${d} ${hk('days')}</button>`).join('')}</div>
+      ${hkLangSeg()}
       <span class="grow"></span>
-      <button class="btn" data-act="plan-copy">${ic('copy')}คัดลอกส่ง LINE</button>
-      <button class="btn" data-act="plan-print">${ic('printer')}พิมพ์</button>
+      <button class="btn" data-act="plan-copy">${ic('copy')}${hk('copyLine')}</button>
+      <button class="btn" data-act="plan-print">${ic('printer')}${hk('print')}</button>
     </div>
     <div class="team-stats plan-stats">
-      <div><b>${P.totalOut}</b><span>ห้องออกรวม ${n} วัน${P.totalOut ? ` · ${esc(bedLine(P.beds))}` : ''}</span></div>
-      <div><b>${P.peak.outs.length ? `${TH_DOW_AB[dow(P.peak.d)]} ${fmtD(P.peak.d)}` : '—'}</b><span>${P.peak.outs.length ? `วันที่ออกมากที่สุด · ${P.peak.outs.length} ห้อง` : 'ยังไม่มีห้องออกในช่วงนี้'}</span></div>
-      <div><b>${P.rush}</b><span>ห้องที่ออกแล้วมีแขกเข้าต่อวันเดียวกัน</span></div>
+      <div><b>${P.totalOut}</b><span>${hk('totalOut', n)}${P.totalOut ? ` · ${esc(bedLine(P.beds))}` : ''}</span></div>
+      <div><b>${P.peak.outs.length ? hkDate(P.peak.d) : '—'}</b><span>${P.peak.outs.length ? hk('peak', P.peak.outs.length) : hk('noOut')}</span></div>
+      <div><b>${P.rush}</b><span>${hk('rushStat')}</span></div>
     </div>
-    ${P.undated ? `<div class="notebox2" style="margin-top:12px">มี ${P.undated} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป${isStaff() ? ' แจ้งเจ้าของให้นำเข้าไฟล์ Booking' : ` <button data-act="open-import">นำเข้าไฟล์ Booking</button>`}</div>` : ''}
+    ${P.undated ? `<div class="notebox2" style="margin-top:12px">${esc(hk('undated', P.undated))} ${isStaff() ? esc(hk('tellOwner')) : `<button data-act="open-import">${hk('importBtn')}</button>`}</div>` : ''}
     <div class="card plan-list">${P.days.map(dayRow).join('')}</div>
-    <p class="faint plan-foot">นับจากการจองในระบบ ณ ตอนนี้ · การจองใหม่ แขกพักต่อ หรือออกก่อนกำหนดจะเปลี่ยนตัวเลข เปิดดูซ้ำทุกเช้า · แตะเลขห้องเพื่อดูการจอง</p>`;
+    <p class="faint plan-foot">${hk('foot')}</p>`;
 }
 function buildPlanText(){
   const P = planData(), n = state.planDays, L = [];
-  L.push(`🧺 แผนแม่บ้าน ${n} วัน (${fmtD(P.days[0].d)} – ${fmtD(P.days[n-1].d)})`);
+  L.push(hk('txtTitle', n, hkDay(P.days[0].d), hkDay(P.days[n-1].d)));
   P.days.forEach(x => {
     L.push('');
-    L.push(`${TH_DOW_AB[dow(x.d)]} ${fmtD(x.d)}${x.d === TODAY ? ' (วันนี้)' : ''} · ออก ${x.outs.length} · เข้า ${x.ins.length} · พักต่อ ${x.stay}`);
-    const rooms = us => { const named = us.filter(u => u.no).map(u => u.label + (u.bed === 'twin' ? ' (2 เตียง)' : '') + (u.rush ? ' *' : '')), none = us.filter(u => !u.no).length; return named.concat(none ? [`ยังไม่จัดห้อง ${none}`] : []).join(', '); };
-    if (x.outs.length) L.push(`  ออก: ${rooms(x.outs)}`);
-    if (x.ins.length) L.push(`  เข้า: ${rooms(x.ins.map(u => ({ ...u, rush:false })))}`);
-    if (x.rush) L.push(`  * เข้าต่อวันเดียวกัน ${x.rush} ห้อง ต้องเสร็จก่อน 14:00`);
+    L.push(`${hkDate(x.d)}${x.d === TODAY ? hk('txtToday') : ''} · ${hk('out')} ${x.outs.length} · ${hk('in')} ${x.ins.length} · ${hk('stay')} ${x.stay}`);
+    const rooms = us => { const named = us.filter(u => u.no).map(u => u.label + (u.bed === 'twin' ? hk('txtTwin') : '') + (u.rush ? ' *' : '')), none = us.filter(u => !u.no).length; return named.concat(none ? [hk('txtNone', none)] : []).join(', '); };
+    if (x.outs.length) L.push(`  ${hk('out')}: ${rooms(x.outs)}`);
+    if (x.ins.length) L.push(`  ${hk('in')}: ${rooms(x.ins.map(u => ({ ...u, rush:false })))}`);
+    if (x.rush) L.push(hk('txtRush', x.rush));
   });
   L.push('');
-  L.push(`รวมห้องออก ${n} วัน: ${P.totalOut} ห้อง${P.totalOut ? ` (${bedLine(P.beds)})` : ''}`);
-  if (P.undated) L.push(`หมายเหตุ: มี ${P.undated} การจองที่ยังไม่มีวันที่ ตัวเลขอาจขาด`);
+  L.push(hk('txtTotal', n, P.totalOut) + (P.totalOut ? ` (${bedLine(P.beds)})` : ''));
+  if (P.undated) L.push(hk('txtUndated', P.undated));
   return L.join('\n');
 }
 function openPlanText(){
-  openSheet({ title: 'แผนแม่บ้านล่วงหน้า', sub: '<span class="faint">คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้</span>',
+  openSheet({ title: hk('sheetTitle'), sub: `<span class="faint">${hk('sheetSub')}</span>`,
     body: `<div class="f"><textarea id="sumBox" rows="16" style="min-height:320px;font-family:var(--mono);font-size:12.5px;line-height:1.5">${esc(buildPlanText())}</textarea></div>`,
-    foot: `<button class="btn primary" data-act="copy-sum">${ic('copy')}คัดลอก</button>${navigator.share ? `<button class="btn" data-act="share-sum">${ic('share')}แชร์</button>` : ''}<button class="btn" data-act="close-sheet">ปิด</button>` });
+    foot: `<button class="btn primary" data-act="copy-sum">${ic('copy')}${hk('copy')}</button>${navigator.share ? `<button class="btn" data-act="share-sum">${ic('share')}${hk('share')}</button>` : ''}<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
 }
 
 /* ---------- การใช้งานของทีม (เจ้าของเท่านั้น) — นับจากการกดบันทึกใน audit_log ไม่นับการเปิดดู ---------- */
@@ -1876,7 +1939,7 @@ document.addEventListener('click', e => {
   else if(act==='assign-to'){ e.stopPropagation(); doAssign(no); }
   else if(act==='cancel-assign') cancelAssign();
   else if(act==='clean-done'){ e.stopPropagation(); if(el.disabled) return; el.disabled = true; setClean(no, false); }
-  else if(act==='clean-flag'){ e.stopPropagation(); if(el.dataset.armed){ setClean(no, true); } else { const old = el.innerHTML; el.dataset.armed='1'; el.innerHTML = `${esc(roomLabel(no))}<small>แตะอีกครั้งเพื่อยืนยัน</small>`; setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.innerHTML = old; } }, 3000); } }
+  else if(act==='clean-flag'){ e.stopPropagation(); if(el.dataset.armed){ setClean(no, true); } else { const old = el.innerHTML; el.dataset.armed='1'; el.innerHTML = `${esc(roomLabel(no))}<small>${hk('tapAgain')}</small>`; setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.innerHTML = old; } }, 3000); } }
   else if(act==='edit') openEdit(id);
   else if(act==='save-edit') saveEdit(id);
   else if(act==='new-at'){ e.stopPropagation(); openNew(no, el.dataset.d); }
@@ -1892,6 +1955,7 @@ document.addEventListener('click', e => {
   else if(act==='team'){ e.stopPropagation(); openTeam(); }
   else if(act==='plan-days'){ state.planDays = Number(el.dataset.d) === 14 ? 14 : 7; renderPlan(); paintIcons($('view-plan')); }
   else if(act==='plan-copy'){ openPlanText(); }
+  else if(act==='hk-lang'){ e.stopPropagation(); setHkLang(el.dataset.l); }
   else if(act==='plan-print'){ window.print(); }
   else if(act==='open-order'){ e.stopPropagation(); openOrder(id); }
   else if(act==='orders-all'){ e.stopPropagation(); openOrdersAll(); }
