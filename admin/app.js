@@ -434,11 +434,27 @@ function toast(msg, err){ const t = $('toast'); t.className = 'toast on' + (err?
 function openSheet({title, sub, body, foot}){
   $('sheetTitle').innerHTML = title; $('sheetSub').innerHTML = sub||'';
   $('sheetBody').innerHTML = body; $('sheetFoot').innerHTML = foot || `<button class="btn" data-act="close-sheet">ปิด</button>`;
-  $('sheet').classList.add('on'); $('backdrop').classList.add('on');
+  const sh = $('sheet');
+  // จำว่าเปิดมาจากปุ่มไหน แล้วย้ายโฟกัสเข้ามาในแผ่น (โฟกัสที่ตัวแผ่น ไม่ใช่ช่องกรอก มือถือจะได้ไม่เด้งคีย์บอร์ด)
+  if (!sh.classList.contains('on')) sheetReturn = document.activeElement;
+  sh.inert = false;
+  sh.classList.add('on'); $('backdrop').classList.add('on');
   $('sheetBody').scrollTop = 0;
-  paintIcons($('sheet'));
+  paintIcons(sh);
+  try { sh.focus({ preventScroll: true }); } catch(_){}
 }
-function closeSheet(){ $('sheet').classList.remove('on'); $('backdrop').classList.remove('on'); }
+// ปิดแผ่นแล้วต้องกดปุ่มในแผ่นไม่ได้อีก: เดิมแผ่นแค่เลื่อนออกนอกจอ โฟกัสยังค้างที่ปุ่ม "เช็คเอาต์"
+// กด Enter หรือ Space ต่อ = เช็คเอาต์แขกทั้งที่มองไม่เห็นปุ่ม
+let sheetReturn = null;
+function closeSheet(){
+  const sh = $('sheet'), wasOn = sh.classList.contains('on');
+  sh.classList.remove('on'); $('backdrop').classList.remove('on');
+  sh.inert = true;
+  if (!wasOn) return;
+  const back = sheetReturn; sheetReturn = null;
+  if (sh.contains(document.activeElement)) { try { document.activeElement.blur(); } catch(_){} }
+  if (back && back.isConnected && back !== document.body && !sh.contains(back)) { try { back.focus({ preventScroll: true }); } catch(_){} }
+}
 
 /* ---------- api ---------- */
 /* ---------- ความเสถียรของการบันทึก ----------
@@ -448,6 +464,14 @@ function closeSheet(){ $('sheet').classList.remove('on'); $('backdrop').classLis
    2) PENDING: จำสิ่งที่เพิ่งบันทึกสำเร็จไว้ 2 นาที ถ้าชีตยังส่งค่าเก่ามา ให้ยึดค่าที่บันทึกแล้วก่อน
    3) หน้าจอเปลี่ยนทันทีหลังบันทึกสำเร็จ แล้วค่อยดึงชีตตามหลัง (ไม่รอ) */
 const INFLIGHT = new Set();
+// คำสั่ง "สร้างของใหม่" ไม่มีเลขรายการให้ INFLIGHT จับ — กดปุ่มสร้างซ้ำระหว่างรอ = ได้ 2 รายการ
+// once() กันทั้งฟังก์ชัน: รอบแรกยังไม่จบ รอบสองถูกเมิน
+const BUSY = new Set();
+async function once(key, fn){
+  if (BUSY.has(key)) { toast('กำลังบันทึกอยู่ รอสักครู่…'); return; }
+  BUSY.add(key);
+  try { return await fn(); } finally { BUSY.delete(key); }
+}
 const PENDING = [];
 const PENDING_TTL = 120 * 1000;
 let LAST_ACTION = 0;
@@ -536,7 +560,7 @@ async function apiUpdate(body){
   }
 }
 // โหมดตัวอย่าง: แก้ในเครื่องให้เห็นผลทันที / โหมดจริง: ดึงข้อมูลใหม่จากชีต
-async function afterAction(localMutate, msg){
+async function afterAction(localMutate, msg, warn){
   if (DATA.demo) {
     localMutate();
     render();
@@ -545,7 +569,7 @@ async function afterAction(localMutate, msg){
     // เปลี่ยนหน้าจอทันทีจากค่าที่บันทึกสำเร็จ แล้วดึงชีตตามหลังโดยไม่รอ (PENDING กันค่าเก่าทับ)
     try { localMutate(); } catch(_){}
     render();
-    toast(msg || 'บันทึกแล้ว');
+    toast(msg || 'บันทึกแล้ว', warn);
     reload();
   }
 }
@@ -563,7 +587,7 @@ function renderNav(){
   const set = (id, n, hot) => { const el = $(id); if(!el) return; el.textContent = n||''; el.classList.toggle('hot', !!hot && !!n); };
   set('navTodayCnt', tasks, true);
   set('navBookCnt', q.pending.length + q.needsInfoRecent.length, false);
-  const freeN = ROOMS.length - Math.min(ROOMS.length, occupiedOn(TODAY));
+  const freeN = sellableRooms() - Math.min(sellableRooms(), occupiedOn(TODAY));
   set('navRoomsCnt', `${freeN} ว่าง`, false);
   const tb = $('tabTodayB'); tb.textContent = tasks; tb.classList.toggle('hide', !tasks);
   const todo = ordersTodo(), late = todo.some(orderLate);
@@ -623,7 +647,7 @@ function bookingRow(b, acts, opts={}){
 }
 function renderToday(){
   const q = todayQueue();
-  const tonight = Math.min(ROOMS.length, occupiedOn(TODAY)), free = ROOMS.length - tonight;
+  const tonight = Math.min(sellableRooms(), occupiedOn(TODAY)), free = sellableRooms() - tonight;
   const tiles = [
     ['arr','เช็คอินวันนี้', q.arrivals.length, q.arrivals.filter(b=>!String(b.room_no||'').trim()).length ? `${q.arrivals.filter(b=>!String(b.room_no||'').trim()).length} ยังไม่จัดห้อง` : (q.arrivals.length?'จัดห้องครบแล้ว':'ไม่มีแขกเข้า'), '#g-arr'],
     ['dep','เช็คเอาต์วันนี้', q.departures.length, q.departures.length ? 'ห้องจะเข้าคิวทำความสะอาด' : 'ไม่มีแขกออก', '#g-dep'],
@@ -675,7 +699,7 @@ function renderToday(){
 
   // สถานะบ้าน
   const counts = { free:0, occ:0, arr:0, dep:0, dirty:0 }; ROOMS.forEach(r => counts[roomState(r.no).state]++);
-  $('houseSub').textContent = `พักคืนนี้ ${tonight} · ว่างคืนนี้ ${free} จาก ${ROOMS.length} ห้อง`;
+  $('houseSub').textContent = `พักคืนนี้ ${tonight} · ว่างคืนนี้ ${free} จาก ${sellableRooms()} ห้อง`;
   const order = ['occ','dep','arr','dirty','free'];
   $('house').innerHTML = `<div class="house-bar">${order.filter(k=>counts[k]).map(k => `<i style="flex:${counts[k]};background:var(--${k})" title="${ST_LABEL[k]} ${counts[k]}"></i>`).join('')}</div>
     <div class="house-legend">${order.map(k => `<span><i class="dot ${k}"></i>${ST_LABEL[k]}<b>${counts[k]}</b></span>`).join('')}</div>
@@ -683,7 +707,7 @@ function renderToday(){
 
   // 7 วันข้างหน้า
   const days = Array.from({length:7}, (_,i) => addDays(TODAY, i));
-  $('week').innerHTML = `<div class="week">${days.map(d => { const ins = BOOKINGS.filter(b => active(b) && !isCheckedOut(b) && b.checkin===d).length; const outs = BOOKINGS.filter(b => active(b) && !isCheckedOut(b) && effCheckout(b)===d).length; const oc = occupiedOn(d); return `<button data-act="cal-day" data-d="${d}" class="${d===TODAY?'today':''}"><div class="d">${TH_DOW_AB[dow(d)]}</div><div class="dd">${toD(d).getDate()}</div><div class="oc">${oc}/${ROOMS.length}</div><div class="io"><span class="in">↓${ins}</span><span class="out">↑${outs}</span></div></button>`; }).join('')}</div>`;
+  $('week').innerHTML = `<div class="week">${days.map(d => { const ins = BOOKINGS.filter(b => active(b) && !isCheckedOut(b) && b.checkin===d).length; const outs = BOOKINGS.filter(b => active(b) && !isCheckedOut(b) && effCheckout(b)===d).length; const oc = occupiedOn(d); return `<button data-act="cal-day" data-d="${d}" class="${d===TODAY?'today':''}"><div class="d">${TH_DOW_AB[dow(d)]}</div><div class="dd">${toD(d).getDate()}</div><div class="oc">${Math.min(oc, sellableRooms())}/${sellableRooms()}</div><div class="io"><span class="in">↓${ins}</span><span class="out">↑${outs}</span></div></button>`; }).join('')}</div>`;
 
   // เดือนนี้ + sparkline
   const ms = monthStats(TODAY.slice(0,7));
@@ -922,23 +946,26 @@ async function doCleanCheckIn(id){
   }
   await doCheckIn(id);
 }
+const cleanQueueFail = no => ` · แต่แจ้งคิวทำความสะอาดห้อง ${roomLabel(no)} ไม่สำเร็จ — กด "แจ้งห้องต้องทำความสะอาด" อีกครั้ง`;
 async function doCheckOut(id){
   const b = bookingById(id); if(!b) return;
   const room = String(b.room_no||'').trim();
   const r1 = await apiUpdate({ action: 'update', id: b.id, fields: { status: 'เช็คเอาต์แล้ว' } });
   if(!r1) return;
-  if(room) await apiUpdate({ action: 'roomclean', room: b.room_no, clean: 'รอทำความสะอาด' });
+  // แจ้งคิวแม่บ้านเป็นคำสั่งที่สอง — ถ้าพลาดต้องบอกตรง ๆ ไม่ใช่ขึ้นว่าเข้าคิวแล้ว (แม่บ้านจะไม่เห็นห้องนี้)
+  const q = room ? await apiUpdate({ action: 'roomclean', room: b.room_no, clean: 'รอทำความสะอาด' }) : null;
   closeSheet();
-  await afterAction(() => { b.status = 'เช็คเอาต์แล้ว'; if(room) CLEAN[b.room_no] = 'dirty'; }, `เช็คเอาต์ ${displayName(b)} แล้ว${room?` · ห้อง ${roomLabel(b.room_no)} เข้าคิวทำความสะอาด`:''}`);
+  await afterAction(() => { b.status = 'เช็คเอาต์แล้ว'; if(room && q) CLEAN[b.room_no] = 'dirty'; },
+    `เช็คเอาต์ ${displayName(b)} แล้ว${room ? (q ? ` · ห้อง ${roomLabel(b.room_no)} เข้าคิวทำความสะอาด` : cleanQueueFail(b.room_no)) : ''}`, !!room && !q);
 }
 async function doCancel(id){
   const b = bookingById(id); if(!b) return;
   const wasIn = isInhouse(b), room = String(b.room_no||'').trim();
   const r1 = await apiUpdate({ action: 'update', id: b.id, fields: { status: 'ยกเลิก' } });
   if(!r1) return;
-  if(wasIn && room) await apiUpdate({ action: 'roomclean', room: b.room_no, clean: 'รอทำความสะอาด' });
+  const q = (wasIn && room) ? await apiUpdate({ action: 'roomclean', room: b.room_no, clean: 'รอทำความสะอาด' }) : null;
   closeSheet();
-  await afterAction(() => { b.status = 'ยกเลิก'; if(wasIn && room) CLEAN[room] = 'dirty'; }, `ยกเลิกการจอง ${b.id} แล้ว`);
+  await afterAction(() => { b.status = 'ยกเลิก'; if(wasIn && room && q) CLEAN[room] = 'dirty'; }, `ยกเลิกการจอง ${b.id} แล้ว${wasIn && room && !q ? cleanQueueFail(room) : ''}`, wasIn && !!room && !q);
 }
 // กดยืนยันไปก่อนคุยกับแขก → ย้อนกลับเป็นรอยืนยัน (ห้องที่จัดไว้ยังกันไว้ให้ เผื่อแขกตกลง)
 async function doUnconfirm(id){
@@ -1022,9 +1049,10 @@ async function doExtend(id){
 }
 async function setClean(no, dirty){
   const r1 = await apiUpdate({ action: 'roomclean', room: no, clean: dirty ? 'รอทำความสะอาด' : 'สะอาด' });
-  if(!r1) return;
+  if(!r1) return false;
   await afterAction(() => { if(dirty) CLEAN[no]='dirty'; else delete CLEAN[no]; const rr = (DATA.rooms||[]).find(x=>String(x.room||'').trim()===no); if(rr) rr.clean = dirty?'รอทำความสะอาด':'สะอาด'; },
     dirty ? hk('toastDirty', roomLabel(no)) : hk('toastClean', roomLabel(no)));
+  return true;
 }
 function startAssign(id){ state.assign = id; const b = bookingById(id); closeSheet(); if(state.view!=='rooms' && state.view!=='timeline') go('rooms'); else render(); renderAssignBar(); if(b) toast(`เลือกห้องให้ ${displayName(b)} (${fmtD(b.checkin)}–${fmtD(effCheckout(b))})`); }
 function cancelAssign(){ state.assign = null; renderAssignBar(); render(); }
@@ -1038,9 +1066,10 @@ async function doAssign(no){
   const r1 = await apiUpdate({ action: 'update', id: b.id, fields: { room_no: no } });
   if(!r1){ b.room_no = from; render(); toast(`จัดห้อง ${roomLabel(no)} ไม่สำเร็จ — ลองใหม่อีกครั้ง`, true); return; }
   // ย้ายแขกที่พักอยู่ = ห้องเดิมต้องเข้าคิวทำความสะอาด
-  if(from && isInhouse(b)) await apiUpdate({ action: 'roomclean', room: from, clean: 'รอทำความสะอาด' });
-  await afterAction(() => { b.room_no = no; if(from && isInhouse(b)) CLEAN[from] = 'dirty'; },
-    from ? `ย้าย ${displayName(b)} จากห้อง ${roomLabel(from)} ไป ${roomLabel(no)} แล้ว` : `จัด ${displayName(b)} เข้าห้อง ${roomLabel(no)} แล้ว`);
+  const needQ = !!from && isInhouse(b);
+  const q = needQ ? await apiUpdate({ action: 'roomclean', room: from, clean: 'รอทำความสะอาด' }) : null;
+  await afterAction(() => { b.room_no = no; if(needQ && q) CLEAN[from] = 'dirty'; },
+    (from ? `ย้าย ${displayName(b)} จากห้อง ${roomLabel(from)} ไป ${roomLabel(no)} แล้ว` : `จัด ${displayName(b)} เข้าห้อง ${roomLabel(no)} แล้ว`) + (needQ && !q ? cleanQueueFail(from) : ''), needQ && !q);
 }
 function renderAssignBar(){ const bar = $('assignBar'); const b = state.assign && bookingById(state.assign); if(!b){ bar.classList.remove('on'); bar.innerHTML=''; return; } bar.innerHTML = `${ic('move')}<span>กำลังจัดห้องให้ <b>${esc(displayName(b))}</b> · ${fmtD(b.checkin)}–${fmtD(effCheckout(b))} (${nightsOf(b)} คืน) — แตะห้องที่ขึ้นเส้นประ</span><button class="btn sm" data-act="cancel-assign">ยกเลิก</button>`; bar.classList.add('on'); paintIcons(bar); }
 
@@ -1152,13 +1181,17 @@ function validateForm(f, excludeId){
   if(f.room_no && f.checkout && !roomFreeFor(f.room_no, f.checkin, f.checkout, excludeId)) return `ห้อง ${roomLabel(f.room_no)} ไม่ว่างช่วง ${fmtD(f.checkin)}–${fmtD(f.checkout)}`;
   return '';
 }
+const WARN_RE = /อ่านวันที่จากอีเมลไม่ได้|รอเติมชื่อจาก Pulse|ยืนยันวันจริง|เปิดแอป Pulse/;
+const stripWarn = note => String(note||'').split('|').map(s => s.trim()).filter(s => s && !WARN_RE.test(s)).join(' | ');
 async function saveEdit(id){
   const b = bookingById(id); if(!b) return;
   const f = readForm(); const err = validateForm(f, id); if(err){ toast(err, true); return; }
   const fields = { name: f.name, checkin: f.checkin, checkout: f.checkout, room_no: f.room_no, phone: f.phone, guests: f.guests, note: f.note };
   if(!isStaff()){ fields.amount = f.amount; fields.paid = f.paid; fields.pay_status = f.pay_status; }
   // เติมครบแล้ว: ล้างโน้ตเตือนของตัวแกะอีเมล + เปลี่ยนสถานะจาก "รอเติมชื่อ" เป็นยืนยันแล้ว
-  if(fields.name && f.checkin && f.checkout && /อ่านวันที่จากอีเมลไม่ได้|รอเติมชื่อจาก Pulse|ยืนยันวันจริง|เปิดแอป Pulse/.test(String(b.note||''))) fields.note = '';
+  // ลบเฉพาะท่อนคำเตือนของตัวแกะอีเมล — ท่อนอื่น (คำขอแขก · สิ่งที่พนักงานเพิ่งพิมพ์) ต้องอยู่ครบ
+  // เดิมล้างทั้งช่อง: พิมพ์ "แพ้ถั่ว ขอห้องชั้นล่าง" พร้อมเติมชื่อ/วัน แล้วโน้ตหายหมด
+  if(fields.name && f.checkin && f.checkout && WARN_RE.test(String(f.note||''))) fields.note = stripWarn(f.note);
   if(needsFix(b) && fields.name && f.checkin && f.checkout && /รอเติม/.test(String(b.status||''))) fields.status = 'ยืนยันแล้ว';
   // ส่งเฉพาะช่องที่เปลี่ยนจริง — กันเผลอลบค่าเดิมด้วยค่าว่าง
   Object.keys(fields).forEach(k => { if(String(fields[k]) === String(b[k] == null ? '' : b[k])) delete fields[k]; });
@@ -1358,7 +1391,7 @@ function copyText(t, okMsg, fallbackEl){
 /* ---------- สรุปงานวันนี้ (ส่งกลุ่ม LINE ทีมงาน/แม่บ้าน) ---------- */
 function buildDailySummary(){
   const q = todayQueue();
-  const tonight = Math.min(ROOMS.length, occupiedOn(TODAY)), free = ROOMS.length - tonight;
+  const tonight = Math.min(sellableRooms(), occupiedOn(TODAY)), free = sellableRooms() - tonight;
   const L = [`🏠 House of Happiness — สรุปงาน ${fmtLong(TODAY)}`, ''];
   const row = b => { const rm = String(b.room_no||'').trim() ? `ห้อง ${roomLabel(b.room_no)}` : 'ยังไม่จัดห้อง'; const req = guestReqOf(b); return `• ${rm} — ${displayName(b)} (${isYMD(b.checkout)?nightsOf(b):'?'} คืน · ${isDirect(b)?'จองตรง':'Booking.com'})${req?` ⚠ ${req}`:''}`; };
   const sec = (title, items, mapFn, empty) => { L.push(`${title} ${items.length}`); if (items.length) items.forEach(x => L.push(mapFn(x))); else if (empty) L.push(`• ${empty}`); L.push(''); };
@@ -1370,7 +1403,7 @@ function buildDailySummary(){
   if (q.unassigned.length) sec('🗂 รอจัดห้อง (วันถัดไป)', q.unassigned, b => `• ${displayName(b)} — เข้า ${fmtDY(b.checkin)} (${relDay(b.checkin)})`);
   const od = ordersOn(TODAY);
   if (od.length) sec('🍽 รูมเซอร์วิสวันนี้ (เงินสดตอนส่ง)', od, o => `• ${o.time} ห้อง ${o.room} — ${o.name}: ${orderItems(o).join(', ')} = ฿${baht(bahtNum(o.total))}${orderPending(o)?' (ยังไม่ยืนยันในแชท)':''}`);
-  L.push(`🛏 พักคืนนี้ ${tonight}/${ROOMS.length} ห้อง · ว่าง ${free}`);
+  L.push(`🛏 พักคืนนี้ ${tonight}/${sellableRooms()} ห้อง · ว่าง ${free}`);
   return L.join('\n');
 }
 function openSummary(){
@@ -1636,7 +1669,8 @@ function openTeam(){
 /* ---------- Export CSV (มี BOM เปิดใน Excel ภาษาไทยไม่เพี้ยน + กัน formula injection) ---------- */
 function safeCsvCell(v){
   let s = String(v == null ? '' : v);
-  if (/^[\t\r ]*[=+\-@]/.test(s)) s = "'" + s;
+  // ตัวเลขติดลบล้วน ๆ (เช่น คงเหลือ -4200) ไม่ใช่สูตร — ใส่ ' นำหน้าแล้ว Excel จะมองเป็นข้อความ รวมยอดไม่ได้
+  if (/^[\t\r ]*[=+\-@]/.test(s) && !/^-\d+(\.\d+)?$/.test(s)) s = "'" + s;
   return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 }
 function dlCSV(name, header, lines){
@@ -1669,16 +1703,23 @@ function exportSummaryCSV(){
   const ym = state.expMonth || TODAY.slice(0,7);
   const bookings = BOOKINGS.filter(b => isRevenue(b) && String(b.checkin||'').startsWith(ym));
   const exps = (DATA.expenses||[]).filter(x => String(x.date||'').startsWith(ym));
-  const revenue = bookings.reduce((s,b)=>s+bahtNum(b.amount),0);
+  // ตัวเลขต้องตรงกับหน้า "รายรับ-รายจ่าย": รายรับ = ห้องพัก (ตามเดือนเช็คอิน) + รูมเซอร์วิส
+  const roomInc = bookings.reduce((s,b)=>s+bahtNum(b.amount),0);
+  const rsInc = rsIncome(ym), revenue = roomInc + rsInc;
   const expenseTotal = exps.reduce((s,x)=>s+bahtNum(x.amount),0);
   const nights = bookings.reduce((s,b)=>s+(isYMD(b.checkout)?nightsOf(b):0),0);
+  const ms = monthStats(ym);
   const byCategory = {};
   exps.forEach(x => { const c = x.category || 'อื่นๆ'; byCategory[c] = (byCategory[c]||0) + bahtNum(x.amount); });
   dlCSV(`monthly-summary-${ym}.csv`, ['รายการ','จำนวน','ยอด(บาท)'], [
     ['เดือน', fmtMonth(ym), ''],
     ['จำนวนการจอง', bookings.length, ''],
-    ['จำนวนคืนรวม', nights, ''],
-    ['รายรับ', '', revenue],
+    ['คืนรวมของการจองที่เช็คอินเดือนนี้', nights, ''],
+    ['คืนที่มีแขกพักในเดือนนี้ (ตามปฏิทิน)', ms.nights, ''],
+    ['อัตราเข้าพัก (%)', ms.occ, ''],
+    ['รายรับห้องพัก (ตามเดือนเช็คอิน)', '', roomInc],
+    ['รายรับรูมเซอร์วิส', '', rsInc],
+    ['รายรับรวม', '', revenue],
     ['รายจ่าย', '', expenseTotal],
     ['คงเหลือ (กำไรขั้นต้น)', '', revenue - expenseTotal],
     ...Object.entries(byCategory).sort((a,b)=>b[1]-a[1]).map(([c,a]) => [`รายจ่าย: ${c}`, '', a]),
@@ -1830,7 +1871,7 @@ async function handleImportFile(file){
     if (cols.pay >= 0 && !isStaff() && !isDirect(b)) {
       if (importPaid(cell(r, 'pay')) && ['unpaid','none'].includes(payState(b)) && !String(b.pay_status||'').trim()) fields.pay_status = 'จ่ายผ่าน Booking';
     }
-    if (willHaveDates && /อ่านวันที่จากอีเมลไม่ได้/.test(String(b.note||''))) fields.note = '';
+    if (willHaveDates && /อ่านวันที่จากอีเมลไม่ได้/.test(String(b.note||''))) fields.note = stripWarn(b.note);
     if (Object.keys(fields).length) { jobs.push({ id: b.id, fields }); updates++; }
   }
   const skipped = [skipCancel ? `ยกเลิก/ไม่มา ${skipCancel}` : '', skipNoDates ? `ไม่มีวันที่ ${skipNoDates}` : ''].filter(Boolean).join(' · ');
@@ -1887,12 +1928,13 @@ function endTlDrag(e, cancelled){
     state.assign = d.b.id;
     doAssign(d.target); // ใช้เส้นทางเดียวกับโหมดจัดห้อง (payload + roomclean ห้องเดิม)
   } else {
-    const co = d.target;
+    const co = d.target, was = effCheckout(d.b);
+    if (co === was) return;
     if (!(co > d.b.checkin)) { toast('วันออกต้องอยู่หลังวันเช็คอิน', true); return; }
     if (String(d.b.room_no||'').trim() && !roomFreeFor(d.b.room_no, d.b.checkin, co, d.b.id)) { toast(`ห้อง ${roomLabel(d.b.room_no)} มีแขกจองต่อช่วงนั้น`, true); return; }
     (async () => {
       const r1 = await apiUpdate({ action: 'update', id: d.b.id, fields: { checkout: co } });
-      if (r1) await afterAction(() => { d.b.checkout = co; }, `เลื่อนวันออกของ ${displayName(d.b)} เป็น ${fmtDY(co)}`);
+      if (r1) await afterAction(() => { d.b.checkout = co; }, `เลื่อนวันออกของ ${displayName(d.b)} จาก ${fmtD(was)} เป็น ${fmtDY(co)}`);
     })();
   }
 }
@@ -1933,12 +1975,13 @@ function initTlDrag(){
       row.classList.add('droptarget');
       dragTag.textContent = 'ย้ายไปห้อง ' + roomLabel(tlDrag.target);
     } else {
-      const track = tlDrag.bar.parentElement;
+      // นับเป็น "ลากไปกี่ช่องวัน" จากจุดที่จับ — เดิมคิดจากตำแหน่งเมาส์ในราง แต่ขอบขวาของแถบอยู่กลางช่องวันออก
+      // จับขอบแล้วขยับแค่ 6px วันออกก็เลื่อนไป 1 วันและบันทึกทันที ตอนนี้ต้องลากเกินครึ่งช่องถึงจะเปลี่ยนวัน
       const cell = Number($('tl').dataset.cell) || 96;
-      const x = e.clientX - track.getBoundingClientRect().left;
-      const idx = Math.max(0, Math.min(state.tlDays - 1, Math.floor(x / cell)));
-      const co = addDays(state.tlStart, idx + 1); // ปล่อยบนคืนสุดท้าย → เช็คเอาต์เช้าวันถัดไป
-      if (co > tlDrag.b.checkin) { tlDrag.target = co; const n = diffDays(tlDrag.b.checkin, co); dragTag.textContent = `ออก ${fmtDY(co)} (${n} คืน)`; }
+      const delta = Math.round((e.clientX - tlDrag.x0) / cell);
+      const cur = effCheckout(tlDrag.b), co = addDays(cur, delta);
+      if (!delta) { tlDrag.target = null; dragTag.textContent = `ออก ${fmtDY(cur)} (วันเดิม) · ลากต่อเพื่อเปลี่ยน`; }
+      else if (co > tlDrag.b.checkin) { tlDrag.target = co; const n = diffDays(tlDrag.b.checkin, co); dragTag.textContent = `ออก ${fmtDY(co)} (${n} คืน) · เดิม ${fmtD(cur)}`; }
       else { tlDrag.target = null; dragTag.textContent = 'ต้องอยู่หลังวันเช็คอิน'; }
     }
   });
@@ -1956,7 +1999,7 @@ document.addEventListener('click', e => {
   else if(act==='clean-checkin'){ e.stopPropagation(); if(el.disabled) return; el.disabled = true; doCleanCheckIn(id).finally(() => { if(el.isConnected) el.disabled = false; }); }
   else if(act==='checkout') doCheckOut(id);
   else if(act==='confirm-open'){ e.stopPropagation(); openConfirm(id); }
-  else if(act==='confirm-save') saveConfirm(id);
+  else if(act==='confirm-save') once('confirm-save:'+id, () => saveConfirm(id));
   else if(act==='cancel'){ if(el.dataset.armed){ doCancel(id); } else { el.dataset.armed='1'; el.textContent='แตะอีกครั้งเพื่อยืนยันการยกเลิก'; el.classList.add('armed'); setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.textContent = el.dataset.label || 'ยกเลิกการจอง'; el.classList.remove('armed'); } }, 4000); } }
   else if(act==='restore') doRestore(id);
   else if(act==='stayed'){ e.stopPropagation(); doStayed(id); }
@@ -1970,12 +2013,12 @@ document.addEventListener('click', e => {
   else if(act==='assign'){ e.stopPropagation(); if(state.assign===id) cancelAssign(); else startAssign(id); }
   else if(act==='assign-to'){ e.stopPropagation(); doAssign(no); }
   else if(act==='cancel-assign') cancelAssign();
-  else if(act==='clean-done'){ e.stopPropagation(); if(el.disabled) return; el.disabled = true; setClean(no, false); }
+  else if(act==='clean-done'){ e.stopPropagation(); if(el.disabled) return; el.disabled = true; setClean(no, false).then(ok => { if(!ok && el.isConnected) el.disabled = false; }); }
   else if(act==='clean-flag'){ e.stopPropagation(); if(el.dataset.armed){ setClean(no, true); } else { const old = el.innerHTML; el.dataset.armed='1'; el.innerHTML = `${esc(roomLabel(no))}<small>${hk('tapAgain')}</small>`; setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.innerHTML = old; } }, 3000); } }
   else if(act==='edit') openEdit(id);
   else if(act==='save-edit') saveEdit(id);
   else if(act==='new-at'){ e.stopPropagation(); openNew(no, el.dataset.d); }
-  else if(act==='save-new') saveNew();
+  else if(act==='save-new') once('save-new', saveNew);
   else if(act==='msg'){ e.stopPropagation(); openMsg(id); }
   else if(act==='thanks'){ e.stopPropagation(); openThanks(id); }
   else if(act==='guest-msg'){ e.stopPropagation(); openGuestMsg(id, el.dataset.kind); }
@@ -2017,8 +2060,8 @@ document.addEventListener('click', e => {
   else if(act==='logout'){ closeSheet(); logout(); }
   else if(act==='open-import'){ go('bookings'); openImport(); }
   else if(act==='pick-file'){ $('importFile').click(); }
-  else if(act==='run-import') runImport();
-  else if(act==='save-expense') saveExpense();
+  else if(act==='run-import') once('run-import', runImport);
+  else if(act==='save-expense') once('save-expense', saveExpense);
   else if(act==='exp-del'){ e.stopPropagation(); if(el.dataset.armed){ deleteExpense(id); } else { el.dataset.armed='1'; el.style.color='var(--dirty)'; toast('แตะอีกครั้งเพื่อลบรายจ่ายนี้', true); setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.style.color=''; } }, 3000); } }
 });
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(b.dataset.go)));
