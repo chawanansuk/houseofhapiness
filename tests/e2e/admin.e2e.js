@@ -469,6 +469,51 @@ const server = http.createServer((req, res) => {
   check("มือถือ: ไม่มี horizontal scroll ทุกหน้า", overflow === 0);
   await mob.close();
 
+  /* ── แผนแม่บ้านล่วงหน้า (พนักงานเปิดได้) ── */
+  {
+    resetDB();
+    DB.bookings.push(mkB("WEB-4001", "Next Guest", 2, 5, "เว็บไซต์ (จองตรง)", "ยืนยันแล้ว", { room_no: "708twin" }));
+    const pl = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "th-TH" })).newPage();
+    const plErr = []; pl.on("pageerror", (e) => plErr.push(String(e)));
+    await login(pl, "staffpass");
+    await pl.locator('.nav a[data-view="plan"]').click();
+    await pl.waitForTimeout(300);
+    check("เมนูแผนแม่บ้านเปิดหน้าแผนล่วงหน้า 7 วัน (พนักงานเข้าได้)", await pl.locator("#view-plan.on").count() === 1 && await pl.locator("#planPage .plan-day").count() === 7);
+    const dayNums = async (off) => (await pl.locator(`#planPage .plan-day[data-d="${d(off)}"] .plan-nums b`).allInnerTexts()).join("/");
+    check("วันนี้: ออก 1 · เข้า 2 · พักต่อ 1", await dayNums(0) === "1/2/1");
+    check("อีก 4 วัน: ออก 2 (716 + จองตรงที่ยังไม่จัดห้อง) · เข้า 1", await dayNums(4) === "2/1/2");
+    const d2 = await pl.locator(`#planPage .plan-day[data-d="${d(2)}"]`).innerText();
+    check("ห้องออกแล้วมีแขกเข้าต่อวันเดียวกัน → ป้ายเข้าต่อวันนี้ + ต้องเสร็จก่อน 14:00", d2.includes("708") && d2.includes("2 เตียง") && d2.includes("เข้าต่อวันนี้") && d2.includes("ต้องเสร็จก่อน 14:00") && await pl.locator(`#planPage .plan-day[data-d="${d(2)}"] .plan-chip.rush`).count() === 1);
+    const stats = await pl.locator("#planPage .plan-stats").innerText();
+    check("สรุป 7 วัน: ห้องออกรวม 8 แยกเตียงใหญ่ 3 · 2 เตียง 2 · ยังไม่จัดห้อง 3", /^8\b/.test(stats.trim()) && stats.includes("เตียงใหญ่ 3") && stats.includes("2 เตียง 2") && stats.includes("ยังไม่จัดห้อง 3"));
+    check("รายการที่ไม่ทราบวันออกติดป้ายบอก", (await pl.locator(`#planPage .plan-day[data-d="${d(5)}"]`).innerText()).includes("ไม่ทราบวันออก"));
+    await pl.locator('#planPage [data-act="plan-days"][data-d="14"]').click();
+    await pl.waitForTimeout(200);
+    check("สลับเป็น 14 วัน", await pl.locator("#planPage .plan-day").count() === 14);
+    await pl.locator('#planPage [data-act="plan-days"][data-d="7"]').click();
+    await pl.locator('#planPage [data-act="plan-copy"]').click();
+    await pl.waitForTimeout(300);
+    const ptxt = await pl.inputValue("#sumBox");
+    check("ข้อความส่ง LINE: หัวข้อ + รายวัน + เลขห้อง + ยอดรวม", ptxt.includes("แผนแม่บ้าน 7 วัน") && ptxt.includes("ออก: 703") && ptxt.includes("708 (2 เตียง) *") && ptxt.includes("รวมห้องออก 7 วัน: 8 ห้อง (เตียงใหญ่ 3 · 2 เตียง 2 · ยังไม่จัดห้อง 3)") && !/Okafor|Lee|Chao/.test(ptxt));
+    await pl.keyboard.press("Escape");
+    await pl.waitForTimeout(200);
+    await pl.locator(`#planPage .plan-day[data-d="${d(0)}"] .plan-chip`).first().click();
+    await pl.waitForTimeout(300);
+    check("แตะเลขห้องเปิดรายละเอียดการจอง", await pl.locator("#sheet.on").count() === 1 && (await pl.locator("#sheetTitle").innerText()).includes("Mei-Lin"));
+    await pl.keyboard.press("Escape");
+    if (process.env.PSHOT) { await pl.waitForTimeout(300); await pl.screenshot({ path: process.env.PSHOT + "-d.png", fullPage: true }); await pl.emulateMedia({ media: "print" }); await pl.screenshot({ path: process.env.PSHOT + "-p.png", fullPage: true }); await pl.emulateMedia({ media: "screen" }); }
+    await pl.setViewportSize({ width: 390, height: 844 });
+    await pl.waitForTimeout(300);
+    check("มือถือ: หน้าแผนแม่บ้านไม่มี horizontal scroll", await pl.evaluate(() => document.documentElement.scrollWidth - (window.innerWidth + 1)) <= 0);
+    if (process.env.PSHOT) await pl.screenshot({ path: process.env.PSHOT + "-m.png", fullPage: true });
+    await pl.locator('#tabbar button[data-view="more"]').click();
+    await pl.waitForTimeout(300);
+    check("มือถือ: เมนูเพิ่มเติมมีแผนแม่บ้าน", await pl.locator('#sheetBody [data-act="go"][data-v="plan"]').count() === 1);
+    check("หน้าแผนแม่บ้านไม่มี JavaScript error", plErr.length === 0);
+    if (plErr.length) console.log(plErr.join("\n"));
+    await pl.close();
+  }
+
   /* ── การใช้งานของทีม (เจ้าของเท่านั้น) ── */
   {
     const tm = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "th-TH" })).newPage();
