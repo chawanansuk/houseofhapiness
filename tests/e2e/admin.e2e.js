@@ -501,6 +501,38 @@ const server = http.createServer((req, res) => {
     await pl.waitForTimeout(300);
     check("แตะเลขห้องเปิดรายละเอียดการจอง", await pl.locator("#sheet.on").count() === 1 && (await pl.locator("#sheetTitle").innerText()).includes("Mei-Lin"));
     await pl.keyboard.press("Escape");
+    await pl.waitForTimeout(200);
+    // ── สลับเป็นภาษาอังกฤษ: หน้าแผน · หัวข้อ · เมนู · ข้อความ LINE · จำไว้ในเครื่อง ──
+    await pl.locator('#planPage [data-act="hk-lang"][data-l="en"]').click();
+    await pl.waitForTimeout(300);
+    const enPage = await pl.locator("#planPage").innerText();
+    check("EN: หน้าแผนเป็นภาษาอังกฤษ (Out/In/Stay · Twin beds · No room yet · ready before 14:00)", /\bOut\b/.test(enPage) && /\bStay\b/.test(enPage) && enPage.includes("Twin beds") && enPage.includes("No room yet") && enPage.includes("ready before 14:00") && enPage.includes("Linen to change") && enPage.includes("Today") && enPage.includes("Tomorrow"));
+    check("EN: ไม่เหลือข้อความไทยในหน้าแผน", !/[฀-๿]/.test(enPage.replace(/ไทย/g, "")));
+    check("EN: หัวหน้าและเมนูซ้ายเปลี่ยนเป็น Housekeeping plan", (await pl.locator("#vTitle").innerText()) === "Housekeeping plan" && (await pl.locator("#navPlanLbl").innerText()) === "Housekeeping plan");
+    check("EN: วันที่เป็นแบบอังกฤษ", /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/.test((await pl.locator(`#planPage .plan-day[data-d="${d(0)}"] .plan-date b`).innerText()).trim()));
+    check("EN: ตัวเลขเท่าเดิม (วันนี้ ออก 1 · เข้า 2 · พักต่อ 1)", await dayNums(0) === "1/2/1");
+    await pl.locator('#planPage [data-act="plan-copy"]').click();
+    await pl.waitForTimeout(300);
+    const etxt = await pl.inputValue("#sumBox");
+    check("EN: ข้อความส่ง LINE เป็นอังกฤษ", etxt.includes("Housekeeping plan, 7 days") && etxt.includes("Out: 703") && etxt.includes("708 (twin) *") && etxt.includes("Total check-outs in 7 days: 8 rooms") && !/[฀-๿]/.test(etxt));
+    await pl.keyboard.press("Escape");
+    await pl.waitForTimeout(200);
+    check("EN: จำภาษาไว้ในเครื่อง", (await pl.evaluate(() => localStorage.getItem("hoh-hk-lang"))) === "en");
+    await pl.evaluate(() => { location.hash = "#today"; });
+    await pl.waitForTimeout(300);
+    const hkCard = await pl.locator("#g-dirty").innerText();
+    check("EN: การ์ดแม่บ้านหน้าวันนี้เป็นอังกฤษ (Housekeeping · rooms to clean · Cleaned)", hkCard.includes("Housekeeping") && hkCard.includes("2 rooms to clean") && hkCard.includes("Cleaned") && hkCard.includes("Plan ahead") && hkCard.includes("Flag room"));
+    let hb = updates.length;
+    await pl.locator('#hkList [data-act="clean-done"]').first().click();
+    await pl.waitForTimeout(700);
+    check("EN: กด Cleaned ยังส่งค่าเดิมเข้าระบบ (clean:'สะอาด') และ toast เป็นอังกฤษ", updates.slice(hb).some((u) => u.action === "roomclean" && u.clean === "สะอาด") && /is clean/.test(await pl.locator("#toast").innerText()));
+    if (process.env.PSHOT) await pl.screenshot({ path: process.env.PSHOT + "-hk-en.png" });
+    await pl.locator("#hkLangBtn").click();
+    await pl.waitForTimeout(300);
+    check("ปุ่มภาษาในการ์ดแม่บ้านสลับกลับเป็นไทย", (await pl.locator("#hkTitle").innerText()) === "แม่บ้าน" && (await pl.locator("#navPlanLbl").innerText()) === "แผนแม่บ้าน");
+    await pl.locator("#hkLangBtn").click();
+    await pl.evaluate(() => { location.hash = "#plan"; });
+    await pl.waitForTimeout(300);
     if (process.env.PSHOT) { await pl.waitForTimeout(300); await pl.screenshot({ path: process.env.PSHOT + "-d.png", fullPage: true }); await pl.emulateMedia({ media: "print" }); await pl.screenshot({ path: process.env.PSHOT + "-p.png", fullPage: true }); await pl.emulateMedia({ media: "screen" }); }
     await pl.setViewportSize({ width: 390, height: 844 });
     await pl.waitForTimeout(300);
@@ -508,7 +540,7 @@ const server = http.createServer((req, res) => {
     if (process.env.PSHOT) await pl.screenshot({ path: process.env.PSHOT + "-m.png", fullPage: true });
     await pl.locator('#tabbar button[data-view="more"]').click();
     await pl.waitForTimeout(300);
-    check("มือถือ: เมนูเพิ่มเติมมีแผนแม่บ้าน", await pl.locator('#sheetBody [data-act="go"][data-v="plan"]').count() === 1);
+    check("มือถือ: เมนูเพิ่มเติมมีแผนแม่บ้าน (ชื่อตามภาษาที่เลือก)", await pl.locator('#sheetBody [data-act="go"][data-v="plan"]').count() === 1 && (await pl.locator('#sheetBody [data-act="go"][data-v="plan"]').innerText()).includes("Housekeeping plan"));
     check("หน้าแผนแม่บ้านไม่มี JavaScript error", plErr.length === 0);
     if (plErr.length) console.log(plErr.join("\n"));
     await pl.close();
