@@ -85,8 +85,8 @@ assert.match(adminJs, /visibilitychange/, "admin must re-sync when the tab becom
 assert.match(adminJs, /function buildDailySummary/, "admin must offer a daily summary text for the staff LINE group");
 assert.match(admin, /id="pwEye"/, "login must have a show-password toggle");
 assert.match(admin, /id="offlineBar"/, "admin must show an offline banner");
-assert.match(admin, /app\.js\?v=38/, "admin cache-bust version must be bumped with app changes");
-assert.match(read("admin/sw.js"), /hoh-admin-v17/, "service worker CACHE ต้องบัมป์คู่กับ ?v= (README หลังบ้าน)");
+assert.match(admin, /app\.js\?v=39/, "admin cache-bust version must be bumped with app changes");
+assert.match(read("admin/sw.js"), /hoh-admin-v18/, "service worker CACHE ต้องบัมป์คู่กับ ?v= (README หลังบ้าน)");
 // เจ้าของยืนยัน (ก.ย. 2569): ไม่มีมัดจำกุญแจ ฿1,000 — ห้ามโผล่ที่ไหนอีก (เว็บ · ข้อความยืนยัน · ป้ายในห้อง · llms)
 for (const f of ["index.html", "room-standard.html", "room-studio.html", "room-deluxe.html", "booking.html", "assets/i18n.js", "admin/app.js", "llms.txt", "print/guest-board.html"]) {
   assert.doesNotMatch(read(f), /มัดจำกุญแจ|key deposit|มัดจำ (<b>)?฿1,000|฿1,000<\/b> refundable deposit|฿1,000 (refundable )?deposit|มีมัดจำ 1,000/i, f + " must not mention the ฿1,000 key deposit (there is none)");
@@ -98,6 +98,12 @@ assert.match(read("api/_store.js"), /insertWithFreshId/, "new rows must be inser
 assert.doesNotMatch(read("api/data.js"), /await getStore\(\)\.syncFromSheetIfStale/, "sheet sync must not block /api/data");
 assert.match(read("api/_store.js"), /to_regclass/, "schema check must short-circuit on warm databases");
 assert.match(read("vercel.json"), /"regions": \["sin1"\]/, "functions must run next to the database and guests (Singapore)");
+// ไฟล์ภายใน (รายงานตรวจ · เทสต์ · สคริปต์ · schema) ต้องไม่เปิดอ่านจากเว็บ — outputDirectory คือทั้ง repo จึงต้องกันด้วย redirect (ทำงานก่อนเช็คไฟล์)
+{
+  const internal = JSON.parse(read("vercel.json")).redirects.map((r) => r.source).join(" ");
+  for (const dir of ["_review", "backoffice", "db", "docs", "scripts", "tests", "tools", "node_modules"]) assert.ok(internal.includes(dir), `vercel.json must block /${dir}/ from public access`);
+  assert.ok(/package\\\.json/.test(internal) && /README/.test(internal), "vercel.json must block package.json and README files");
+}
 assert.match(adminJs, /function applyPending/, "admin must keep just-saved values when the sheet returns a stale read");
 assert.match(adminJs, /INFLIGHT\.has\(fkey\)/, "admin must ignore repeated taps while a save is in flight");
 assert.match(read("backoffice/apps-script.gs"), /SpreadsheetApp\.flush\(\);/, "Apps Script must flush writes before replying");

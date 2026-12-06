@@ -73,12 +73,22 @@ const MOBILE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleW
   // ── คอม: หน้ารูมเซอร์วิส ──
   p=await desk.newPage();
   await p.goto("http://localhost:8903/services.html",{waitUntil:"networkidle"});
-  const ok=await p.evaluate(()=>{
-    const a=document.getElementById("rsSend");
-    a.href="https://line.me/R/oaMessage/@060hvzok/?"+encodeURIComponent("ออร์เดอร์ทดสอบ ห้อง 301");
-    a.click();
+  // ฟอร์มยังว่าง: หน้ารูมเซอร์วิสยกเลิกการกดเองและขึ้นข้อความเตือน — กล่อง LINE ต้องไม่เปิดทับ
+  const blocked=await p.evaluate(()=>{
+    document.getElementById("rsSend").click();
     const b=document.querySelector(".line-fb");
-    return b && !b.hidden && b.querySelector("textarea").value.includes("ห้อง 301");
+    return (!b || b.hidden) && !document.getElementById("rsErr").hidden;
+  });
+  check("services: ฟอร์มยังไม่ครบ กล่อง LINE ไม่เปิดทับข้อความเตือน", blocked);
+  // กรอกครบแล้ว: กล่องเปิดพร้อมข้อความออร์เดอร์ (เส้นทางเต็มพร้อมตะกร้าอยู่ใน services.e2e.js)
+  const ok=await p.evaluate(()=>{
+    document.getElementById("rsName").value="ทดสอบ"; document.getElementById("rsRoom").value="301";
+    const dt=document.getElementById("rsDate"), t=new Date(Date.now()+2*864e5);
+    dt.value=t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
+    const tm=document.getElementById("rsTime"); const o=document.createElement("option"); o.value=o.textContent="09:30"; tm.appendChild(o); tm.value="09:30";
+    document.getElementById("rsSend").click();
+    const b=document.querySelector(".line-fb");
+    return !!b && !b.hidden && b.querySelector("textarea").value.includes("ห้อง: 301");
   });
   check("services: กล่องเปิดพร้อมออร์เดอร์เดิม", ok);
   await p.close(); await desk.close();

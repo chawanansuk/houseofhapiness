@@ -111,7 +111,9 @@ async function hardenPublicSchema(query, status) {
   return out;
 }
 
-function createStore(query) {
+function createStore(query, opts) {
+  // วันนี้ตามเวลาไทย — เทสต์ส่ง opts.today มาเองเพื่อใช้วันที่คงที่
+  const todayBkk = (opts && opts.today) || (() => new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10));
   let schemaReady = null;
   // เช็คทุกครั้งที่อินสแตนซ์เริ่ม (1 คำสั่ง) — ตารางที่ใครเพิ่มเองใน Supabase ภายหลังก็ถูกปิดด้วย
   const ensureSecure = async () => {
@@ -162,9 +164,13 @@ function createStore(query) {
         WHERE room_no = $1 AND id <> $2
           AND status !~* '(${INACTIVE_SQL}|เช็คเอาต์|checked.?out)'
           AND checkin ~ '^\\d{4}-\\d{2}-\\d{2}$' AND checkin < $4
-          AND (CASE WHEN checkout ~ '^\\d{4}-\\d{2}-\\d{2}$' AND checkout > checkin THEN checkout ELSE to_char(to_date(checkin, 'YYYY-MM-DD') + 1, 'YYYY-MM-DD') END) > $3
+          AND GREATEST(
+                (CASE WHEN checkout ~ '^\\d{4}-\\d{2}-\\d{2}$' AND checkout > checkin THEN checkout ELSE to_char(to_date(checkin, 'YYYY-MM-DD') + 1, 'YYYY-MM-DD') END),
+                (CASE WHEN status ~ 'เข้าพัก' THEN $5 ELSE '' END)
+              ) > $3
         LIMIT 1`,
-      [str(room), str(excludeId), str(ci), end],
+      // แขกที่ "เข้าพักอยู่" แต่เลยวันออก/ไม่ทราบวันออก ยังอยู่ในห้องจริง → ถือว่าใช้ห้องถึงคืนนี้เป็นอย่างน้อย ($5 = พรุ่งนี้ตามเวลาไทย)
+      [str(room), str(excludeId), str(ci), end, addDays(todayBkk(), 1)],
     );
     return r.rows[0] || null;
   }
@@ -296,14 +302,29 @@ function createStore(query) {
       // กันห้องซ้อน: เมื่อจัด/ย้ายห้อง หรือเลื่อนวันของรายการที่มีห้องแล้ว (ไม่เช็กตอนยกเลิก/เช็คเอาต์)
       const room = keys.includes("room_no") ? str(fields.room_no) : str(cur.rows[0].room_no);
       const nextStatus = keys.includes("status") ? str(fields.status) : str(cur.rows[0].status);
-      if (room && !INACTIVE_RE.test(nextStatus) && !/เช็คเอาต์|checked.?out/i.test(nextStatus) && (keys.includes("room_no") || keys.includes("checkin") || keys.includes("checkout"))) {
+      // กู้คืนจากยกเลิก/ไม่มา/เก็บถาวร หรือย้อนเช็คเอาต์ ก็ต้องเช็กด้วย — ระหว่างนั้นห้องอาจถูกจัดให้คนอื่นไปแล้ว
+      const holds = (st) => !INACTIVE_RE.test(st) && !/เช็คเอาต์|checked.?out/i.test(st);
+      const mustCheck = !!room && holds(nextStatus) && (keys.includes("room_no") || keys.includes("checkin") || keys.includes("checkout") || !holds(str(cur.rows[0].status)));
+      const taken = (c) => ({ ok: false, error: "room-taken", conflict: { id: c.id, name: c.name, checkin: c.checkin, checkout: c.checkout } });
+      if (mustCheck) {
         const c = await roomConflict(room, ci, co, str(id));
-        if (c) return { ok: false, error: "room-taken", conflict: { id: c.id, name: c.name, checkin: c.checkin, checkout: c.checkout } };
+        if (c) return taken(c);
       }
       const sets = keys.map((k, i) => `${k} = $${i + 2}`);
       if (keys.includes("checkin") || keys.includes("checkout")) { sets.push(`nights = $${keys.length + 2}`); vals.push(nightsOf(ci, co)); }
       sets.push("updated_at = now()");
       const r = await query(`UPDATE bookings SET ${sets.join(", ")} WHERE id = $1`, [str(id), ...vals]);
+      // สองคนจัดห้องเดียวกันพร้อมกัน: ทั้งคู่ผ่านการเช็กก่อนเขียนได้ → เช็กซ้ำหลังเขียน ถ้าชนให้ถอยค่าที่เพิ่งเขียนกลับ
+      // (อาจถอยทั้งสองฝั่ง ซึ่งปลอดภัยกว่าปล่อยห้องซ้อน — คนที่กดซ้ำก่อนจะได้ห้อง)
+      if (mustCheck) {
+        const c2 = await roomConflict(room, ci, co, str(id));
+        if (c2) {
+          const o = cur.rows[0];
+          await query("UPDATE bookings SET room_no = $2, checkin = $3, checkout = $4, status = $5, nights = $6, updated_at = now() WHERE id = $1",
+            [str(id), str(o.room_no), str(o.checkin), str(o.checkout), str(o.status), nightsOf(str(o.checkin), str(o.checkout))]);
+          return taken(c2);
+        }
+      }
       await audit(actor || "admin", "update", str(id), fields);
       return { ok: true, changed: r.rowCount == null ? 1 : r.rowCount };
     },
@@ -369,6 +390,8 @@ function createStore(query) {
       await ensureSchema();
       const out = { added: 0, backfilled: 0, cancelled: 0, rooms: 0, expenses: 0, orders: 0 };
       const existing = new Map((await query("SELECT id, name, checkin, checkout, guests, rooms, amount, status, note FROM bookings")).rows.map((r) => [r.id, r]));
+      // การยกเลิกจากอีเมลรับเข้าครั้งเดียวต่อรายการ — ฐานข้อมูลไม่เขียนกลับชีต ถ้ารับซ้ำทุกรอบ เจ้าของจะกู้คืนในหลังบ้านไม่ได้เลย
+      const cancelSeen = new Set((await query("SELECT DISTINCT target FROM audit_log WHERE actor = 'script' AND action = 'sync' AND fields->>'status' = 'ยกเลิก'")).rows.map((r) => r.target));
       for (const b of (list && list.bookings) || []) {
         const id = str(b.id); if (!id) continue;
         const cur = existing.get(id);
@@ -378,7 +401,10 @@ function createStore(query) {
         }
         const fields = {};
         for (const k of ["name", "checkin", "checkout", "guests", "rooms", "amount"]) if (!str(cur[k]) && str(b[k])) fields[k] = str(b[k]);
-        if (/ยกเลิก|cancel/i.test(str(b.status)) && !/ยกเลิก|cancel/i.test(str(cur.status))) { fields.status = "ยกเลิก"; if (str(b.note) && str(b.note) !== str(cur.note)) fields.note = str(b.note); out.cancelled++; }
+        // ไม่ยกเลิกรายการที่ปล่อยห้องอยู่แล้ว (ไม่มา/เก็บถาวร) หรือแขกมาถึงแล้ว (เข้าพักอยู่/เช็คเอาต์แล้ว) — อีเมลยกเลิกหลังเช็คอินคืออีเมลที่อ่านผิด
+        if (/ยกเลิก|cancel/i.test(str(b.status)) && !INACTIVE_RE.test(str(cur.status)) && !/เข้าพัก|เช็คเอาต์|checked.?out/i.test(str(cur.status)) && !cancelSeen.has(id)) {
+          fields.status = "ยกเลิก"; if (str(b.note) && str(b.note) !== str(cur.note)) fields.note = str(b.note); out.cancelled++;
+        }
         // รายการที่เจ้าของ "เก็บถาวร" เพราะไม่มีวันที่ แต่อีเมลสรุปเช็คอินเพิ่งเติมวันให้ = แขกมาจริง → ฟื้นกลับเป็นยืนยันแล้ว
         // (อีเมลสรุปมาก่อนวันเข้า 1 วัน ห้องจึงกลับมากันไว้ทันเวลา)
         else if (ARCHIVED_RE.test(str(cur.status)) && (fields.checkin || fields.checkout)

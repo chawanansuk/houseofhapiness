@@ -617,6 +617,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const a = e.target.closest('a[href*="line.me/"]');
     if (!a || a.closest(".line-fb")) return;
     if (a.getAttribute("aria-disabled") === "true") return;
+    // หน้านั้นยกเลิกการกดเองแล้ว (เช่น ฟอร์มสั่งอาหารยังกรอกไม่ครบ) — ไม่ต้องเปิดกล่องทางเลือกทับข้อความเตือน
+    if (e.defaultPrevented) return;
     e.preventDefault();
     open(a.href);
   });

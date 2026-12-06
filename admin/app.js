@@ -146,6 +146,8 @@ const isArchived = b => /เก็บถาวร|archiv/i.test(String(b.status|
 const isNoShow = b => /ไม่มา|no.?show/i.test(String(b.status||''));
 const createdYMD = b => { const s = String(b.created||'').trim().slice(0,10); return isYMD(s) ? s : ''; };
 const undated = b => !isCancelled(b) && (!isYMD(b.checkin) || !isYMD(b.checkout));
+// เก็บถาวรได้เฉพาะรายการที่ "ไม่มีวันเข้า" จริง ๆ — รายการที่มีวันเข้า (ขาดแค่วันออก) คือแขกที่จะมา/กำลังพัก ห้ามปล่อยห้อง
+const archivable = b => !isCancelled(b) && !isYMD(b.checkin) && !isInhouse(b) && !isCheckedOut(b);
 const isCheckedOut = b => /เช็คเอาต์|checked.?out/i.test(String(b.status||''));
 const isInhouse = b => /เข้าพัก/.test(String(b.status||''));
 const needsFix = b => !isCancelled(b) && (!isYMD(b.checkin) || !isYMD(b.checkout) || !String(b.name||'').trim());
@@ -170,22 +172,26 @@ const bookingById = id => BOOKINGS.find(b => String(b.id)===String(id));
 const displayName = b => String(b.name||'').trim() || `ไม่มีชื่อ · ${b.id}`;
 const roomsCount = b => { const n = Number(b.rooms); return Number.isFinite(n) && n > 1 ? Math.floor(n) : 1; };
 /* คืนที่มีแขกนอนจริง: รายการเช็คเอาต์แล้วยังนับคืนที่ผ่านมา (ประวัติ) แต่ไม่นับจากวันนี้ไป */
-const coversNight = (b, ymd) => active(b) && isYMD(b.checkin) && b.checkin <= ymd && effCheckout(b) > ymd && !(isCheckedOut(b) && ymd >= TODAY);
+/* วันที่ห้องถูกใช้ถึง: แขกที่ "เข้าพักอยู่" แต่เลยวันออกหรือไม่ทราบวันออก ยังอยู่ในห้องจริง → ถือว่าใช้ห้องถึงคืนนี้
+   จนกว่าจะกดเช็คเอาต์ (ไม่งั้นห้องขึ้น "ว่าง" และจัดแขกใหม่ทับได้) — กฎเดียวกับ roomConflict ใน api/_store.js */
+const stayEnd = b => (isInhouse(b) && isYMD(b.checkin) && b.checkin <= TODAY && (!isYMD(b.checkout) || b.checkout < TODAY)) ? addDays(TODAY, 1) : effCheckout(b);
+const isOverdue = b => isInhouse(b) && isYMD(b.checkout) && b.checkout < TODAY;
+const coversNight = (b, ymd) => active(b) && isYMD(b.checkin) && b.checkin <= ymd && stayEnd(b) > ymd && !(isCheckedOut(b) && ymd >= TODAY);
 const stayingOn = ymd => BOOKINGS.filter(b => coversNight(b, ymd));
 const occupiedOn = ymd => stayingOn(ymd).reduce((s,b) => s + roomsCount(b), 0);
-const overlaps = (b, ci, co) => isYMD(b.checkin) && b.checkin < co && effCheckout(b) > ci;
+const overlaps = (b, ci, co) => isYMD(b.checkin) && b.checkin < co && stayEnd(b) > ci;
 function roomBookings(no){ return BOOKINGS.filter(b => String(b.room_no||'')===no && active(b)); }
 function roomFreeFor(no, ci, co, excludeId){
   return !roomBookings(no).some(b => String(b.id)!==String(excludeId) && !isCheckedOut(b) && overlaps(b, ci, co));
 }
 function roomState(no){
   const bs = roomBookings(no);
-  const inHouse = bs.find(b => isInhouse(b) && isYMD(b.checkin) && b.checkin <= TODAY && effCheckout(b) >= TODAY);
+  const inHouse = bs.find(b => isInhouse(b) && isYMD(b.checkin) && b.checkin <= TODAY);
   const arriving = bs.find(b => !isInhouse(b) && !isCheckedOut(b) && b.checkin===TODAY);
   const next = bs.filter(b => !isInhouse(b) && !isCheckedOut(b) && isYMD(b.checkin) && b.checkin > TODAY).sort((a,b)=>a.checkin<b.checkin?-1:1)[0];
   const dirty = CLEAN[no]==='dirty';
   let st = 'free';
-  if(inHouse && effCheckout(inHouse)===TODAY) st = 'dep';
+  if(inHouse && isYMD(inHouse.checkout) && inHouse.checkout <= TODAY) st = 'dep'; // ออกวันนี้ หรือเลยวันออกแล้วยังไม่กดเช็คเอาต์
   else if(inHouse) st = 'occ';
   else if(arriving) st = 'arr';
   else if(dirty) st = 'dirty';
@@ -447,9 +453,16 @@ const PENDING_TTL = 120 * 1000;
 let LAST_ACTION = 0;
 function notePending(body){
   const ts = Date.now();
-  if (body.action === 'update' && body.fields) PENDING.push({ kind:'booking', id:String(body.id), fields:{ ...body.fields }, ts });
-  else if (body.action === 'roomclean') PENDING.push({ kind:'room', id:String(body.room), fields: Object.assign({ clean: body.clean }, body.note !== undefined ? { note: body.note } : {}), ts });
-  else if (body.action === 'orderupdate' && body.fields) PENDING.push({ kind:'order', id:String(body.id), fields:{ ...body.fields }, ts });
+  // รายการเดียวกันถูกแก้ซ้ำ (เช่น ย้ายห้อง 701 → 702) ต้องรวมเป็นก้อนเดียวโดยค่าใหม่ชนะ
+  // ไม่งั้นค่าเก่าที่ค้างในคิวจะเขียนทับค่าใหม่บนหน้าจอได้นานถึง 2 นาที ทั้งที่เซิร์ฟเวอร์บันทึกค่าใหม่แล้ว
+  const put = (kind, id, fields) => {
+    const prev = PENDING.find(p => p.kind === kind && p.id === id);
+    if (prev) { Object.assign(prev.fields, fields); prev.ts = ts; }
+    else PENDING.push({ kind, id, fields: { ...fields }, ts });
+  };
+  if (body.action === 'update' && body.fields) put('booking', String(body.id), body.fields);
+  else if (body.action === 'roomclean') put('room', String(body.room), Object.assign({ clean: body.clean }, body.note !== undefined ? { note: body.note } : {}));
+  else if (body.action === 'orderupdate' && body.fields) put('order', String(body.id), body.fields);
 }
 function applyPending(){
   const now = Date.now();
@@ -484,6 +497,7 @@ const ERR_TH = {
   'unknown-action': 'คำสั่งไม่ถูกต้อง — รีเฟรชหน้าแล้วลองใหม่',
   'missing-fields': 'ข้อมูลไม่ครบ — ตรวจช่องที่ต้องกรอก',
   'room-required': 'สถานะ "เข้าพักอยู่" ต้องเลือกห้องก่อน',
+  'db-unavailable': 'ฐานข้อมูลไม่ตอบ ยังไม่ได้บันทึก — รอสักครู่แล้วกดใหม่',
 };
 const errTh = code => ERR_TH[code] || 'บันทึกไม่สำเร็จ — ลองใหม่อีกครั้ง';
 async function apiUpdate(body){
@@ -575,7 +589,7 @@ function renderHead(){
   let ctx = c;
   if(state.view==='today') ctx = `${fmtLong(TODAY)}<span class="sync"> · <i></i>ซิงก์ล่าสุด ${esc(SYNC_AT)} · ${esc(lastImportLabel())}</span>`;
   if(state.view==='plan'){ $('vTitle').textContent = hk('plan'); ctx = hk('planSub'); }
-  if(state.view==='bookings') ctx = `${BOOKINGS.filter(active).length} รายการที่ไม่ยกเลิก · ${BOOKINGS.filter(b=>!active(b)).length} ยกเลิก`;
+  if(state.view==='bookings') ctx = `${BOOKINGS.filter(active).length} รายการที่ไม่ยกเลิก · ${BOOKINGS.filter(b=>!active(b)).length} ยกเลิก · ไม่มา · เก็บถาวร`;
   $('vCtx').innerHTML = ctx;
   const chip = $('syncChip'); if(chip){ chip.innerHTML = `<i></i>${esc(SYNC_AT||'—')}`; chip.title = `ซิงก์ล่าสุด ${SYNC_AT} · แตะเพื่อรีเฟรช`; }
 }
@@ -613,7 +627,7 @@ function renderToday(){
   const tiles = [
     ['arr','เช็คอินวันนี้', q.arrivals.length, q.arrivals.filter(b=>!String(b.room_no||'').trim()).length ? `${q.arrivals.filter(b=>!String(b.room_no||'').trim()).length} ยังไม่จัดห้อง` : (q.arrivals.length?'จัดห้องครบแล้ว':'ไม่มีแขกเข้า'), '#g-arr'],
     ['dep','เช็คเอาต์วันนี้', q.departures.length, q.departures.length ? 'ห้องจะเข้าคิวทำความสะอาด' : 'ไม่มีแขกออก', '#g-dep'],
-    ['pend','จองตรงรอยืนยัน', q.pending.length, q.pending.length ? `ใกล้สุด ${relDay(q.pending.map(b=>b.checkin).filter(isYMD).sort()[0]) || '—'}` : 'ไม่มีค้าง', '#g-pend'],
+    ['pend','รอยืนยัน', q.pending.length, q.pending.length ? `ใกล้สุด ${relDay(q.pending.map(b=>b.checkin).filter(isYMD).sort()[0]) || '—'}` : 'ไม่มีค้าง', '#g-pend'],
     ['info','รอเติมข้อมูล / รอจัดห้อง', q.needsInfoRecent.length + q.unassigned.length, q.needsInfoRecent.length ? `${q.needsInfoRecent.length} ใหม่ใน ${NEEDS_INFO_WINDOW} วัน · ค้างทั้งหมด ${q.needsInfo.length}` : (q.unassigned.length?`ใกล้สุด ${relDay(q.unassigned[0].checkin)}`:(q.needsInfo.length?`ค้างเก่า ${q.needsInfo.length} รายการ`:'ครบแล้ว')), q.needsInfoRecent.length || !q.unassigned.length ? '#g-info' : '#g-un'],
     ['dirty','รอทำความสะอาด', q.dirty.length, q.dirty.some(r=>roomState(r.no).arriving) ? 'มีห้องที่แขกจะเข้าวันนี้' : (q.dirty.length?'ยังไม่ด่วน':'สะอาดหมด'), '#g-dirty'],
     ...(isStaff() ? [] : [['pay','ค้างชำระ', unpaidList().length, unpaidList().length ? `รวม ฿${baht(unpaidList().reduce((s,b)=>s+Math.max(0,bahtNum(b.amount)-bahtNum(b.paid)),0))}` : 'รับครบทุกราย', 'unpaid']]),
@@ -623,6 +637,8 @@ function renderToday(){
   // แบนเนอร์สั้น ๆ: โหมดตัวอย่าง / เตือนนำเข้าไฟล์ Booking รายสัปดาห์
   const notes = [];
   if (DATA.demo) notes.push(`<div class="notebox2">โหมดตัวอย่าง — ข้อมูลจำลอง แก้อะไรจะเห็นผลชั่วคราวแต่ไม่บันทึกจริง</div>`);
+  // ฐานข้อมูลต่อไม่ได้: ที่เห็นคือข้อมูลสำรองจากชีต (ไม่มีห้องที่จัด/สถานะเช็คอิน) และการแก้ไขจะบันทึกไม่ได้
+  if (DATA.sources && DATA.sources.dbDown) notes.push(`<div class="notebox2 alert" role="alert"><b>ฐานข้อมูลต่อไม่ได้ชั่วคราว</b> ข้อมูลที่เห็นเป็นชุดสำรอง อาจไม่มีห้องที่จัดไว้หรือสถานะเช็คอิน และการแก้ไขจะยังไม่ถูกบันทึก รอสักครู่แล้วกดรีเฟรช <button data-act="refresh">รีเฟรช</button></div>`);
   const li = localStorage.getItem(LAST_IMPORT);
   if (!DATA.demo && (!isYMD(li) || diffDays(li, TODAY) >= 7)) notes.push(`<div class="notebox2 plain">📄 ${esc(lastImportLabel())} — แนะนำนำเข้าไฟล์จาก Booking.com Extranet สัปดาห์ละครั้ง เพื่อเติมชื่อ/วันที่/ยอดที่อีเมลไม่บอก <button data-act="open-import">นำเข้าเลย</button></div>`);
   if (DATA.sources && DATA.sources.sheet === false && !DATA.sources.db) notes.push(`<div class="notebox2">เชื่อมต่อชีตไม่ได้ (${esc(DATA.sources.sheetError||'')}) — ข้อมูลที่เห็นอาจไม่ใช่ล่าสุด</div>`);
@@ -640,11 +656,11 @@ function renderToday(){
       : `<button class="btn sm" data-act="stayed" data-id="${esc(b.id)}" title="แขกมาพักจริงแต่ลืมกดเช็คอิน/เช็คเอาต์">${ic('check')}พักแล้ว</button>`;
     return bookingRow(b, `<span class="pill pend plain">เข้า ${esc(relDay(b.checkin))}</span>${main}<button class="btn sm ghost" data-act="noshow" data-id="${esc(b.id)}" data-label="ไม่มา">ไม่มา</button>`, {note:true, pill:true});
   }), '');
-  g('g-arr','มาถึงวันนี้', q.arrivals.map(b => bookingRow(b, String(b.room_no||'').trim()
-      ? (CLEAN[b.room_no]==='dirty' ? `<span class="pill dirty">ห้องยังไม่สะอาด</span><button class="btn sm" data-act="checkin" data-id="${esc(b.id)}">เช็คอิน</button>` : `<button class="btn sm primary" data-act="checkin" data-id="${esc(b.id)}">${ic('login')}เช็คอิน</button>`)
+  g('g-arr','เช็คอินวันนี้', q.arrivals.map(b => bookingRow(b, String(b.room_no||'').trim()
+      ? (CLEAN[b.room_no]==='dirty' ? `<span class="pill dirty">ห้องยังไม่สะอาด</span><button class="btn sm" data-act="clean-checkin" data-id="${esc(b.id)}" title="ยืนยันว่าห้องทำความสะอาดเสร็จแล้ว แล้วเช็คอินแขกในครั้งเดียว">${ic('check')}สะอาดแล้ว + เช็คอิน</button>` :`<button class="btn sm primary" data-act="checkin" data-id="${esc(b.id)}">${ic('login')}เช็คอิน</button>`)
       : `<button class="btn sm warn" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`, {note:true})), 'ไม่มีแขกเข้าวันนี้');
-  g('g-dep','ออกวันนี้', q.departures.map(b => bookingRow(b, `<button class="btn sm primary" data-act="checkout" data-id="${esc(b.id)}">เช็คเอาต์</button>`, {note:true})), 'ไม่มีแขกออกวันนี้');
-  g('g-pend','จองตรงรอยืนยัน', q.pending.slice().sort((a,b)=>String(a.checkin)<String(b.checkin)?-1:1).map(b => bookingRow(b, `<button class="btn sm ghost" data-act="msg" data-id="${esc(b.id)}" aria-label="ข้อความยืนยัน">${ic('message')}</button><button class="btn sm good" data-act="confirm-open" data-id="${esc(b.id)}">${ic('check')}ยืนยัน</button>`, {amount:true, note:true})), 'ไม่มีรายการรอยืนยัน');
+  g('g-dep','เช็คเอาต์วันนี้', q.departures.map(b => bookingRow(b, `<button class="btn sm primary" data-act="checkout" data-id="${esc(b.id)}">เช็คเอาต์</button>`, {note:true})), 'ไม่มีแขกออกวันนี้');
+  g('g-pend','รอยืนยัน', q.pending.slice().sort((a,b)=>String(a.checkin)<String(b.checkin)?-1:1).map(b => bookingRow(b, `<button class="btn sm ghost" data-act="msg" data-id="${esc(b.id)}" aria-label="ข้อความยืนยัน">${ic('message')}</button><button class="btn sm good" data-act="confirm-open" data-id="${esc(b.id)}">${ic('check')}ยืนยัน</button>`, {amount:true, note:true})), 'ไม่มีรายการรอยืนยัน');
   g('g-msg','ข้อความถึงแขก (ก่อนวันเข้าพัก · ขอบคุณหลังเช็คเอาต์)', guestMsgQueue().map(({b, kind}) => { const sent = isMsgSent(b, kind); return bookingRow(b, `<span class="pill ${kind==='pre'?'arr':'done'} plain">${GUEST_MSG[kind].tag}</span><button class="btn sm ${sent?'ghost':'primary'}" data-act="guest-msg" data-kind="${kind}" data-id="${esc(b.id)}">${sent ? `${ic('check')}ส่งแล้ว` : `${ic('message')}เขียนข้อความ`}</button>`); }), 'ไม่มีข้อความที่ต้องส่งวันนี้');
   g('g-un','รอจัดห้อง (ยืนยันแล้ว · วันถัดไป)', q.unassigned.map(b => bookingRow(b, `<span class="faint" style="font-size:12px">${relDay(b.checkin)}</span><button class="btn sm" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`)), 'จัดห้องครบทุกรายการ');
   // รอเติมข้อมูล: แสดงเฉพาะที่เข้ามาใน 7 วัน + แถวสรุปรายการเก่า (นำเข้าไฟล์ Extranet / เก็บถาวร)
@@ -887,11 +903,24 @@ function renderMoney(){
 async function doCheckIn(id){
   const b = bookingById(id); if(!b) return;
   if(!String(b.room_no||'').trim()){ startAssign(id); toast('จัดห้องก่อน แล้วค่อยเช็คอิน', true); return; }
-  if(CLEAN[b.room_no]==='dirty'){ toast(`ห้อง ${roomLabel(b.room_no)} ยังรอทำความสะอาด — ทำความสะอาดก่อนเช็คอิน`, true); return; }
+  if(CLEAN[b.room_no]==='dirty'){ toast(`ห้อง ${roomLabel(b.room_no)} ยังรอทำความสะอาด — กด "สะอาดแล้ว" ก่อนเช็คอิน`, true); return; }
   const r1 = await apiUpdate({ action: 'update', id: b.id, fields: { status: 'เข้าพักอยู่' } });
   if(!r1) return;
   closeSheet();
   await afterAction(() => { b.status = 'เข้าพักอยู่'; }, `เช็คอิน ${displayName(b)} เข้าห้อง ${roomLabel(b.room_no)} แล้ว`);
+}
+// แขกมาถึงแต่ห้องยังขึ้น "รอทำความสะอาด": ปุ่มเดียวยืนยันว่าห้องสะอาดแล้ว + เช็คอิน
+// (เดิมมีปุ่ม "เช็คอิน" ที่กดได้แต่ขึ้นแค่ข้อความเตือน พนักงานต้องไปหาปุ่มสะอาดแล้วที่การ์ดแม่บ้านเอง)
+async function doCleanCheckIn(id){
+  const b = bookingById(id); if(!b) return;
+  const no = String(b.room_no||'').trim();
+  if(no && CLEAN[no]==='dirty'){
+    const r0 = await apiUpdate({ action: 'roomclean', room: no, clean: 'สะอาด' });
+    if(!r0) return;
+    delete CLEAN[no];
+    const rr = (DATA.rooms||[]).find(x => String(x.room||'').trim()===no); if(rr) rr.clean = 'สะอาด';
+  }
+  await doCheckIn(id);
 }
 async function doCheckOut(id){
   const b = bookingById(id); if(!b) return;
@@ -947,19 +976,19 @@ async function doStayed(id){
    อีเมล Booking.com บางฉบับไม่บอกวันเข้าพัก รายการพวกนี้ทำให้เว็บตอบแขกว่า "ขอเช็คห้องว่างก่อน" ทุกช่วงวัน
    เก็บถาวร = ไม่ลบ · ไม่กันห้อง · กู้คืนได้ · ถ้าอีเมลสรุปเช็คอินเติมวันให้ทีหลัง เซิร์ฟเวอร์ฟื้นเป็นยืนยันแล้วเอง */
 const ARCHIVE_DAYS = [14, 30, 60, 90];
-const archiveCandidates = days => { const cut = addDays(TODAY, -days); return BOOKINGS.filter(b => undated(b) && createdYMD(b) && createdYMD(b) < cut); };
+const archiveCandidates = days => { const cut = addDays(TODAY, -days); return BOOKINGS.filter(b => archivable(b) && createdYMD(b) && createdYMD(b) < cut); };
 function paintArchive(){
-  const days = state.archiveDays, list = archiveCandidates(days), all = BOOKINGS.filter(undated);
+  const days = state.archiveDays, list = archiveCandidates(days), all = BOOKINGS.filter(archivable), kept = BOOKINGS.filter(undated).length - all.length;
   document.querySelectorAll('[data-act="archive-days"]').forEach(x => x.classList.toggle('on', Number(x.dataset.d) === days));
-  const s = $('archiveSummary'); if (s) s.innerHTML = `จะเก็บ <b>${list.length}</b> จาก ${all.length} รายการที่ไม่มีวันที่ (สร้างก่อน ${fmtDY(addDays(TODAY, -days))})${list.length ? `<div class="faint" style="font-size:12px;margin-top:6px">${list.slice(0, 6).map(b => esc(`#${b.id} ${String(b.name||'').trim() || 'ไม่มีชื่อ'} · สร้าง ${fmtD(createdYMD(b))}`)).join('<br>')}${list.length > 6 ? `<br>และอีก ${list.length - 6} รายการ` : ''}</div>` : ''}`;
+  const s = $('archiveSummary'); if (s) s.innerHTML = `จะเก็บ <b>${list.length}</b> จาก ${all.length} รายการที่ไม่มีวันเข้า (สร้างก่อน ${fmtDY(addDays(TODAY, -days))})${kept ? `<div style="font-size:12px;margin-top:6px">ไม่เก็บ ${kept} รายการที่มีวันเข้าแล้ว (ขาดแค่วันออก) เพราะแขกจะมาหรือกำลังพัก ให้เติมวันออกแทน</div>` : ''}${list.length ? `<div class="faint" style="font-size:12px;margin-top:6px">${list.slice(0, 6).map(b => esc(`#${b.id} ${String(b.name||'').trim() || 'ไม่มีชื่อ'} · สร้าง ${fmtD(createdYMD(b))}`)).join('<br>')}${list.length > 6 ? `<br>และอีก ${list.length - 6} รายการ` : ''}</div>` : ''}`;
   const btn = $('archiveRun'); if (btn) { btn.disabled = !list.length; delete btn.dataset.armed; btn.textContent = list.length ? `เก็บ ${list.length} รายการ` : 'ไม่มีรายการให้เก็บ'; }
 }
 function openArchive(){
   if (isStaff()) return;
   state.archiveDays = state.archiveDays || 30;
-  const all = BOOKINGS.filter(undated), li = localStorage.getItem(LAST_IMPORT);
-  openSheet({ title: 'เก็บรายการเก่าที่ไม่มีวันที่', sub: `<span class="faint">${all.length} รายการยังไม่มีวันเข้า-ออก</span>`,
-    body: `<div class="timeline-log" style="margin-top:0"><div><b>ทำไมต้องเก็บ</b> เว็บไม่รู้ว่ารายการพวกนี้กันห้องวันไหน จึงตอบแขกที่จองตรงว่า "ขอเช็คห้องว่างก่อน" ทุกช่วงวัน</div><div><b>ไม่ได้ลบ</b> รายการยังอยู่ กู้คืนได้จากรายการจอง (เปิด "แสดงที่ยกเลิก")</div><div><b>ฟื้นเอง</b> ถ้าอีเมลสรุปเช็คอินของ Booking.com เติมวันให้ภายหลัง ระบบดึงกลับเป็นยืนยันแล้วอัตโนมัติ</div></div>
+  const all = BOOKINGS.filter(archivable), li = localStorage.getItem(LAST_IMPORT);
+  openSheet({ title: 'เก็บรายการเก่าที่ไม่มีวันที่', sub: `<span class="faint">${all.length} รายการยังไม่มีวันเข้า</span>`,
+    body: `<div class="timeline-log" style="margin-top:0"><div><b>ทำไมต้องเก็บ</b> เว็บไม่รู้ว่ารายการพวกนี้กันห้องวันไหน จึงตอบแขกที่จองตรงว่า "ขอเช็คห้องว่างก่อน" ทุกช่วงวัน</div><div><b>เก็บเฉพาะที่ไม่มีวันเข้า</b> รายการที่มีวันเข้าแล้วหรือแขกกำลังพักจะไม่ถูกเก็บ</div><div><b>ไม่ได้ลบ</b> รายการยังอยู่ กู้คืนได้จากรายการจอง (เลือก "ทุกช่วงเวลา" แล้วเปิด "แสดงที่ยกเลิก")</div><div><b>ฟื้นเอง</b> ถ้าอีเมลสรุปเช็คอินของ Booking.com เติมวันให้ภายหลัง ระบบดึงกลับเป็นยืนยันแล้วอัตโนมัติ</div></div>
       ${isYMD(li) && diffDays(li, TODAY) <= 7 ? '' : `<div class="notebox2 plain" style="margin-top:12px">แนะนำนำเข้าไฟล์จาก Extranet ก่อน รายการที่ยังจะมาพักจะได้วันที่ครบและไม่ถูกเก็บ <button data-act="open-import">นำเข้าไฟล์</button></div>`}
       <h4 style="font-size:12px;letter-spacing:.06em;color:var(--ink-3);margin:16px 0 6px">เก็บรายการที่สร้างนานกว่า</h4>
       <div class="seg" role="group" aria-label="อายุรายการ">${ARCHIVE_DAYS.map(d => `<button data-act="archive-days" data-d="${d}">${d} วัน</button>`).join('')}</div>
@@ -1043,7 +1072,7 @@ function openBooking(id){
   const acts = [];
   const A = (act, label, cls='', icon='') => acts.push(`<button class="btn ${cls}" data-act="${act}" data-id="${esc(b.id)}" data-label="${esc(label)}">${icon?ic(icon):''}${label}</button>`);
   const k = stKey(b);
-  if(k==='confirmed'){ if(b.checkin<=TODAY) A('checkin','เช็คอิน','primary','login'); if(isYMD(b.checkin) && b.checkin<=TODAY) A('noshow','ไม่มา','ghost'); if(isYMD(b.checkin) && b.checkin<TODAY && effCheckout(b)<=TODAY) A('stayed','พักแล้ว (ลืมกดเช็คอิน)','','check'); A('assign', String(b.room_no||'').trim()?'ย้ายห้อง':'จัดห้อง', String(b.room_no||'').trim()?'':'warn','move'); A('msg','ข้อความยืนยัน','','message'); A('edit','แก้ไข','','edit'); if(isDirect(b)) A('unconfirm','กลับเป็นรอยืนยัน','soft'); A('cancel','ยกเลิกการจอง','danger'); }
+  if(k==='confirmed'){ if(b.checkin<=TODAY && (!isYMD(b.checkout) || b.checkout>TODAY)) A('checkin','เช็คอิน','primary','login'); if(isYMD(b.checkin) && b.checkin<=TODAY) A('noshow','ไม่มา','ghost'); if(isYMD(b.checkin) && b.checkin<TODAY && effCheckout(b)<=TODAY) A('stayed','พักแล้ว (ลืมกดเช็คอิน)','','check'); A('assign', String(b.room_no||'').trim()?'ย้ายห้อง':'จัดห้อง', String(b.room_no||'').trim()?'':'warn','move'); A('msg','ข้อความยืนยัน','','message'); A('edit','แก้ไข','','edit'); if(isDirect(b)) A('unconfirm','กลับเป็นรอยืนยัน','soft'); A('cancel','ยกเลิกการจอง','danger'); }
   else if(k==='inhouse'){ A('checkout','เช็คเอาต์','primary','logout'); A('extend','ต่ออีก 1 คืน','','plus'); A('assign','ย้ายห้อง','','move'); A('thanks','ข้อความขอบคุณ + ขอรีวิว','','message'); A('edit','แก้ไข','','edit'); }
   else if(k==='pending'){ A('confirm-open','ยืนยันการจอง','good','check'); A('msg','ส่งข้อความ','','message'); A('edit','แก้ไข','','edit'); A('cancel','ปฏิเสธ/ยกเลิก','danger'); }
   else if(k==='needsinfo'){ A('edit','เติมข้อมูลจาก Pulse','primary','edit'); A('cancel','ยกเลิกการจอง','danger'); }
@@ -1114,7 +1143,7 @@ function formHTML(b){
 }
 function openEdit(id){
   const b = bookingById(id); if(!b) return;
-  openSheet({ title: needsFix(b) ? 'เติมข้อมูลจาก Pulse' : 'แก้ไขการจอง', sub: `${srcMark(b)} <span class="mono">#${esc(b.id)}</span>${needsFix(b)?' <span class="faint">เปิดแอป Pulse → ค้นเลขจองนี้ → คัดลอกชื่อและวันจริงมาใส่</span>':''}`, body: formHTML(b), foot: `<button class="btn primary" data-act="save-edit" data-id="${esc(b.id)}">บันทึก</button><button class="btn" data-act="close-sheet">ยกเลิก</button>` });
+  openSheet({ title: needsFix(b) ? 'เติมข้อมูลจาก Pulse' : 'แก้ไขการจอง', sub: `${srcMark(b)} <span class="mono">#${esc(b.id)}</span>${needsFix(b)?' <span class="faint">เปิดแอป Pulse → ค้นเลขจองนี้ → คัดลอกชื่อและวันจริงมาใส่</span>':''}`, body: formHTML(b), foot: `<button class="btn primary" data-act="save-edit" data-id="${esc(b.id)}">บันทึก</button><button class="btn" data-act="close-sheet">ปิด ไม่บันทึก</button>` });
 }
 function readForm(){ const v = id => { const el = $(id); return el ? el.value.trim() : ''; }; return { name:v('fName'), checkin:v('fIn'), checkout:v('fOut'), room_no:v('fRoom'), guests:v('fGuests'), amount:v('fAmt'), phone:v('fPhone'), note:v('fNote'), paid:v('fPaid'), pay_status:v('fPay') }; }
 function validateForm(f, excludeId){
@@ -1143,7 +1172,7 @@ function openNew(no, d){
   const b = { name:'', checkin: d||TODAY, checkout: addDays(d||TODAY, 1), room_no: no||'', guests:'', amount:'', phone:'', note:'' };
   openSheet({ title:'จองใหม่ (จองตรง)', sub:`<span class="faint">สำหรับ walk-in / LINE / โทรจอง — การจองจาก Booking.com ให้ใช้ "นำเข้าไฟล์"</span>`,
     body: `<div class="f-grid" style="margin-bottom:12px"><div class="f"><label for="fSrc">ช่องทาง</label><select id="fSrc"><option>จองตรง</option><option>Walk-in</option><option>โทรจอง</option><option>เว็บไซต์ (จองตรง)</option><option>Booking.com</option><option>Agoda</option></select></div><div class="f"><label for="fStatus">สถานะ</label><select id="fStatus"><option>ยืนยันแล้ว</option><option>รอยืนยัน</option><option>เข้าพักอยู่</option></select></div></div>` + formHTML(b),
-    foot:`<button class="btn primary" data-act="save-new">สร้างการจอง</button><button class="btn" data-act="close-sheet">ยกเลิก</button>` });
+    foot:`<button class="btn primary" data-act="save-new">สร้างการจอง</button><button class="btn" data-act="close-sheet">ปิด ไม่บันทึก</button>` });
   // แตะช่องวันนี้ในห้องที่เลือกไว้ = มักเป็น walk-in · ยังไม่มีห้อง (ปุ่มจองใหม่) → ยืนยันแล้ว เพราะ "เข้าพักอยู่" ต้องมีห้อง
   if((d||TODAY) === TODAY && no) $('fStatus').value = 'เข้าพักอยู่';
 }
@@ -1337,7 +1366,7 @@ function buildDailySummary(){
   sec('📥 เช็คอินวันนี้', q.arrivals, row, 'ไม่มีแขกเข้า');
   sec('📤 เช็คเอาต์วันนี้', q.departures, row, 'ไม่มีแขกออก');
   sec('🧹 รอทำความสะอาด', q.dirty, r => `• ห้อง ${roomLabel(r.no)}${roomState(r.no).arriving ? ' — ด่วน แขกเข้าวันนี้' : ''}`, 'สะอาดหมดทุกห้อง');
-  if (q.pending.length) sec('⏳ จองตรงรอยืนยัน', q.pending, b => `• ${displayName(b)} — ${fmtRange(b.checkin, b.checkout)}${String(b.phone||'').trim()?` · ${b.phone}`:''}`);
+  if (q.pending.length) sec('⏳ รอยืนยัน', q.pending, b => `• ${displayName(b)} — ${fmtRange(b.checkin, b.checkout)}${String(b.phone||'').trim()?` · ${b.phone}`:''}`);
   if (q.unassigned.length) sec('🗂 รอจัดห้อง (วันถัดไป)', q.unassigned, b => `• ${displayName(b)} — เข้า ${fmtDY(b.checkin)} (${relDay(b.checkin)})`);
   const od = ordersOn(TODAY);
   if (od.length) sec('🍽 รูมเซอร์วิสวันนี้ (เงินสดตอนส่ง)', od, o => `• ${o.time} ห้อง ${o.room} — ${o.name}: ${orderItems(o).join(', ')} = ฿${baht(bahtNum(o.total))}${orderPending(o)?' (ยังไม่ยืนยันในแชท)':''}`);
@@ -1381,7 +1410,7 @@ function openMsg(id, snap){
 function openExpense(){
   openSheet({ title:'บันทึกรายจ่าย', sub:`<span class="faint">${fmtMonth(state.expMonth || TODAY.slice(0,7))}</span>`,
     body:`<div class="f-stack"><div class="f-grid"><div class="f"><label for="eDate">วันที่</label><input id="eDate" type="date" value="${TODAY}"></div><div class="f"><label for="eCat">หมวด</label><select id="eCat">${EXP_CATS.map(c=>`<option>${c}</option>`).join('')}</select></div></div><div class="f-grid"><div class="f"><label for="eAmt">จำนวนเงิน (฿)</label><input id="eAmt" inputmode="decimal" placeholder="0"></div><div class="f"><label for="ePay">วิธีจ่าย</label><select id="ePay"><option>เงินสด</option><option>โอน</option><option>บัตร</option></select></div></div><div class="f"><label for="eTo">จ่ายให้ (ร้าน/คน)</label><input id="eTo" placeholder="เช่น Makro"></div><div class="f"><label for="eNote">หมายเหตุ</label><input id="eNote" placeholder="ถ้ามี"></div></div>`,
-    foot:`<button class="btn primary" data-act="save-expense">บันทึก</button><button class="btn" data-act="close-sheet">ยกเลิก</button>` });
+    foot:`<button class="btn primary" data-act="save-expense">บันทึก</button><button class="btn" data-act="close-sheet">ปิด ไม่บันทึก</button>` });
 }
 async function saveExpense(){
   const date = $('eDate').value, amount = $('eAmt').value.trim();
@@ -1412,7 +1441,7 @@ const HK_TXT = {
     days:'วัน', range:'ช่วงวัน', lang:'ภาษา', copyLine:'คัดลอกส่ง LINE', print:'พิมพ์', copy:'คัดลอก', share:'แชร์', close:'ปิด',
     out:'ออก', in:'เข้า', stay:'พักต่อ', today:'วันนี้', tomorrow:'พรุ่งนี้', inDays:n => `อีก ${n} วัน`,
     dbl:'เตียงใหญ่', twin:'2 เตียง', none:'ยังไม่จัดห้อง', guests:n => `${n} คน`,
-    rushTag:'เข้าต่อวันนี้', doneTag:'ออกแล้ว', guessTag:'ไม่ทราบวันออก',
+    rushTag:'เข้าต่อวันนี้', doneTag:'ออกแล้ว', guessTag:'ไม่ทราบวันออก', lateTag:'เลยกำหนดออก',
     noMove:'ไม่มีห้องเข้า-ออก', linen:'ผ้าที่ต้องเปลี่ยน', rushLine:n => `เข้าต่อวันเดียวกัน ${n} ห้อง (ต้องเสร็จก่อน 14:00)`,
     totalOut:n => `ห้องออกรวม ${n} วัน`, peak:n => `วันที่ออกมากที่สุด · ${n} ห้อง`, noOut:'ยังไม่มีห้องออกในช่วงนี้', rushStat:'ห้องที่ออกแล้วมีแขกเข้าต่อวันเดียวกัน',
     undated:n => `มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป`, tellOwner:'แจ้งเจ้าของให้นำเข้าไฟล์ Booking', importBtn:'นำเข้าไฟล์ Booking',
@@ -1422,7 +1451,7 @@ const HK_TXT = {
     sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
     hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
     urgent:nm => `ด่วน — ${nm} เช็คอินวันนี้`, nextGuest:w => `แขกถัดไป ${w}`, noNext:'ยังไม่มีแขกถัดไป', cleanDone:'สะอาดแล้ว', flagClean:'แจ้งทำความสะอาด',
-    flagHint:'แตะห้องเพื่อแจ้ง "รอทำความสะอาด" (แตะสองครั้ง)', occupied:'มีแขกพัก', arrToday:'เข้าวันนี้', vacant:'ว่าง', tapAgain:'แตะอีกครั้งเพื่อยืนยัน',
+    flagHint:'แตะห้องเพื่อแจ้ง "รอทำความสะอาด" (แตะสองครั้ง)', occupied:'มีแขกพัก', arrToday:'เช็คอินวันนี้', vacant:'ว่าง', tapAgain:'แตะอีกครั้งเพื่อยืนยัน',
     tDouble:'ดับเบิล', tTwin:'ทวิน', toastDirty:r => `แจ้งทำความสะอาดห้อง ${r} แล้ว`, toastClean:r => `ห้อง ${r} สะอาดแล้ว ✓`,
   },
   en: {
@@ -1430,7 +1459,7 @@ const HK_TXT = {
     days:'days', range:'Days ahead', lang:'Language', copyLine:'Copy for LINE', print:'Print', copy:'Copy', share:'Share', close:'Close',
     out:'Out', in:'In', stay:'Stay', today:'Today', tomorrow:'Tomorrow', inDays:n => `In ${n} days`,
     dbl:'Double bed', twin:'Twin beds', none:'No room yet', guests:n => `${n} ${Number(n) === 1 ? 'guest' : 'guests'}`,
-    rushTag:'New guest same day', doneTag:'Checked out', guessTag:'Check-out date unknown',
+    rushTag:'New guest same day', doneTag:'Checked out', guessTag:'Check-out date unknown', lateTag:'Overdue check-out',
     noMove:'No check-outs or arrivals', linen:'Linen to change', rushLine:n => `${n} ${n === 1 ? 'room has' : 'rooms have'} a new guest the same day (ready before 14:00)`,
     totalOut:n => `Check-outs in ${n} days`, peak:n => `Busiest day · ${n} ${n === 1 ? 'room' : 'rooms'} out`, noOut:'No check-outs in this period', rushStat:'Rooms with a new guest the same day',
     undated:n => `${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. The numbers below may be incomplete.`, tellOwner:'Ask the owner to import the Booking.com file.', importBtn:'Import Booking file',
@@ -1472,11 +1501,13 @@ function planUnits(b){
 function planDay(d){
   const dated = b => active(b) && isYMD(b.checkin);
   // ออกวันนี้ที่กดเช็คเอาต์ไปแล้วยังนับ (ผ้าชุดนั้นต้องเปลี่ยนวันนี้) · วันถัดไปนับเฉพาะที่ยังไม่ออก
-  const outs = BOOKINGS.filter(b => dated(b) && effCheckout(b) === d && (!isCheckedOut(b) || d === TODAY)).flatMap(planUnits);
+  // แขกที่เลยวันออกแล้วยังไม่กดเช็คเอาต์ = นับเป็นห้องออกวันนี้ (ไม่งั้นหายจากแผนทั้งที่ต้องเปลี่ยนผ้า)
+  const outDay = b => isOverdue(b) ? TODAY : stayEnd(b);
+  const outs = BOOKINGS.filter(b => dated(b) && outDay(b) === d && (!isCheckedOut(b) || d === TODAY)).flatMap(planUnits);
   const ins = BOOKINGS.filter(b => dated(b) && b.checkin === d && !isCheckedOut(b)).flatMap(planUnits);
   const stay = BOOKINGS.filter(b => coversNight(b, d) && b.checkin < d).reduce((n, b) => n + roomsCount(b), 0);
   const inRooms = new Set(ins.map(u => u.no).filter(Boolean));
-  outs.forEach(u => { u.rush = !!u.no && inRooms.has(u.no); u.done = isCheckedOut(u.b); u.guess = !isYMD(u.b.checkout); });
+  outs.forEach(u => { u.rush = !!u.no && inRooms.has(u.no); u.done = isCheckedOut(u.b); u.guess = !isYMD(u.b.checkout); u.late = isOverdue(u.b); });
   const beds = { dbl:0, twin:0, none:0 }; outs.forEach(u => beds[u.bed]++);
   const byRoom = (a, b) => (a.no ? 0 : 1) - (b.no ? 0 : 1) || String(a.label).localeCompare(String(b.label), 'th', { numeric:true });
   return { d, outs: outs.sort(byRoom), ins: ins.sort(byRoom), stay, beds, rush: outs.filter(u => u.rush).length };
@@ -1493,7 +1524,7 @@ function renderPlan(){
   const P = planData(), n = state.planDays;
   const chip = (u, kind) => {
     const g = String(u.b.guests||'').trim();
-    const tags = [u.bed === 'twin' ? hk('twin') : '', g ? hk('guests', g) : '', kind === 'out' && u.rush ? hk('rushTag') : '', kind === 'out' && u.done ? hk('doneTag') : '', kind === 'out' && u.guess ? hk('guessTag') : ''].filter(Boolean);
+    const tags = [u.bed === 'twin' ? hk('twin') : '', g ? hk('guests', g) : '', kind === 'out' && u.rush ? hk('rushTag') : '', kind === 'out' && u.done ? hk('doneTag') : '', kind === 'out' && u.guess ? hk('guessTag') : '', kind === 'out' && u.late ? hk('lateTag') : ''].filter(Boolean);
     return `<button class="plan-chip ${u.bed} ${kind === 'out' && u.rush ? 'rush' : ''} ${kind === 'out' && u.done ? 'done' : ''}" data-act="open-booking" data-id="${esc(u.b.id)}" title="${esc(displayName(u.b))}"><b>${u.no ? esc(u.label) : hk('none')}</b>${tags.length ? `<span>${esc(tags.join(' · '))}</span>` : ''}</button>`;
   };
   const dayRow = x => `<div class="plan-day ${x.d === TODAY ? 'today' : ''} ${dow(x.d) === 0 || dow(x.d) === 6 ? 'we' : ''}" data-d="${x.d}">
@@ -1649,7 +1680,7 @@ function exportSummaryCSV(){
     ['จำนวนคืนรวม', nights, ''],
     ['รายรับ', '', revenue],
     ['รายจ่าย', '', expenseTotal],
-    ['กำไรสุทธิ', '', revenue - expenseTotal],
+    ['คงเหลือ (กำไรขั้นต้น)', '', revenue - expenseTotal],
     ...Object.entries(byCategory).sort((a,b)=>b[1]-a[1]).map(([c,a]) => [`รายจ่าย: ${c}`, '', a]),
   ]);
   toast('ดาวน์โหลดสรุปเดือนแล้ว');
@@ -1922,13 +1953,14 @@ document.addEventListener('click', e => {
   if(act==='open-booking'){ if(suppressTlClick) return; e.stopPropagation(); openBooking(id); }
   else if(act==='open-room'){ e.stopPropagation(); openRoom(no); }
   else if(act==='checkin') doCheckIn(id);
+  else if(act==='clean-checkin'){ e.stopPropagation(); if(el.disabled) return; el.disabled = true; doCleanCheckIn(id).finally(() => { if(el.isConnected) el.disabled = false; }); }
   else if(act==='checkout') doCheckOut(id);
   else if(act==='confirm-open'){ e.stopPropagation(); openConfirm(id); }
   else if(act==='confirm-save') saveConfirm(id);
-  else if(act==='cancel'){ if(el.dataset.armed){ doCancel(id); } else { el.dataset.armed='1'; el.textContent='แตะอีกครั้งเพื่อยืนยันการยกเลิก'; el.classList.add('primary'); setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.textContent = el.dataset.label || 'ยกเลิกการจอง'; el.classList.remove('primary'); } }, 4000); } }
+  else if(act==='cancel'){ if(el.dataset.armed){ doCancel(id); } else { el.dataset.armed='1'; el.textContent='แตะอีกครั้งเพื่อยืนยันการยกเลิก'; el.classList.add('armed'); setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.textContent = el.dataset.label || 'ยกเลิกการจอง'; el.classList.remove('armed'); } }, 4000); } }
   else if(act==='restore') doRestore(id);
   else if(act==='stayed'){ e.stopPropagation(); doStayed(id); }
-  else if(act==='noshow'){ e.stopPropagation(); if(el.dataset.armed){ doNoShow(id); } else { el.dataset.armed='1'; el.textContent='แตะอีกครั้ง = ไม่มา'; el.classList.add('warn'); setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.textContent = el.dataset.label || 'ไม่มา'; el.classList.remove('warn'); } }, 4000); } }
+  else if(act==='noshow'){ e.stopPropagation(); if(el.dataset.armed){ doNoShow(id); } else { el.dataset.armed='1'; el.textContent='แตะอีกครั้ง = ไม่มา'; el.classList.add('armed'); setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.textContent = el.dataset.label || 'ไม่มา'; el.classList.remove('armed'); } }, 4000); } }
   else if(act==='archive-open'){ e.stopPropagation(); openArchive(); }
   else if(act==='archive-days'){ state.archiveDays = Number(el.dataset.d) || 30; paintArchive(); }
   else if(act==='archive-run'){ if(el.disabled) return; if(el.dataset.armed){ runArchive(); } else { el.dataset.armed='1'; el.textContent = `แตะอีกครั้งเพื่อยืนยัน — ${archiveCandidates(state.archiveDays).length} รายการ`; setTimeout(()=>{ if(el.isConnected && el.dataset.armed){ delete el.dataset.armed; paintArchive(); } }, 4000); } }

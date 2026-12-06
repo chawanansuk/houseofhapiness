@@ -419,7 +419,9 @@
   hbIn.addEventListener("change", function () {
     if (!hbIn.value) return;
     // เข้าพักขั้นต่ำ 2 คืน — เช็คเอาท์ต้องห่างจากเช็คอินอย่างน้อย 2 วัน
-    var n = new Date(hbIn.value); n.setDate(n.getDate() + 2);
+    // แยกปี-เดือน-วันเอง: new Date("YYYY-MM-DD") เป็นเวลา UTC เครื่องโซนอเมริกาจะได้วันก่อนหน้า 1 วัน (ขั้นต่ำเหลือ 1 คืน)
+    var p = hbIn.value.split("-").map(Number);
+    var n = new Date(p[0], p[1] - 1, p[2]); n.setDate(n.getDate() + 2);
     hbOut.min = n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate());
     if (hbOut.value && hbOut.value < hbOut.min) hbOut.value = hbOut.min;
   });

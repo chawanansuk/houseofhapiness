@@ -134,5 +134,28 @@ const d = (off) => new Date(Date.now() + off * 86400000).toISOString().slice(0, 
   process.env.SHEET_WEBAPP_URL = ""; process.env.SHEET_TOKEN = "";
   global.fetch = async () => { throw new Error("fetch must not be called in db mode"); };
 
+  // 13) ฐานข้อมูลเขียนไม่ได้: การแก้ไขต้องตอบ 503 และห้ามไปเขียนชีตแล้วบอกว่าสำเร็จ (ค่าที่แก้ในชีตไม่กลับเข้าฐานข้อมูล)
+  process.env.SHEET_WEBAPP_URL = "https://sheet.fixture/exec"; process.env.SHEET_TOKEN = "t";
+  let sheetWrites = 0;
+  global.fetch = async () => { sheetWrites++; return { ok: true, status: 200, text: async () => JSON.stringify({ ok: true, id: "X" }) }; };
+  const realStore = store.getStore();
+  const broken = Object.create(realStore);
+  for (const m of ["updateBooking", "setRoomClean", "deleteExpense", "updateOrder"]) broken[m] = async () => { throw new Error("connection terminated"); };
+  store.__setStore(broken);
+  for (const body of [
+    { action: "update", id: webId, fields: { status: "เช็คเอาต์แล้ว" } },
+    { action: "roomclean", room: "704", clean: "สะอาด" },
+    { action: "expdel", id: "EXP-1" },
+    { action: "orderupdate", id: "RS-1", fields: { status: "ส่งแล้ว" } },
+  ]) {
+    r = await call(update, { method: "POST", headers: admin, body });
+    assert.equal(r.code, 503, `${body.action}: ฐานข้อมูลล้มต้องตอบ 503`);
+    assert.equal(r.body.error, "db-unavailable"); assert.equal(r.body.saved, false);
+  }
+  assert.equal(sheetWrites, 0, "การแก้ไขต้องไม่ถูกเขียนลงชีตแทน");
+  store.__setStore(realStore);
+  process.env.SHEET_WEBAPP_URL = ""; process.env.SHEET_TOKEN = "";
+  global.fetch = async () => { throw new Error("fetch must not be called in db mode"); };
+
   console.log("API DB-MODE TESTS PASSED");
 })().catch((e) => { console.error(e); process.exit(1); });

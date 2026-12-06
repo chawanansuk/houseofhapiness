@@ -66,8 +66,11 @@ module.exports = async (req, res) => {
     } catch (e) {
       // เพิ่มการจองพร้อมระบุห้องที่ชนกับรายการอื่น → ไม่ใช่ความผิดพลาดของฐานข้อมูล ห้ามไหลไปเขียนชีต
       if (e && e.code === "room-taken") return res.status(409).json({ ok: false, saved: false, error: "room-taken", conflict: e.conflict ? { id: e.conflict.id, name: e.conflict.name, checkin: e.conflict.checkin, checkout: e.conflict.checkout } : null });
-      // ฐานข้อมูลต่อไม่ได้ → เขียนลงชีตแทนชั่วคราว (จะถูกดึงเข้าฐานข้อมูลตอน bootstrap ครั้งแรก)
-      console.error(JSON.stringify({ event: "db_write_failed_fallback_sheet", action, reason: String((e && e.message) || e).slice(0, 160) }));
+      console.error(JSON.stringify({ event: "db_write_failed", action, reason: String((e && e.message) || e).slice(0, 160) }));
+      // ฐานข้อมูลเขียนไม่ได้: การแก้ไข (จัดห้อง/เช็คอิน/แม่บ้าน/ออเดอร์/ลบรายจ่าย) ห้ามไปเขียนชีตแล้วตอบว่าสำเร็จ
+      // เพราะการซิงก์จากชีตรับเฉพาะแถวใหม่ — ค่าที่แก้ในชีตจะไม่กลับเข้าฐานข้อมูลอีกเลย ให้ผู้ใช้กดใหม่แทน
+      // (เฉพาะ "add"/"expadd" ที่เป็นแถวใหม่เท่านั้นที่ซิงก์กลับได้ จึงยังเขียนชีตสำรองได้)
+      if (action !== "add" && action !== "expadd") return res.status(503).json({ ok: false, saved: false, error: "db-unavailable" });
     }
   }
 

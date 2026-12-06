@@ -107,7 +107,8 @@ module.exports = async (req, res) => {
   const isBdc = (b) => /booking\.com/i.test(String(b.source || ""));
   const roomCount = (b) => {
     const count = Number(b && b.rooms);
-    return Number.isFinite(count) && count >= 1 ? Math.floor(count) : 1;
+    // การจองเดียวกินห้องได้ไม่เกินจำนวนห้องที่ขายจริง — ค่าเพี้ยน (เช่น 99999 จากอีเมลที่อ่านผิด) ต้องไม่ทำให้เต็มเกินจริง
+    return Number.isFinite(count) && count >= 1 ? Math.min(Math.floor(count), total) : 1;
   };
   const countRooms = (entries) => entries.reduce((sum, booking) => sum + roomCount(booking), 0);
 

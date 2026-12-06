@@ -70,6 +70,7 @@ module.exports = async (req, res) => {
   }
 
   // ฐานข้อมูล Postgres (Supabase) เมื่อตั้ง DATABASE_URL — เร็วและอ่านได้ค่าล่าสุดเสมอ
+  let dbDown = false;
   if (dbEnabled()) {
     try {
       await getStore().bootstrapFromSheet(); // ครั้งแรกเท่านั้น (ฐานข้อมูลว่าง) — ดึงข้อมูลเดิมจากชีตมาให้เอง
@@ -94,8 +95,10 @@ module.exports = async (req, res) => {
         sources: { db: true, sheet: true, ical: false },
       });
     } catch (e) {
-      // ฐานข้อมูลต่อไม่ได้ → ใช้ชีตต่อไปก่อน (หลังบ้านต้องไม่ล่ม) — ข้อมูลที่เขียนลงชีตช่วงนี้จะถูกดึงเข้าฐานข้อมูลตอน bootstrap
+      // ฐานข้อมูลต่อไม่ได้ → แสดงข้อมูลสำรองจากชีตไปก่อน (หลังบ้านต้องไม่ล่ม) พร้อมธง dbDown ให้หน้าจอเตือน
+      // ว่าข้อมูลนี้ไม่ครบ (ไม่มีห้องที่จัด/สถานะเช็คอินที่ทำในหลังบ้าน) และการแก้ไขจะบันทึกไม่ได้จนกว่าฐานข้อมูลกลับมา
       console.error(JSON.stringify({ event: "db_read_failed_fallback_sheet", reason: String((e && e.message) || e).slice(0, 160) }));
+      dbDown = true;
     }
   }
   const [sheet, ical] = await Promise.all([fetchSheet(), fetchIcal()]);
@@ -109,7 +112,7 @@ module.exports = async (req, res) => {
     expenses: role === "staff" ? [] : sheet.expenses,
     // ออเดอร์รูมเซอร์วิส (ยอดอาหารเป็นราคาหน้าเมนู ไม่ใช่ความลับ — พนักงานต้องเห็นเพื่อส่งของ/รับเงินสด)
     orders: sheet.orders,
-    sources: { sheet: sheet.ok, ical: ical.ok, sheetError: sheet.error, icalError: ical.error },
+    sources: { sheet: sheet.ok, ical: ical.ok, sheetError: sheet.error, icalError: ical.error, ...(dbDown ? { dbDown: true } : {}) },
   });
 };
 
