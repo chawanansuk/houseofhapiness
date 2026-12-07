@@ -641,6 +641,7 @@ function renderHead(){
 function render(){
   if (!DATA) return;
   renderNav(); renderHead();
+  document.body.dataset.view = state.view; // ให้ CSS ปรับหัวหน้าจอตามหน้า (เช่น ไทม์ไลน์บนมือถือซ่อนแถบบน เหลือตาราง)
   document.querySelectorAll('.view').forEach(v => v.classList.toggle('on', v.id==='view-'+state.view));
   ({ today:renderToday, orders:renderOrdersPage, timeline:renderTimeline, rooms:renderRooms, calendar:renderCalendar, bookings:renderBookings, money:renderMoney, plan:renderPlan })[state.view]();
   paintIcons($('appView'));
@@ -794,12 +795,15 @@ function renderTimeline(){
     <div class="tray-b">${un.length ? un.map(b => `<button class="ub ${state.assign===b.id?'on':''}" data-act="assign" data-id="${esc(b.id)}"><span class="dt">${fmtRange(b.checkin, effCheckout(b))}</span><span class="nm">${esc(displayName(b))}</span>${srcMark(b)}</button>`).join('') : `<span class="faint">ทุกการจองมีห้องแล้ว</span>`}</div>`;
   // ตาราง
   // ช่องวันบนมือถือ 60px: เห็นราว 5 วันต่อจอ (เดิม 72px เห็นไม่ถึง 4 วัน)
-  const cell = state.tlCompact ? 56 : (phone ? 60 : innerWidth < 900 ? 72 : 96);
+  const cell = state.tlCompact ? 56 : (phone ? 56 : innerWidth < 900 ? 72 : 96);
+  // ปุ่ม "รอจัดห้อง" ในแถวเครื่องมือ (มือถือ): ถาดซ่อนไว้จนกว่าจะกดปุ่มนี้
+  const tb = $('tlTrayBtn');
+  if (tb) { tb.querySelector('.n').textContent = un.length; tb.classList.toggle('on', !!state.trayOpen); tb.classList.toggle('zero', !un.length); tb.setAttribute('aria-expanded', String(!!state.trayOpen)); }
   const wrap = $('tl');
   wrap.classList.toggle('compact', state.tlCompact);
   wrap.style.setProperty('--cell', cell+'px');
   const assignB = state.assign && bookingById(state.assign);
-  const head = `<div class="tl-head"><div class="tl-corner">ห้อง</div><div class="tl-days">${days.map(d => `<div class="tl-day ${d===TODAY?'today':''} ${dow(d)===0||dow(d)===6?'we':''}"><div class="dn">${toD(d).getDate()} ${TH_MON_AB[toD(d).getMonth()]}</div><div class="dw">${TH_DOW_AB[dow(d)]}</div><div class="oc">${occupiedOn(d)} พัก</div></div>`).join('')}</div></div>`;
+  const head = `<div class="tl-head"><div class="tl-corner">ห้อง</div><div class="tl-days">${days.map(d => `<div class="tl-day ${d===TODAY?'today':''} ${dow(d)===0||dow(d)===6?'we':''}"><div class="dn">${toD(d).getDate()} ${TH_MON_AB[toD(d).getMonth()]}</div><div class="dw">${TH_DOW_AB[dow(d)]}</div><div class="oc" title="ห้องที่มีแขกพักคืนนั้น">${occupiedOn(d)}<span class="oc-w"> พัก</span></div></div>`).join('')}</div></div>`;
   const rows = ROOMS.map(r => {
     const rs = roomState(r.no);
     const bars = roomBookings(r.no).filter(b => overlaps(b, state.tlStart, end)).map(b => {
@@ -814,7 +818,7 @@ function renderTimeline(){
       const cls = isInhouse(b) ? 'occ' : isCheckedOut(b) ? 'done' : isPending(b) ? 'pend' : 'arr';
       const w = Math.max(width, 28);
       const req = guestReqOf(b);
-      const label = w < 56 ? '' : (w < 120 ? esc(displayName(b).split(' ')[0]) : (req?'⚠ ':'')+esc(displayName(b)));
+      const label = w < 40 ? '' : (w < 120 ? esc(displayName(b).split(' ')[0]) : (req?'⚠ ':'')+esc(displayName(b)));
       return `<button class="bar ${cls} ${contL?'cont-l':''} ${contR?'cont-r':''}" style="left:${left}px;width:${w}px" data-act="open-booking" data-id="${esc(b.id)}" title="${esc(displayName(b))} · ${fmtD(b.checkin)}–${fmtD(effCheckout(b))} · ${esc(b.status||'')}${req?' · ⚠ '+esc(req):''}" aria-label="${esc(displayName(b))}"><span class="nm">${label}</span>${w >= 150 ? `<span class="nt">${nightsOf(b)} คืน</span>` : ''}</button>`;
     }).join('');
     let ghost = '';
@@ -828,7 +832,9 @@ function renderTimeline(){
     const todayline = ti>=0 ? `<div class="todayline" style="left:${ti*cell+cell*0.5}px"></div>` : '';
     return `<div class="tl-row" data-rowno="${esc(r.no)}"><div class="tl-roomcell" data-act="open-room" data-no="${esc(r.no)}" style="cursor:pointer"><i class="dot ${rs.state}" title="${ST_LABEL[rs.state]}"></i><span class="rn"><span class="rl">${esc(roomLabel(r.no))}</span>${r.twin || r.tag ? `<span class="tag">${[r.twin ? 'TWIN' : '', r.tag ? esc(r.tag) : ''].filter(Boolean).join(' · ')}</span>` : ''}</span></div><div class="tl-track" style="width:${state.tlDays*cell}px">${we}${todayline}${cells}${bars}${ghost}</div></div>`;
   }).join('');
-  wrap.innerHTML = head + rows;
+  // ท้ายตาราง (มือถือ): คำอธิบายสีและวิธีใช้ ย้ายมาอยู่ใต้ห้องสุดท้าย — ด้านบนเหลือแต่ปุ่มเลื่อนวัน ตารางจึงได้ที่เกือบเต็มจอ
+  const foot = `<div class="tl-foot"><div class="legend"><span><i class="dot occ"></i>เข้าพักอยู่</span><span><i class="dot arr"></i>ยืนยันแล้ว</span><span><i class="dot pend"></i>รอยืนยัน</span><span><i class="dot dirty"></i>รอทำความสะอาด</span></div><p>ตัวเลขใต้วันที่ = จำนวนห้องที่มีแขกพักคืนนั้น · แตะช่องว่าง = สร้างการจอง · แตะแถบ = ดูรายละเอียด · จัดห้อง: กดปุ่ม ${ic('move')} ด้านบน เลือกชื่อ แล้วแตะช่วงเส้นประ</p></div>`;
+  wrap.innerHTML = head + rows + foot;
   wrap.dataset.cell = cell;
   fitTimeline();
   requestAnimationFrame(fitTimeline);

@@ -956,6 +956,15 @@ const server = http.createServer((req, res) => {
       tagInside: rn.right <= cr.right + 0.5, tagText: cell.querySelector(".tag").textContent, seg: getComputedStyle(document.querySelector("#view-timeline .seg")).display, help: getComputedStyle(document.querySelector("#view-timeline .tl-help")).display,
       range: document.getElementById("tlRange").textContent, legendH: Math.round(document.querySelector("#view-timeline .legend").getBoundingClientRect().height) };
   });
+  // โหมดภาพรวมบนมือถือ: ซ่อนหัวหน้าจอและแถบคำอธิบาย เหลือแถวปุ่มเลื่อนวัน ตารางเริ่มใกล้ขอบบนและเห็นได้ 15 ห้องขึ้นไป
+  const ov = await tl.evaluate(() => {
+    const w = document.getElementById("tl"), r = w.getBoundingClientRect(), vis = (el) => !!el && el.offsetParent !== null;
+    const rows = [...document.querySelectorAll("#tl .tl-row")].filter((x) => { const q = x.getBoundingClientRect(); return q.top >= r.top && q.bottom <= r.bottom; }).length;
+    return { vhead: vis(document.querySelector(".vhead")), top: Math.round(r.top), rows, trayHidden: !vis(document.getElementById("tlTray")), trayBtn: vis(document.getElementById("tlTrayBtn")), n: document.querySelector("#tlTrayBtn .n").textContent.trim(), foot: !!document.querySelector("#tl .tl-foot .legend"), toolsH: Math.round(document.querySelector("#view-timeline .tl-tools").getBoundingClientRect().height) };
+  });
+  check("ไทม์ไลน์ (มือถือ): ซ่อนหัวหน้าจอ เหลือแถวปุ่มแถวเดียว ตารางเริ่มไม่เกิน 70px จากขอบบน", !ov.vhead && ov.toolsH <= 48 && ov.top <= 70);
+  check("ไทม์ไลน์ (มือถือ): เห็นเต็มแถวอย่างน้อย 15 ห้องในจอเดียว (เดิมราว 10)", ov.rows >= 15);
+  check("ไทม์ไลน์ (มือถือ): ถาดรอจัดห้องซ่อนไว้ มีปุ่มบอกจำนวนในแถวเครื่องมือ · คำอธิบายสีอยู่ท้ายตาราง", ov.trayHidden && ov.trayBtn && /^\d+$/.test(ov.n) && ov.foot);
   check("ไทม์ไลน์ (มือถือ): ทั้งหน้าไม่ต้องเลื่อน เลื่อนเฉพาะในตาราง", tm0.pageScroll <= 0 && tm0.innerScroll);
   check("ไทม์ไลน์ (มือถือ): ตารางยาวถึงเหนือแถบเมนูล่างพอดี", tm0.bottomGap >= 0 && tm0.bottomGap <= 40);
   check("ไทม์ไลน์ (มือถือ): เห็นอย่างน้อย 4.5 วันต่อจอ", tm0.days >= 4.5);
@@ -972,10 +981,11 @@ const server = http.createServer((req, res) => {
     document.body.style.minHeight = ""; fitTimeline(); return gap;
   });
   check("ไทม์ไลน์ (มือถือ): body สูงเกินจอ (แถบที่อยู่เบราว์เซอร์) ตารางก็ยังยาวถึงแถบเมนูล่าง ไม่เหลือที่ว่าง", gapWithTallBody >= 0 && gapWithTallBody <= 24);
-  await tl.locator("#tlTray .tray-h").click();
+  await tl.locator("#tlTrayBtn").click();
   await tl.waitForTimeout(400);
   check("ไทม์ไลน์ (มือถือ): กางถาดรอจัดห้องแล้วตารางยังไม่ล้นทับแถบเมนูล่าง", await tl.evaluate(() => document.getElementById("tabbar").getBoundingClientRect().top - document.getElementById("tl").getBoundingClientRect().bottom >= 0 || document.documentElement.scrollHeight > innerHeight));
-  await tl.locator("#tlTray .tray-h").click();
+  check("ไทม์ไลน์ (มือถือ): กดปุ่มรอจัดห้อง → ถาดกางออก", await tl.locator("#tlTray").isVisible());
+  await tl.locator("#tlTrayBtn").click();
   await tl.waitForTimeout(300);
   await tl.locator('#tl .bar[data-id="BDC-7101"]').click();
   await tl.waitForTimeout(300);
