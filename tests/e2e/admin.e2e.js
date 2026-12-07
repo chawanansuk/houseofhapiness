@@ -51,6 +51,7 @@ let staleNext = null;
 // คุมเซิร์ฟเวอร์จำลอง: ตอบช้า (เทสต์กดซ้ำ) · ให้คำสั่งบางชนิดล้มเหลว (เทสต์แจ้งผลตรงความจริง)
 let slowMs = 0;
 const failActs = new Set();
+const failIds = new Set(); // ให้การแก้รายการเลขนี้ล้มเหลว (เทสต์การย้อนกลับ)
 const MIME = { ".html":"text/html", ".js":"text/javascript", ".css":"text/css", ".webmanifest":"application/json", ".woff2":"font/woff2" };
 function apply(j){
   if (j.action === "update") { const b = DB.bookings.find((x) => x.id === j.id); if (b && j.fields) { if ("room_no" in j.fields) staleNext = { id: b.id, room_no: b.room_no }; Object.assign(b, j.fields); } }
@@ -75,6 +76,7 @@ const server = http.createServer((req, res) => {
     req.on("end", () => {
       let j = {}; try { j = JSON.parse(body); } catch {}
       updates.push(j);
+      if (failIds.has(String(j.id || ""))) { res.statusCode = 503; res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify({ ok: false, error: "db-unavailable" })); }
       if (failActs.has(j.action)) { res.statusCode = 503; res.setHeader("Content-Type", "application/json"); return res.end(JSON.stringify({ ok: false, error: "db-unavailable" })); }
       if (slowMs) { const wait = slowMs; return setTimeout(() => { apply(j); res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify({ ok: true, saved: true, id: j.id || "WEB-E2E-NEW" })); }, wait); }
       apply(j);
@@ -1017,6 +1019,92 @@ const server = http.createServer((req, res) => {
   await nf.waitForTimeout(300);
   check("จัดห้อง: ช่วงที่มีห้องว่าง → ข้อความปกติ", await nf.evaluate(() => !document.getElementById("assignBar").className.includes("none-free") && document.getElementById("assignBar").innerText.includes("แตะห้องที่ขึ้นเส้นประ")));
   await nf.close();
+
+  /* ── ตรวจรายการซ้ำ (เจ้าของ): จับคู่ให้ดู · รวมเมื่อกดยืนยัน · ย้อนกลับถ้าบันทึกพลาด · พนักงานไม่เห็น ── */
+  resetDB(); staleNext = null;
+  DB.bookings.push(mkB("BDC-7700000001", "Luc Abbot-Davies", 0, 4, "Booking.com", "ยืนยันแล้ว", { amount: "5,600", note: "คำขอแขก: เตียงเสริม" }));
+  DB.bookings.push(mkB("WEB-DUP-1", "luc abbot davies", 0, 4, "จองตรง", "เข้าพักอยู่", { room_no: "704", amount: "", paid: "1000", phone: "0811112222" }));
+  DB.bookings.push(mkB("BDC-7700000002", "Maria Gómez", 1, 3, "Booking.com", "ยืนยันแล้ว"));
+  DB.bookings.push(mkB("WEB-DUP-2", "Maria Gomez", 1, 3, "Walk-in", "ยืนยันแล้ว", { room_no: "705" }));
+  DB.bookings.push(mkB("BDC-7700000003", "Twin Booker", 2, 4, "Booking.com", "ยืนยันแล้ว"));
+  DB.bookings.push(mkB("BDC-7700000004", "Twin Booker", 2, 4, "Booking.com", "ยืนยันแล้ว", { room_no: "706" }));
+  DB.bookings.push(mkB("BDC-7700000005", "Different Person", 0, 2, "Booking.com", "ยืนยันแล้ว"));
+  const dp = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "th-TH" })).newPage();
+  const dpErr = []; dp.on("pageerror", (e) => dpErr.push(String(e)));
+  await login(dp, "x");
+  check("รายการซ้ำ: หน้าวันนี้ (เจ้าของ) แจ้งว่าพบ 3 คู่", (await dp.locator("#todayNotes").innerText()).includes("พบรายการที่น่าจะซ้ำ 3 คู่"));
+  await dp.locator('#todayNotes [data-act="dups"]').click();
+  await dp.waitForTimeout(300);
+  const cards = await dp.locator("#sheetBody .dup-card").evaluateAll((els) => els.map((e) => e.innerText.replace(/\s+/g, " ")));
+  check("รายการซ้ำ: จับคู่ได้ 3 คู่ (ชื่อต่างตัวพิมพ์/เครื่องหมาย/สำเนียงก็จับได้) และไม่จับคนอื่น", cards.length === 3 && cards.some((c) => c.includes("BDC-7700000001") && c.includes("WEB-DUP-1")) && cards.some((c) => c.includes("BDC-7700000002") && c.includes("WEB-DUP-2")) && !cards.some((c) => c.includes("Different Person")));
+  const lucCard = cards.find((c) => c.includes("WEB-DUP-1")), twinCard = cards.find((c) => c.includes("BDC-7700000003"));
+  check("รายการซ้ำ: คู่ที่ลงมือซ้ำกับ Booking.com ติดป้ายมั่นใจ · เลขจอง Booking.com ทั้งคู่ติดป้ายอาจเป็น 2 ห้อง", lucCard.includes("ชื่อและวันเข้าตรงกัน") && twinCard.includes("อาจเป็นแขกจอง 2 ห้อง"));
+  check("รายการซ้ำ: บอกผลหลังรวม (เก็บเลขจอง Booking.com · ได้ห้อง 704 · เข้าพักอยู่)", /หลังรวม: #BDC-7700000001 · ห้อง 704 · เข้าพักอยู่/.test(lucCard));
+  check("รายการซ้ำ: ปุ่มรวมทีเดียวนับเฉพาะคู่ที่มั่นใจ (2 คู่)", (await dp.locator("#dupAll").innerText()).includes("รวมทั้ง 2 คู่"));
+  // รวมคู่ของ Luc: กดครั้งแรกยังไม่บันทึก · ครั้งที่สอง = ยกเลิกตัวซ้ำก่อน แล้วย้ายห้อง/สถานะ/เงินเข้ารายการ Booking.com
+  const lucIdx = await dp.locator("#sheetBody .dup-card").evaluateAll((els) => els.findIndex((e) => e.innerText.includes("WEB-DUP-1")));
+  const lucBtn = dp.locator(`#sheetBody [data-act="dup-merge"][data-i="${lucIdx}"]`);
+  let m0 = updates.length;
+  await lucBtn.click();
+  await dp.waitForTimeout(200);
+  check("รายการซ้ำ: กดรวมครั้งแรกยังไม่บันทึก (ต้องยืนยัน)", updates.length === m0);
+  await lucBtn.click();
+  await dp.waitForTimeout(1200);
+  const mu = updates.slice(m0).filter((u) => u.action === "update");
+  check("รายการซ้ำ: ยกเลิกรายการที่ลงมือก่อน พร้อมโน้ตว่าเป็นรายการซ้ำของเลขไหน", mu.length === 2 && mu[0].id === "WEB-DUP-1" && mu[0].fields.status === "ยกเลิก" && mu[0].fields.note.includes("รายการซ้ำของ #BDC-7700000001"));
+  check("รายการซ้ำ: รายการ Booking.com ได้ห้อง สถานะ เงินที่รับ เบอร์โทร และโน้ตเดิมอยู่ครบ", mu[1].id === "BDC-7700000001" && mu[1].fields.room_no === "704" && mu[1].fields.status === "เข้าพักอยู่" && mu[1].fields.paid === "1000" && mu[1].fields.phone === "0811112222" && mu[1].fields.note.includes("คำขอแขก: เตียงเสริม") && mu[1].fields.note.includes("รวมกับรายการซ้ำ #WEB-DUP-1") && !("amount" in mu[1].fields));
+  check("รายการซ้ำ: รวมแล้วเหลือ 2 คู่ และแผ่นยังเปิดให้ทำต่อ", await dp.locator("#sheetBody .dup-card").count() === 2 && await dp.locator("#sheet.on").count() === 1);
+  // บันทึกขั้นที่สองพลาด → คืนรายการที่ยกเลิกไปกลับตามเดิม
+  failIds.add("BDC-7700000002");
+  const mIdx = await dp.locator("#sheetBody .dup-card").evaluateAll((els) => els.findIndex((e) => e.innerText.includes("WEB-DUP-2")));
+  const mBtn = dp.locator(`#sheetBody [data-act="dup-merge"][data-i="${mIdx}"]`);
+  m0 = updates.length;
+  await mBtn.click(); await dp.waitForTimeout(150); await mBtn.click();
+  await dp.waitForTimeout(1500);
+  const fu = updates.slice(m0).filter((u) => u.action === "update");
+  check("รายการซ้ำ: บันทึกขั้นที่สองพลาด → คืนรายการเดิม (ไม่มีแขกหายจากผังห้อง)", fu.length === 3 && fu[0].id === "WEB-DUP-2" && fu[0].fields.status === "ยกเลิก" && fu[1].id === "BDC-7700000002" && fu[2].id === "WEB-DUP-2" && fu[2].fields.status === "ยืนยันแล้ว" && DB.bookings.find((b) => b.id === "WEB-DUP-2").status === "ยืนยันแล้ว" && (await dp.locator("#toast").innerText()).includes("คืนรายการเดิมแล้ว"));
+  failIds.clear();
+  // "ไม่ซ้ำ" → จำไว้ ไม่ถามคู่นี้อีก
+  await dp.evaluate(() => openDups());
+  await dp.waitForTimeout(300);
+  const tIdx = await dp.locator("#sheetBody .dup-card").evaluateAll((els) => els.findIndex((e) => e.innerText.includes("BDC-7700000003")));
+  m0 = updates.length;
+  await dp.locator(`#sheetBody [data-act="dup-skip"][data-i="${tIdx}"]`).click();
+  await dp.waitForTimeout(400);
+  check("รายการซ้ำ: กดไม่ซ้ำ → คู่นั้นหายไป ไม่แก้ข้อมูล และจำไว้หลังโหลดใหม่", updates.length === m0 && await dp.locator("#sheetBody .dup-card").count() === 1 && await dp.evaluate(() => dupPairs().length) === 1);
+  await dp.keyboard.press("Escape");
+  await dp.reload(); await dp.waitForSelector("#appView", { state: "visible" }); await dp.waitForTimeout(500);
+  check("รายการซ้ำ: หลังโหลดใหม่ยังเหลือ 1 คู่ (คู่ที่กดไม่ซ้ำไม่กลับมา)", await dp.evaluate(() => dupPairs().length) === 1);
+  check("ไม่มี JavaScript error ในเครื่องมือรายการซ้ำ", dpErr.length === 0);
+  if (dpErr.length) console.log(dpErr.join("\n"));
+  await dp.close();
+  // ปุ่มรวมทีเดียว: เฉพาะคู่ที่ชื่อและวันเข้าตรงกันทุกตัว และฝั่งหนึ่งเป็นรายการที่ลงมือ
+  resetDB(); staleNext = null;
+  for (const [i, nm] of [[1, "Anna Berg"], [2, "Bo Chen"]]) {
+    DB.bookings.push(mkB("BDC-880000000" + i, nm, i, i + 2, "Booking.com", "ยืนยันแล้ว"));
+    DB.bookings.push(mkB("WEB-ALL-" + i, nm, i, i + 2, "จองตรง", "ยืนยันแล้ว", { room_no: i === 1 ? "705" : "706" }));
+  }
+  DB.bookings.push(mkB("BDC-8800000009", "Cara", 1, 3, "Booking.com", "ยืนยันแล้ว"));
+  DB.bookings.push(mkB("WEB-ALL-9", "Cara Diaz", 2, 4, "จองตรง", "ยืนยันแล้ว", { room_no: "710" })); // ชื่อไม่ครบ + วันเข้าห่าง 1 วัน = ไม่อยู่ในรวมทีเดียว
+  const da = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH", hasTouch: true })).newPage();
+  await login(da, "x");
+  await da.evaluate(() => { try { localStorage.removeItem("hoh-dup-skip"); } catch (_) {} openDups(); });
+  await da.waitForTimeout(300);
+  check("รายการซ้ำ (มือถือ): 3 คู่ · ปุ่มรวมทีเดียวนับ 2 คู่ · ไม่มีเลื่อนแนวนอน", await da.locator("#sheetBody .dup-card").count() === 3 && (await da.locator("#dupAll").innerText()).includes("2 คู่") && await da.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const a0 = updates.length;
+  await da.locator("#dupAll").click(); await da.waitForTimeout(150);
+  check("รายการซ้ำ: รวมทีเดียวกดครั้งแรกยังไม่บันทึก", updates.length === a0);
+  await da.locator("#dupAll").click();
+  await da.waitForTimeout(2200);
+  const au = updates.slice(a0).filter((u) => u.action === "update");
+  check("รายการซ้ำ: รวมทีเดียว → ยกเลิกรายการลงมือ 2 รายการ ย้ายห้องเข้ารายการ Booking.com 2 รายการ เหลือคู่ที่ต้องดูเอง 1 คู่", au.length === 4 && au.filter((u) => u.fields.status === "ยกเลิก").map((u) => u.id).sort().join() === "WEB-ALL-1,WEB-ALL-2" && au.filter((u) => u.fields.room_no).map((u) => u.id + ":" + u.fields.room_no).sort().join() === "BDC-8800000001:705,BDC-8800000002:706" && await da.locator("#sheetBody .dup-card").count() === 1);
+  await da.close();
+  const ds = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH" })).newPage();
+  await login(ds, "staffpass");
+  await ds.locator('#tabbar button[data-view="more"]').click();
+  await ds.waitForTimeout(300);
+  check("รายการซ้ำ: พนักงานไม่เห็นทั้งแจ้งเตือนและเมนู", !(await ds.locator("#todayNotes").innerText()).includes("ซ้ำ") && !(await ds.locator("#todayHints").innerText()).includes("ซ้ำ") && await ds.locator('#sheetBody [data-act="dups"]').count() === 0);
+  await ds.close();
 
   await dt.close();
   await browser.close();

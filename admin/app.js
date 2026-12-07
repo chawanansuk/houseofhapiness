@@ -708,6 +708,8 @@ function renderToday(){
   if (!DATA.demo && (!isYMD(li) || diffDays(li, TODAY) >= 7)) hints.push(`<div class="notebox2 plain">📄 ${esc(lastImportLabel())} — แนะนำนำเข้าไฟล์จาก Booking.com Extranet สัปดาห์ละครั้ง เพื่อเติมชื่อ/วันที่/ยอดที่อีเมลไม่บอก <button data-act="open-import">นำเข้าเลย</button></div>`);
   if (DATA.sources && DATA.sources.sheet === false && !DATA.sources.db) notes.push(`<div class="notebox2">เชื่อมต่อชีตไม่ได้ (${esc(DATA.sources.sheetError||'')}) — ข้อมูลที่เห็นอาจไม่ใช่ล่าสุด</div>`);
   const tn = teamNote(); if (tn) hints.push(tn);
+  // เจ้าของ: มีแขกที่น่าจะถูกลงสองรายการ → แจ้งไว้ด้านบนของหน้า (ไม่ใช่คำแนะนำทั่วไป: กระทบห้องว่างบนเว็บจองตรงและรายรับจนกว่าจะเคลียร์)
+  if (!isStaff() && !DATA.demo) { const dn = dupPairs().length; if (dn) notes.push(`<div class="notebox2"><b>พบรายการที่น่าจะซ้ำ ${dn} คู่</b> แขกคนเดียวกันถูกลงสองรายการ ทำให้ห้องว่างบนเว็บน้อยกว่าจริงและรายรับนับซ้ำ <button data-act="dups">ตรวจรายการซ้ำ</button></div>`); }
   $('todayNotes').innerHTML = notes.join('');
   $('todayHints').innerHTML = hints.join('');
 
@@ -1595,7 +1597,7 @@ function openMore(){
   const todo = ordersTodo().length, late = ordersTodo().some(orderLate);
   const freeN = sellableRooms() - Math.min(sellableRooms(), occupiedOn(TODAY));
   const items = [['orders','รูมเซอร์วิส','bell', todo ? `<span class="mm-b${late ? ' late' : ''}">${todo}</span>` : ''],['rooms','ผังห้อง','grid', `<span class="mm-n">${freeN} ว่าง</span>`],['calendar','ปฏิทิน','calendar','']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet','']]);
-  openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button>${isStaff() ? '' : `<button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
+  openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button>${isStaff() ? '' : `<button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button><button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
 }
 
 /* ---------- ภาษาของงานแม่บ้าน (ไทย / English) — จำไว้ในเครื่องนี้ ใช้กับหน้าแผนแม่บ้านและการ์ดแม่บ้าน ---------- */
@@ -1784,6 +1786,143 @@ function openPlanText(){
   openSheet({ title: hk('sheetTitle'), sub: `<span class="faint">${hk('sheetSub')}</span>`,
     body: `<div class="line-lang-row"><span class="faint">${hk('lineLang')}</span>${seg}</div><div class="f"><textarea id="sumBox" rows="16" style="min-height:320px;font-family:var(--mono);font-size:12.5px;line-height:1.5">${esc(buildPlanText())}</textarea></div>`,
     foot: `<button class="btn primary" data-act="copy-sum">${ic('copy')}${hk('copy')}</button>${navigator.share ? `<button class="btn" data-act="share-sum">${ic('share')}${hk('share')}</button>` : ''}<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
+}
+
+/* ---------- รายการซ้ำ (เจ้าของเท่านั้น) ----------
+   ที่มา: การจองจาก Booking.com เข้าระบบแบบยังไม่จัดห้อง · พอแขกมาถึง พนักงานลงรายการใหม่พร้อมห้อง แทนที่จะจัดห้องให้รายการเดิม
+   ผล: แขกคนเดียวมีสองรายการ → ห้องว่างบนเว็บน้อยกว่าจริง · รายรับนับสองครั้ง · แผนแม่บ้านและคิว "เลยวันเข้า" บวม
+   เครื่องมือนี้แค่ "จับคู่ให้ดู" — ไม่รวมและไม่ยกเลิกอะไรเองทั้งสิ้น เจ้าของต้องกดยืนยันทีละคู่ (หรือกดรวมเฉพาะคู่ที่ชื่อและวันเข้าตรงกันทุกตัว) */
+const DUP_SKIP_KEY = 'hoh-dup-skip';
+const dupSkipped = () => { try { return new Set(JSON.parse(localStorage.getItem(DUP_SKIP_KEY) || '[]')); } catch(_) { return new Set(); } };
+const dupKey = (a, b) => [String(a.id), String(b.id)].sort().join('|');
+const isOtaId = b => /^BDC-\d{6,}/.test(String(b.id||''));
+const nameTokens = s => String(s||'').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9฀-๿]+/g, ' ').trim().split(' ').filter(t => t.length >= 2);
+// 2 = ชื่อเดียวกันทุกคำ (ไม่สนลำดับ/ตัวพิมพ์/เครื่องหมาย) · 1 = ชื่อสั้นเป็นส่วนหนึ่งของชื่อยาว (เช่น "Luc" กับ "Luc Abbot-Davies") · 0 = ไม่ตรง
+function nameMatch(a, b){
+  const A = Array.isArray(a) ? a : nameTokens(a), B = Array.isArray(b) ? b : nameTokens(b);
+  if (!A.length || !B.length) return 0;
+  if (A.slice().sort().join(' ') === B.slice().sort().join(' ')) return 2;
+  const [S, L] = A.length <= B.length ? [A, B] : [B, A];
+  return S.every(t => L.includes(t)) && S.some(t => t.length >= 3) ? 1 : 0;
+}
+function dupPairs(){
+  const skip = dupSkipped();
+  const act = BOOKINGS.filter(b => active(b) && isYMD(b.checkin) && String(b.name||'').trim());
+  const withRoom = act.filter(b => String(b.room_no||'').trim());
+  const noRoom = act.filter(b => !String(b.room_no||'').trim() && !isCheckedOut(b) && !isInhouse(b));
+  const used = new Set(), pairs = [];
+  if (!noRoom.length || !withRoom.length) return pairs;
+  const tok = new Map(act.map(b => [b, nameTokens(b.name)])); // แตกชื่อครั้งเดียวต่อรายการ (ฟังก์ชันนี้ถูกเรียกทุกครั้งที่วาดหน้าวันนี้)
+  for (const u of noRoom) {
+    let best = null;
+    for (const k of withRoom) {
+      if (used.has(k.id)) continue;
+      const gap = Math.abs(diffDays(u.checkin, k.checkin)); if (gap > 1) continue;
+      const nm = nameMatch(tok.get(u), tok.get(k)); if (!nm || skip.has(dupKey(u, k))) continue;
+      // มั่นใจ = ชื่อตรงทุกคำ + วันเข้าเดียวกัน + ฝั่งหนึ่งเป็นเลขจอง Booking.com อีกฝั่งเป็นรายการที่ลงมือ
+      // (เลขจอง Booking.com ทั้งคู่ = อาจเป็นแขกคนเดียวจอง 2 ห้องจริง ๆ → ให้เจ้าของดูเอง ไม่อยู่ในปุ่มรวมทีเดียว)
+      const sure = nm === 2 && gap === 0 && isOtaId(u) !== isOtaId(k);
+      const score = nm * 2 + (gap === 0 ? 2 : 0) + (sure ? 3 : 0);
+      if (!best || score > best.score) best = { u, k, score, sure, nm, gap };
+    }
+    if (best) { used.add(best.k.id); pairs.push(best); }
+  }
+  // ที่ยังมีผลกับวันนี้/ข้างหน้าขึ้นก่อน แล้วค่อยเป็นของเก่า (ใหม่ → เก่า)
+  const live = p => effCheckout(p.k) >= TODAY ? 0 : 1;
+  return pairs.sort((a, b) => live(a) - live(b) || (a.sure === b.sure ? 0 : a.sure ? -1 : 1) || String(b.k.checkin).localeCompare(String(a.k.checkin)));
+}
+// แผนการรวมของหนึ่งคู่: เก็บรายการไหน ยกเลิกรายการไหน และต้องย้ายข้อมูลอะไรเข้ารายการที่เก็บ
+function dupPlan(p){
+  const { u, k } = p;
+  // เก็บรายการที่มีเลขจอง Booking.com ไว้ (อีเมลยกเลิก/แก้ไข และไฟล์ Extranet จับคู่ด้วยเลขนี้) · ถ้าไม่มีฝั่งไหนเป็นพิเศษ เก็บรายการที่มีห้อง
+  const keep = isOtaId(u) && !isOtaId(k) ? u : k, drop = keep === u ? k : u;
+  const fields = {}, empty = v => !String(v == null ? '' : v).trim();
+  if (keep === u) {
+    fields.room_no = k.room_no;
+    // รายการที่พนักงานลงเองสะท้อนของจริง (เช็คอินแล้ว/ออกแล้ว/ต่อคืน) → ใช้สถานะและวันของรายการนั้น
+    if (isInhouse(k) || isCheckedOut(k)) { fields.status = k.status; if (isYMD(k.checkin)) fields.checkin = k.checkin; if (isYMD(k.checkout)) fields.checkout = k.checkout; }
+    else if (isPending(u) || /รอเติม/.test(String(u.status||''))) fields.status = 'ยืนยันแล้ว';
+    if (!isYMD(u.checkout) && isYMD(k.checkout)) fields.checkout = k.checkout;
+  }
+  for (const f of ['phone', 'guests', 'amount', 'paid', 'pay_status']) if (empty(keep[f]) && !empty(drop[f])) fields[f] = drop[f];
+  const notes = [String(keep.note||'').trim(), String(drop.note||'').trim(), `รวมกับรายการซ้ำ #${drop.id}`].filter(Boolean);
+  fields.note = notes.filter((x, i) => notes.indexOf(x) === i).join(' | ');
+  Object.keys(fields).forEach(f => { if (String(fields[f]) === String(keep[f] == null ? '' : keep[f])) delete fields[f]; });
+  const dropNote = [String(drop.note||'').trim(), `รายการซ้ำของ #${keep.id} (รวมแล้ว)`].filter(Boolean).join(' | ');
+  return { keep, drop, fields, dropNote, after: Object.assign({}, keep, fields) };
+}
+async function mergeDup(p){
+  const m = dupPlan(p), prev = { status: m.drop.status, note: m.drop.note || '' };
+  // ยกเลิกตัวซ้ำก่อน (ปล่อยห้อง) แล้วค่อยย้ายห้อง/สถานะเข้ารายการที่เก็บ — ถ้าขั้นที่สองพลาด คืนตัวซ้ำกลับตามเดิม จะได้ไม่มีแขกหายจากผังห้อง
+  const r1 = await apiUpdate({ action: 'update', id: m.drop.id, fields: { status: 'ยกเลิก', note: m.dropNote } });
+  if (!r1) return false;
+  if (Object.keys(m.fields).length) {
+    const r2 = await apiUpdate({ action: 'update', id: m.keep.id, fields: m.fields });
+    if (!r2) {
+      const back = await apiUpdate({ action: 'update', id: m.drop.id, fields: prev });
+      toast(back ? 'รวมไม่สำเร็จ — คืนรายการเดิมแล้ว ลองใหม่อีกครั้ง' : `รวมไม่สำเร็จ และคืนรายการ #${m.drop.id} ไม่ได้ — เปิดรายการนั้นแล้วกดกู้คืนเอง`, true);
+      return false;
+    }
+  }
+  Object.assign(m.drop, { status: 'ยกเลิก', note: m.dropNote }); Object.assign(m.keep, m.fields);
+  return true;
+}
+const DUP_PAGE = 20;
+function dupCard(p, i){
+  const m = dupPlan(p);
+  const line = (b, tag) => `<div class="dup-line ${tag}"><span class="dup-tag">${tag === 'keep' ? 'เก็บ' : 'ยกเลิก'}</span><div><div class="dup-nm">${esc(displayName(b))} ${srcMark(b)} <span class="mono faint">#${esc(b.id)}</span></div><div class="dup-meta">${fmtRange(b.checkin, effCheckout(b))} · ${String(b.room_no||'').trim() ? 'ห้อง ' + esc(roomLabel(b.room_no)) : 'ยังไม่จัดห้อง'} · ${esc(b.status || '')}${hasAmt(b) ? ` · ฿${baht(bahtNum(b.amount))}` : ''}${createdYMD(b) ? ` · สร้าง ${fmtD(createdYMD(b))}` : ''}</div></div></div>`;
+  const a = m.after;
+  return `<div class="dup-card" data-i="${i}">
+    <div class="dup-h"><b>${esc(displayName(p.k))}</b><span class="pill ${p.sure ? 'occ' : 'pend'} plain">${p.sure ? 'ชื่อและวันเข้าตรงกัน' : (isOtaId(p.u) && isOtaId(p.k) ? 'อาจเป็นแขกจอง 2 ห้อง' : 'น่าจะซ้ำ ตรวจก่อน')}</span></div>
+    ${line(m.keep, 'keep')}${line(m.drop, 'drop')}
+    <div class="dup-after">หลังรวม: <b>#${esc(a.id)}</b> · ห้อง ${esc(roomLabel(a.room_no))} · ${esc(a.status||'')} · ${fmtRange(a.checkin, effCheckout(a))}</div>
+    <div class="dup-acts"><button class="btn sm primary" data-act="dup-merge" data-i="${i}" data-label="รวมเป็นรายการเดียว">รวมเป็นรายการเดียว</button><button class="btn sm ghost" data-act="dup-skip" data-i="${i}">ไม่ซ้ำ</button></div>
+  </div>`;
+}
+let DUP_LIST = [];
+function openDups(){
+  if (isStaff()) return;
+  DUP_LIST = dupPairs();
+  const sure = DUP_LIST.filter(p => p.sure).length, n = DUP_LIST.length;
+  openSheet({ title: 'ตรวจรายการซ้ำ', sub: `<span class="faint">${n ? `พบ ${n} คู่ที่น่าจะเป็นแขกคนเดียวกัน` : 'ไม่พบรายการที่น่าจะซ้ำ'}</span>`,
+    body: n ? `<div class="timeline-log" style="margin-top:0">
+        <div><b>จับคู่อย่างไร</b> รายการที่ยังไม่จัดห้อง กับรายการที่มีห้องแล้ว ชื่อเดียวกัน และวันเข้าตรงกันหรือห่างกันไม่เกิน 1 วัน</div>
+        <div><b>กดรวมแล้วเกิดอะไร</b> เก็บรายการที่มีเลขจอง Booking.com ไว้ ย้ายห้อง สถานะ และเงินที่รับแล้วจากอีกรายการเข้ามา แล้วยกเลิกรายการที่ซ้ำ</div>
+        <div><b>ไม่ได้ลบ</b> รายการที่ถูกยกเลิกยังอยู่ กู้คืนได้จากรายการจอง · ระบบไม่รวมอะไรเอง ต้องกดยืนยันทุกครั้ง</div>
+      </div>
+      ${sure > 1 ? `<div class="notebox2 plain dup-bulk">มี <b>${sure}</b> คู่ที่ชื่อและวันเข้าตรงกันทุกตัว และฝั่งหนึ่งเป็นรายการที่ลงมือ <button class="btn sm" data-act="dup-merge-all" id="dupAll" data-label="รวมทั้ง ${sure} คู่">รวมทั้ง ${sure} คู่</button></div>` : ''}
+      <div class="import-progress" id="dupProgress"></div>
+      <div class="dup-list">${DUP_LIST.slice(0, DUP_PAGE).map(dupCard).join('')}</div>
+      ${n > DUP_PAGE ? `<p class="faint" style="font-size:12px;margin-top:10px">แสดง ${DUP_PAGE} คู่แรกจาก ${n} คู่ · จัดการชุดนี้แล้วคู่ถัดไปจะขึ้นมาเอง</p>` : ''}`
+      : `<div class="q-empty" style="padding:0">${ic('checkCircle')}ไม่พบแขกที่มีสองรายการในช่วงวันเดียวกัน</div>`,
+    foot: `<button class="btn" data-act="close-sheet">ปิด</button>` });
+}
+async function doDupMerge(i){
+  const p = DUP_LIST[i]; if (!p) return;
+  const ok = await mergeDup(p);
+  if (!ok) return;
+  await afterAction(() => {}, `รวมรายการของ ${displayName(p.k)} แล้ว · ยกเลิกรายการที่ซ้ำ 1 รายการ`);
+  openDups();
+}
+function doDupSkip(i){
+  const p = DUP_LIST[i]; if (!p) return;
+  const set = dupSkipped(); set.add(dupKey(p.u, p.k));
+  try { localStorage.setItem(DUP_SKIP_KEY, JSON.stringify([...set].slice(-500))); } catch(_){}
+  toast('จำไว้แล้วว่าคู่นี้ไม่ซ้ำ');
+  openDups(); render();
+}
+async function doDupMergeAll(){
+  const list = dupPairs().filter(p => p.sure);
+  if (!list.length) return;
+  const prog = $('dupProgress'), btn = $('dupAll'); if (btn) btn.disabled = true;
+  let done = 0, fail = 0;
+  for (const p of list) {
+    if (await mergeDup(p)) done++; else fail++;
+    if (prog) prog.innerHTML = `<div class="notebox2 plain">กำลังรวม… ${done + fail}/${list.length}</div>`;
+    if (fail >= 3 && !done) break; // เน็ตหลุด/รหัสหมดอายุ: หยุด ไม่ไล่ยิงต่อ
+  }
+  await afterAction(() => {}, `รวมแล้ว ${done} คู่` + (fail ? ` · ไม่สำเร็จ ${fail}` : ''), fail > 0);
+  openDups();
 }
 
 /* ---------- การใช้งานของทีม (เจ้าของเท่านั้น) — นับจากการกดบันทึกใน audit_log ไม่นับการเปิดดู ---------- */
@@ -2207,6 +2346,10 @@ document.addEventListener('click', e => {
   else if(act==='close-sheet') closeSheet();
   else if(act==='summary'){ e.stopPropagation(); openSummary(); }
   else if(act==='team'){ e.stopPropagation(); openTeam(); }
+  else if(act==='dups'){ e.stopPropagation(); openDups(); }
+  else if(act==='dup-skip'){ doDupSkip(Number(el.dataset.i)); }
+  else if(act==='dup-merge'){ if(el.dataset.armed){ el.disabled = true; once('dup-merge', () => doDupMerge(Number(el.dataset.i))); } else { el.dataset.armed='1'; el.classList.add('armed'); el.textContent='แตะอีกครั้งเพื่อยืนยัน'; setTimeout(()=>{ if(el.isConnected && el.dataset.armed && !el.disabled){ delete el.dataset.armed; el.classList.remove('armed'); el.textContent = el.dataset.label; } }, 4000); } }
+  else if(act==='dup-merge-all'){ if(el.disabled) return; if(el.dataset.armed){ once('dup-merge-all', doDupMergeAll); } else { el.dataset.armed='1'; el.classList.add('armed'); el.textContent='แตะอีกครั้งเพื่อยืนยัน'; setTimeout(()=>{ if(el.isConnected && el.dataset.armed && !el.disabled){ delete el.dataset.armed; el.classList.remove('armed'); el.textContent = el.dataset.label; } }, 4000); } }
   else if(act==='plan-days'){ state.planDays = Number(el.dataset.d) === 14 ? 14 : 7; renderPlan(); paintIcons($('view-plan')); }
   else if(act==='plan-copy'){ openPlanText(); }
   else if(act==='plan-none'){ e.stopPropagation(); state.planShowNone = !state.planShowNone; renderPlan(); paintIcons($('view-plan')); }
