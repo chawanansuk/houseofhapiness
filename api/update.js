@@ -53,7 +53,12 @@ module.exports = async (req, res) => {
     try {
       const st = getStore();
       let out;
-      if (action === "update") out = await st.updateBooking(b.id, b.fields || {}, role);
+      if (action === "update") {
+        // รวมรายการซ้ำ: ยอดเงินของรายการที่ถูกยกเลิกตามเข้ามาเอง (ค่าที่เจ้าของส่งมาเองยังชนะ · ของพนักงานถูกตัดไปแล้วข้างบน)
+        let fields = (b.fields && typeof b.fields === "object") ? b.fields : {};
+        if (b.merge_from && typeof st.mergeMoney === "function") fields = { ...(await st.mergeMoney(b.id, b.merge_from)), ...fields };
+        out = await st.updateBooking(b.id, fields, role);
+      }
       else if (action === "roomclean") out = await st.setRoomClean(b.room, b.clean, b.note, role);
       else if (action === "add") out = { ok: true, id: await st.addBooking({ ...b, source: b.source || "เว็บไซต์ (จองตรง)" }, role) };
       else if (action === "expadd") out = (!b.amount || !b.date) ? { ok: false, error: "missing-fields" } : { ok: true, id: await st.addExpense(b, role) };

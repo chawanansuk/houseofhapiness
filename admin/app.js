@@ -709,7 +709,7 @@ function renderToday(){
   if (DATA.sources && DATA.sources.sheet === false && !DATA.sources.db) notes.push(`<div class="notebox2">เชื่อมต่อชีตไม่ได้ (${esc(DATA.sources.sheetError||'')}) — ข้อมูลที่เห็นอาจไม่ใช่ล่าสุด</div>`);
   const tn = teamNote(); if (tn) hints.push(tn);
   // เจ้าของ: มีแขกที่น่าจะถูกลงสองรายการ → แจ้งไว้ด้านบนของหน้า (ไม่ใช่คำแนะนำทั่วไป: กระทบห้องว่างบนเว็บจองตรงและรายรับจนกว่าจะเคลียร์)
-  if (!isStaff() && !DATA.demo) { const dn = dupPairs().length; if (dn) notes.push(`<div class="notebox2"><b>พบรายการที่น่าจะซ้ำ ${dn} คู่</b> แขกคนเดียวกันถูกลงสองรายการ ทำให้ห้องว่างบนเว็บน้อยกว่าจริงและรายรับนับซ้ำ <button data-act="dups">ตรวจรายการซ้ำ</button></div>`); }
+  if (!DATA.demo) { const dn = dupPairs().length; if (dn) notes.push(`<div class="notebox2"><b>พบรายการที่น่าจะซ้ำ ${dn} คู่</b> แขกคนเดียวกันถูกลงสองรายการ ทำให้ห้องว่างบนเว็บน้อยกว่าจริง${isStaff() ? '' : 'และรายรับนับซ้ำ'} <button data-act="dups">ตรวจรายการซ้ำ</button></div>`); }
   $('todayNotes').innerHTML = notes.join('');
   $('todayHints').innerHTML = hints.join('');
 
@@ -1597,7 +1597,7 @@ function openMore(){
   const todo = ordersTodo().length, late = ordersTodo().some(orderLate);
   const freeN = sellableRooms() - Math.min(sellableRooms(), occupiedOn(TODAY));
   const items = [['orders','รูมเซอร์วิส','bell', todo ? `<span class="mm-b${late ? ' late' : ''}">${todo}</span>` : ''],['rooms','ผังห้อง','grid', `<span class="mm-n">${freeN} ว่าง</span>`],['calendar','ปฏิทิน','calendar','']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet','']]);
-  openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button>${isStaff() ? '' : `<button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button><button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
+  openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button><button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button>${isStaff() ? '' : `<button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
 }
 
 /* ---------- ภาษาของงานแม่บ้าน (ไทย / English) — จำไว้ในเครื่องนี้ ใช้กับหน้าแผนแม่บ้านและการ์ดแม่บ้าน ---------- */
@@ -1788,10 +1788,11 @@ function openPlanText(){
     foot: `<button class="btn primary" data-act="copy-sum">${ic('copy')}${hk('copy')}</button>${navigator.share ? `<button class="btn" data-act="share-sum">${ic('share')}${hk('share')}</button>` : ''}<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
 }
 
-/* ---------- รายการซ้ำ (เจ้าของเท่านั้น) ----------
+/* ---------- รายการซ้ำ (เจ้าของและพนักงาน · ปุ่มรวมทีเดียวหลายคู่มีเฉพาะเจ้าของ) ----------
    ที่มา: การจองจาก Booking.com เข้าระบบแบบยังไม่จัดห้อง · พอแขกมาถึง พนักงานลงรายการใหม่พร้อมห้อง แทนที่จะจัดห้องให้รายการเดิม
    ผล: แขกคนเดียวมีสองรายการ → ห้องว่างบนเว็บน้อยกว่าจริง · รายรับนับสองครั้ง · แผนแม่บ้านและคิว "เลยวันเข้า" บวม
-   เครื่องมือนี้แค่ "จับคู่ให้ดู" — ไม่รวมและไม่ยกเลิกอะไรเองทั้งสิ้น เจ้าของต้องกดยืนยันทีละคู่ (หรือกดรวมเฉพาะคู่ที่ชื่อและวันเข้าตรงกันทุกตัว) */
+   เครื่องมือนี้แค่ "จับคู่ให้ดู" — ไม่รวมและไม่ยกเลิกอะไรเองทั้งสิ้น ต้องกดยืนยันทีละคู่ (เจ้าของกดรวมเฉพาะคู่ที่ชื่อและวันเข้าตรงกันทุกตัวทีเดียวได้)
+   พนักงานไม่เห็นและส่งยอดเงินไม่ได้ → ส่ง merge_from ไปด้วย ให้เซิร์ฟเวอร์ย้ายยอดเงินจากรายการที่ยกเลิกเข้ารายการที่เก็บเอง */
 const DUP_SKIP_KEY = 'hoh-dup-skip';
 const dupSkipped = () => { try { return new Set(JSON.parse(localStorage.getItem(DUP_SKIP_KEY) || '[]')); } catch(_) { return new Set(); } };
 const dupKey = (a, b) => [String(a.id), String(b.id)].sort().join('|');
@@ -1856,8 +1857,8 @@ async function mergeDup(p){
   // ยกเลิกตัวซ้ำก่อน (ปล่อยห้อง) แล้วค่อยย้ายห้อง/สถานะเข้ารายการที่เก็บ — ถ้าขั้นที่สองพลาด คืนตัวซ้ำกลับตามเดิม จะได้ไม่มีแขกหายจากผังห้อง
   const r1 = await apiUpdate({ action: 'update', id: m.drop.id, fields: { status: 'ยกเลิก', note: m.dropNote } });
   if (!r1) return false;
-  if (Object.keys(m.fields).length) {
-    const r2 = await apiUpdate({ action: 'update', id: m.keep.id, fields: m.fields });
+  {
+    const r2 = await apiUpdate({ action: 'update', id: m.keep.id, fields: m.fields, merge_from: m.drop.id });
     if (!r2) {
       const back = await apiUpdate({ action: 'update', id: m.drop.id, fields: prev });
       toast(back ? 'รวมไม่สำเร็จ — คืนรายการเดิมแล้ว ลองใหม่อีกครั้ง' : `รวมไม่สำเร็จ และคืนรายการ #${m.drop.id} ไม่ได้ — เปิดรายการนั้นแล้วกดกู้คืนเอง`, true);
@@ -1881,7 +1882,6 @@ function dupCard(p, i){
 }
 let DUP_LIST = [];
 function openDups(){
-  if (isStaff()) return;
   DUP_LIST = dupPairs();
   const sure = DUP_LIST.filter(p => p.sure).length, n = DUP_LIST.length;
   openSheet({ title: 'ตรวจรายการซ้ำ', sub: `<span class="faint">${n ? `พบ ${n} คู่ที่น่าจะเป็นแขกคนเดียวกัน` : 'ไม่พบรายการที่น่าจะซ้ำ'}</span>`,
@@ -1890,7 +1890,7 @@ function openDups(){
         <div><b>กดรวมแล้วเกิดอะไร</b> เก็บรายการที่มีเลขจอง Booking.com ไว้ ย้ายห้อง สถานะ และเงินที่รับแล้วจากอีกรายการเข้ามา แล้วยกเลิกรายการที่ซ้ำ</div>
         <div><b>ไม่ได้ลบ</b> รายการที่ถูกยกเลิกยังอยู่ กู้คืนได้จากรายการจอง · ระบบไม่รวมอะไรเอง ต้องกดยืนยันทุกครั้ง</div>
       </div>
-      ${sure > 1 ? `<div class="notebox2 plain dup-bulk">มี <b>${sure}</b> คู่ที่ชื่อและวันเข้าตรงกันทุกตัว และฝั่งหนึ่งเป็นรายการที่ลงมือ <button class="btn sm" data-act="dup-merge-all" id="dupAll" data-label="รวมทั้ง ${sure} คู่">รวมทั้ง ${sure} คู่</button></div>` : ''}
+      ${sure > 1 && !isStaff() ? `<div class="notebox2 plain dup-bulk">มี <b>${sure}</b> คู่ที่ชื่อและวันเข้าตรงกันทุกตัว และฝั่งหนึ่งเป็นรายการที่ลงมือ <button class="btn sm" data-act="dup-merge-all" id="dupAll" data-label="รวมทั้ง ${sure} คู่">รวมทั้ง ${sure} คู่</button></div>` : ''}
       <div class="import-progress" id="dupProgress"></div>
       <div class="dup-list">${DUP_LIST.slice(0, DUP_PAGE).map(dupCard).join('')}</div>
       ${n > DUP_PAGE ? `<p class="faint" style="font-size:12px;margin-top:10px">แสดง ${DUP_PAGE} คู่แรกจาก ${n} คู่ · จัดการชุดนี้แล้วคู่ถัดไปจะขึ้นมาเอง</p>` : ''}`
@@ -1912,6 +1912,7 @@ function doDupSkip(i){
   openDups(); render();
 }
 async function doDupMergeAll(){
+  if (isStaff()) return;
   const list = dupPairs().filter(p => p.sure);
   if (!list.length) return;
   const prog = $('dupProgress'), btn = $('dupAll'); if (btn) btn.disabled = true;
