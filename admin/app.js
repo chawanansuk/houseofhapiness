@@ -1617,7 +1617,7 @@ const HK_TXT = {
     lineLang:'ภาษาของข้อความ',
     undated:n => `มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป`, tellOwner:'แจ้งเจ้าของให้นำเข้าไฟล์ Booking', importBtn:'นำเข้าไฟล์ Booking',
     foot:'นับจากการจองในระบบ ณ ตอนนี้ · การจองใหม่ แขกพักต่อ หรือออกก่อนกำหนดจะเปลี่ยนตัวเลข เปิดดูซ้ำทุกเช้า · แตะเลขห้องเพื่อดูการจอง',
-    txtNone:n => `ยังไม่จัดห้อง ${n}`, rptTitle:d => `รายงานประจำวัน · ${d}`, rptPlan:d => `แผนวัน ${d}`, rptIn:'เช็คอิน', rptOut:'เช็คเอาต์', rptOcc:'มีแขกพักคืนนี้', rptRooms:n => `${n} ห้อง`,
+    txtNone:n => `ยังไม่จัดห้อง ${n}`, rptTitle:d => `รายงานประจำวัน · ${d}`, rptPlan:d => `แผนวัน ${d}`, rptIn:'เช็คอิน', rptOut:'เช็คเอาต์', rptOcc:'ห้องที่มีแขกพัก', rptRooms:n => `${n} ห้อง`,
     rptRush:r => `ทำก่อน: ${r} (มีแขกเข้าต่อวันเดียวกัน)`, rptNote:d => `รายการวัน ${d} อาจเปลี่ยนถ้ามีการจองใหม่`,
     sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
     hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
@@ -1638,7 +1638,7 @@ const HK_TXT = {
     lineLang:'Message language',
     undated:n => `${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. The numbers below may be incomplete.`, tellOwner:'Ask the owner to import the Booking.com file.', importBtn:'Import Booking file',
     foot:'Based on bookings in the system right now · New bookings, extensions and early check-outs change the numbers, so check again every morning · Tap a room number to see the booking',
-    txtNone:n => `no room yet ${n}`, rptTitle:d => `Daily Report · ${d}`, rptPlan:d => `Plan for ${d}`, rptIn:'Check-ins', rptOut:'Check-outs', rptOcc:'Occupied tonight', rptRooms:n => `${n} ${n === 1 ? 'room' : 'rooms'}`,
+    txtNone:n => `no room yet ${n}`, rptTitle:d => `Daily Report · ${d}`, rptPlan:d => `Plan for ${d}`, rptIn:'Check-ins', rptOut:'Check-outs', rptOcc:'Occupied rooms', rptRooms:n => `${n} ${n === 1 ? 'room' : 'rooms'}`,
     rptRush:r => `Clean first: ${r} (new guest the same day)`, rptNote:d => `${d} may change if new bookings come in.`,
     sheetTitle:'Housekeeping plan', sheetSub:'Copy and paste into the housekeeping LINE group. You can edit the text first.',
     hk:'Housekeeping', planAhead:'Plan ahead', flagRoom:'Flag room', dirtyN:n => `${n} ${n === 1 ? 'room' : 'rooms'} to clean`, allClean:'All rooms clean', noDirty:'No rooms waiting to be cleaned',
@@ -1767,7 +1767,7 @@ function planTextBody(){
   const row = (label, us) => `${label}: ${hk('rptRooms', us.length)}${us.length ? ` (${list(us)})` : ''}`;
   L.push(hk('rptTitle', hkDate(t.d)));
   L.push(row(hk('rptIn'), t.ins));
-  // คืนนี้มีแขกกี่ห้อง = พักต่อจากวันก่อน + เข้าวันนี้
+  // ห้องที่มีแขกพักในคืนของวันรายงาน = พักต่อจากวันก่อน + เข้าวันนั้น · ไม่ใช้คำว่า tonight/คืนนี้ เพราะคนอ่านอ่านเช้าวันถัดไป
   L.push(`${hk('rptOcc')}: ${hk('rptRooms', t.stay + t.ins.length)}`);
   L.push(row(hk('rptOut'), t.outs));
   L.push('');
