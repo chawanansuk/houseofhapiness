@@ -906,6 +906,42 @@ const server = http.createServer((req, res) => {
   if (tyErr.length) console.log(tyErr.join("\n"));
   await ty.close();
 
+  /* ── ไทม์ไลน์บนมือถือ: ตารางสูงพอดีจอ · หัววันที่ติดบน · ป้ายห้องไม่ทับแถบ ── */
+  resetDB(); staleNext = null;
+  DB.bookings.push(mkB("BDC-7101", "Twin Guest", -1, 2, "Booking.com", "เข้าพักอยู่", { room_no: "707twin" }));
+  const tl = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH", hasTouch: true })).newPage();
+  const tlErr = []; tl.on("pageerror", (e) => tlErr.push(String(e)));
+  await login(tl, "staffpass");
+  await tl.locator('#tabbar button[data-view="timeline"]').click();
+  await tl.waitForTimeout(500);
+  const tm0 = await tl.evaluate(() => {
+    const w = document.getElementById("tl"), r = w.getBoundingClientRect(), tab = document.getElementById("tabbar").getBoundingClientRect();
+    const cell = document.querySelector('.tl-row[data-rowno="707twin"] .tl-roomcell'), rn = cell.querySelector(".rn").getBoundingClientRect(), cr = cell.getBoundingClientRect();
+    return { pageScroll: document.documentElement.scrollHeight - innerHeight, bottomGap: Math.round(tab.top - r.bottom), innerScroll: w.scrollHeight > w.clientHeight, days: (r.width - cr.width) / Number(w.dataset.cell),
+      tagInside: rn.right <= cr.right + 0.5, tagText: cell.querySelector(".tag").textContent, seg: getComputedStyle(document.querySelector("#view-timeline .seg")).display, help: getComputedStyle(document.querySelector("#view-timeline .tl-help")).display,
+      range: document.getElementById("tlRange").textContent, legendH: Math.round(document.querySelector("#view-timeline .legend").getBoundingClientRect().height) };
+  });
+  check("ไทม์ไลน์ (มือถือ): ทั้งหน้าไม่ต้องเลื่อน เลื่อนเฉพาะในตาราง", tm0.pageScroll <= 0 && tm0.innerScroll);
+  check("ไทม์ไลน์ (มือถือ): ตารางยาวถึงเหนือแถบเมนูล่างพอดี", tm0.bottomGap >= 0 && tm0.bottomGap <= 40);
+  check("ไทม์ไลน์ (มือถือ): เห็นอย่างน้อย 4.5 วันต่อจอ", tm0.days >= 4.5);
+  check("ไทม์ไลน์ (มือถือ): ป้าย TWIN อยู่ในช่องชื่อห้อง ไม่ล้นไปทับแถบ", tm0.tagInside && tm0.tagText === "TWIN");
+  check("ไทม์ไลน์ (มือถือ): แถวเครื่องมือสั้นลง (ช่วงวันแบบย่อ · คำอธิบายสีบรรทัดเดียว · ซ่อนปุ่มช่วงเวลาและคำแนะนำสำหรับคอม)", !/\d{2}$/.test(tm0.range.trim()) && tm0.legendH <= 24 && tm0.seg === "none" && tm0.help === "none");
+  await tl.evaluate(() => { document.getElementById("tl").scrollTop = 250; });
+  await tl.waitForTimeout(200);
+  const headOk = await tl.evaluate(() => { const w = document.getElementById("tl").getBoundingClientRect(), h = document.querySelector("#tl .tl-head").getBoundingClientRect(); return Math.abs(h.top - w.top) <= 2 && h.top > document.querySelector(".vhead").getBoundingClientRect().bottom - 1; });
+  check("ไทม์ไลน์ (มือถือ): เลื่อนลงแล้วหัววันที่ยังติดอยู่บนตาราง ไม่ถูกแถบค้นหาบัง", headOk);
+  await tl.locator("#tlTray .tray-h").click();
+  await tl.waitForTimeout(400);
+  check("ไทม์ไลน์ (มือถือ): กางถาดรอจัดห้องแล้วตารางยังไม่ล้นทับแถบเมนูล่าง", await tl.evaluate(() => document.getElementById("tabbar").getBoundingClientRect().top - document.getElementById("tl").getBoundingClientRect().bottom >= 0 || document.documentElement.scrollHeight > innerHeight));
+  await tl.locator("#tlTray .tray-h").click();
+  await tl.waitForTimeout(300);
+  await tl.locator('#tl .bar[data-id="BDC-7101"]').click();
+  await tl.waitForTimeout(300);
+  check("ไทม์ไลน์ (มือถือ): แตะแถบ → เปิดรายละเอียดการจอง", (await tl.locator("#sheetTitle").innerText()).includes("Twin Guest"));
+  check("ไม่มี JavaScript error ในหน้าไทม์ไลน์แบบใหม่", tlErr.length === 0);
+  if (tlErr.length) console.log(tlErr.join("\n"));
+  await tl.close();
+
   await dt.close();
   await browser.close();
   server.close();
