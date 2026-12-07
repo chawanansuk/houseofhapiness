@@ -1614,11 +1614,11 @@ const HK_TXT = {
     totalOut:n => `ห้องออกรวม ${n} วัน`, peak:n => `วันที่ออกมากที่สุด · ${n} ห้อง`, noOut:'ยังไม่มีห้องออกในช่วงนี้', rushStat:'ออกแล้วมีแขกเข้าต่อวันเดียวกัน',
     noneHidden:n => `ไม่รวมการจองที่ยังไม่จัดห้อง ${n} รายการ`, noneShown:n => `รวมการจองที่ยังไม่จัดห้อง ${n} รายการอยู่ด้วย`, showNone:'แสดง', hideNone:'ซ่อน',
     linenAll:n => `ผ้าที่ต้องเปลี่ยนรวม ${n} วัน`, guessN:n => `ไม่ทราบวันออก ${n}`, showRooms:'ดูเลขห้อง', hideRooms:'ซ่อนเลขห้อง', txtTomorrow:' (พรุ่งนี้)',
-    txtConfirmed:'ยืนยันแล้ว', txtEstimate:'ประมาณการ รอยืนยัน', txtNote:'วันนี้ยืนยันแล้ว พรุ่งนี้และวันถัดไปเป็นประมาณการไว้วางแผน อาจเพิ่มได้ รอยืนยันอีกที', lineLang:'ภาษาของข้อความ',
+    txtConfirmed:'ยืนยันแล้ว', txtEstimate:'ประมาณการ', txtNote:'ประมาณการ = ไว้วางแผน อาจมีห้องเพิ่ม รอยืนยันอีกที', lineLang:'ภาษาของข้อความ',
     undated:n => `มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป`, tellOwner:'แจ้งเจ้าของให้นำเข้าไฟล์ Booking', importBtn:'นำเข้าไฟล์ Booking',
     foot:'นับจากการจองในระบบ ณ ตอนนี้ · การจองใหม่ แขกพักต่อ หรือออกก่อนกำหนดจะเปลี่ยนตัวเลข เปิดดูซ้ำทุกเช้า · แตะเลขห้องเพื่อดูการจอง',
-    txtTitle:(n, a, b) => `🧺 แผนแม่บ้าน ${n} วัน (${a} – ${b})`, txtToday:' (วันนี้)', txtTwin:' (2 เตียง)', txtNone:n => `ยังไม่จัดห้อง ${n}`,
-    txtRush:n => `  * เข้าต่อวันเดียวกัน ${n} ห้อง ต้องเสร็จก่อน 14:00`, txtTotal:(n, t) => `รวมห้องออก ${n} วัน: ${t} ห้อง`, txtUndated:n => `หมายเหตุ: มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขอาจขาด`,
+    txtTitle:(a, b) => `🧺 แผนแม่บ้าน ${a} – ${b}`, txtToday:' (วันนี้)', txtTwin:' (2 เตียง)', txtNone:n => `ยังไม่จัดห้อง ${n}`,
+    txtRush:'* มีแขกเข้าต่อวันเดียวกัน ต้องเสร็จก่อน 14:00',
     sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
     hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
     urgent:nm => `ด่วน — ${nm} เช็คอินวันนี้`, nextGuest:w => `แขกถัดไป ${w}`, noNext:'ยังไม่มีแขกถัดไป', cleanDone:'สะอาดแล้ว', flagClean:'แจ้งทำความสะอาด',
@@ -1635,11 +1635,11 @@ const HK_TXT = {
     totalOut:n => `Check-outs in ${n} days`, peak:n => `Busiest day · ${n} ${n === 1 ? 'room' : 'rooms'} out`, noOut:'No check-outs in this period', rushStat:'Out and in on the same day',
     noneHidden:n => `${n} ${n === 1 ? 'booking' : 'bookings'} without a room ${n === 1 ? 'is' : 'are'} not included`, noneShown:n => `Includes ${n} ${n === 1 ? 'booking' : 'bookings'} without a room`, showNone:'Show', hideNone:'Hide',
     linenAll:n => `Linen to change in ${n} days`, guessN:n => `${n} date unknown`, showRooms:'Show rooms', hideRooms:'Hide rooms', txtTomorrow:' (tomorrow)',
-    txtConfirmed:'CONFIRMED', txtEstimate:'ESTIMATE, to be confirmed', txtNote:'Today is confirmed. Tomorrow and the day after are estimates for planning. More rooms may be added. We will confirm again.', lineLang:'Message language',
+    txtConfirmed:'CONFIRMED', txtEstimate:'ESTIMATE', txtNote:'ESTIMATE = for planning. More rooms may be added. We will confirm.', lineLang:'Message language',
     undated:n => `${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. The numbers below may be incomplete.`, tellOwner:'Ask the owner to import the Booking.com file.', importBtn:'Import Booking file',
     foot:'Based on bookings in the system right now · New bookings, extensions and early check-outs change the numbers, so check again every morning · Tap a room number to see the booking',
-    txtTitle:(n, a, b) => `🧺 Housekeeping plan, ${n} days (${a} – ${b})`, txtToday:' (today)', txtTwin:' (twin)', txtNone:n => `no room yet ${n}`,
-    txtRush:n => `  * ${n} ${n === 1 ? 'room has' : 'rooms have'} a new guest the same day. Ready before 14:00`, txtTotal:(n, t) => `Total check-outs in ${n} days: ${t} ${t === 1 ? 'room' : 'rooms'}`, txtUndated:n => `Note: ${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. Numbers may be incomplete`,
+    txtTitle:(a, b) => `🧺 Housekeeping plan ${a} – ${b}`, txtToday:' (today)', txtTwin:' (twin)', txtNone:n => `no room yet ${n}`,
+    txtRush:'* New guest the same day. Ready before 14:00',
     sheetTitle:'Housekeeping plan', sheetSub:'Copy and paste into the housekeeping LINE group. You can edit the text first.',
     hk:'Housekeeping', planAhead:'Plan ahead', flagRoom:'Flag room', dirtyN:n => `${n} ${n === 1 ? 'room' : 'rooms'} to clean`, allClean:'All rooms clean', noDirty:'No rooms waiting to be cleaned',
     urgent:nm => `Urgent — ${nm} checks in today`, nextGuest:w => `Next guest ${w}`, noNext:'No next guest yet', cleanDone:'Cleaned', flagClean:'Needs cleaning',
@@ -1760,24 +1760,22 @@ function buildPlanText(lang){
   try { return planTextBody(); } finally { hkLang = prev; }
 }
 function planTextBody(){
+  // ข้อความสั้นสำหรับกลุ่ม LINE แม่บ้าน: วันละ 4 บรรทัด (หัววัน · ออก · เข้า · พักต่อ) จำนวนกับเลขห้องอยู่บรรทัดเดียวกัน
+  // ไม่มียอดรวมและไม่มีหมายเหตุการจองที่ยังไม่มีวันที่ (เจ้าของขอให้ตัดออก — เรื่องนั้นยังเตือนอยู่บนหน้าแผน)
   const n = PLAN_TEXT_DAYS, days = Array.from({ length: n }, (_, i) => planDay(addDays(TODAY, i))), L = [];
-  const beds = { dbl:0, twin:0, none:0 }; days.forEach(x => Object.keys(beds).forEach(k => beds[k] += x.beds[k]));
-  const P = { days, beds, totalOut: days.reduce((t, x) => t + x.outs.length, 0), undated: BOOKINGS.filter(undated).length };
-  L.push(hk('txtTitle', n, hkDay(P.days[0].d), hkDay(P.days[n-1].d)));
-  P.days.forEach((x, i) => {
+  const rooms = us => { const named = us.filter(u => u.no).map(u => u.label + (u.bed === 'twin' ? hk('txtTwin') : '') + (u.rush ? ' *' : '')), none = us.filter(u => !u.no).length; return named.concat(none ? [hk('txtNone', none)] : []).join(', '); };
+  const row = (label, us) => `${label} ${us.length}${us.length ? ': ' + rooms(us) : ''}`;
+  L.push(hk('txtTitle', hkDay(days[0].d), hkDay(days[n-1].d)));
+  days.forEach((x, i) => {
     L.push('');
     // วันนี้ = ยืนยันแล้ว · พรุ่งนี้และวันถัดไป = ประมาณการ (การจองใหม่ยังเข้าได้) — บอกไว้ที่หัวของแต่ละวัน แม่บ้านจะได้ไม่ถือเลขของวันหลังเป็นตัวเลขสุดท้าย
     L.push(`${hkDate(x.d)}${i === 0 ? hk('txtToday') : i === 1 ? hk('txtTomorrow') : ''} · ${i === 0 ? hk('txtConfirmed') : hk('txtEstimate')}`);
-    L.push(`${hk('out')} ${x.outs.length} · ${hk('in')} ${x.ins.length} · ${hk('stay')} ${x.stay}`);
-    const rooms = us => { const named = us.filter(u => u.no).map(u => u.label + (u.bed === 'twin' ? hk('txtTwin') : '') + (u.rush ? ' *' : '')), none = us.filter(u => !u.no).length; return named.concat(none ? [hk('txtNone', none)] : []).join(', '); };
-    if (x.outs.length) L.push(`  ${hk('out')}: ${rooms(x.outs)}`);
-    if (x.ins.length) L.push(`  ${hk('in')}: ${rooms(x.ins.map(u => ({ ...u, rush:false })))}`);
-    if (x.rush) L.push(hk('txtRush', x.rush));
+    L.push(row(hk('out'), x.outs));
+    L.push(row(hk('in'), x.ins.map(u => ({ ...u, rush:false }))));
+    L.push(`${hk('stay')} ${x.stay}`);
   });
   L.push('');
-  L.push(hk('txtTotal', n, P.totalOut) + (P.totalOut ? ` (${bedLine(P.beds)})` : ''));
-  if (P.undated) L.push(hk('txtUndated', P.undated));
-  L.push('');
+  if (days.some(x => x.rush)) L.push(hk('txtRush'));
   L.push(hk('txtNote'));
   return L.join('\n');
 }
