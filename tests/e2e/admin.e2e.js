@@ -576,8 +576,19 @@ const server = http.createServer((req, res) => {
     await pl.locator('#planPage [data-act="plan-copy"]').click();
     await pl.waitForTimeout(300);
     const ptxt = await pl.inputValue("#sumBox");
-    check("ข้อความส่ง LINE: 3 วัน (วันนี้ พรุ่งนี้ วันถัดไป) + เลขห้อง + ยอดรวม 3 วัน", ptxt.includes("แผนแม่บ้าน 3 วัน") && ptxt.includes("(วันนี้)") && ptxt.includes("(พรุ่งนี้)") && ptxt.includes("ออก: 703") && ptxt.includes("708 (2 เตียง) *") && /รวมห้องออก 3 วัน: \d+ ห้อง/.test(ptxt) && !/Okafor|Lee|Chao/.test(ptxt));
-    check("ข้อความส่ง LINE: มีแค่ 3 วัน แม้หน้าจอเลือก 7 วัน", (ptxt.match(/· ออก \d+ · เข้า \d+/g) || []).length === 3 && await pl.locator("#planPage .plan-day").count() === 7);
+    // ข้อความส่ง LINE เป็นภาษาอังกฤษเป็นค่าเริ่มต้น แม้หน้าจอเป็นภาษาไทย · วันนี้ = CONFIRMED · พรุ่งนี้กับวันถัดไป = ESTIMATE
+    const dayHeads = ptxt.split("\n").filter((l) => /CONFIRMED|ESTIMATE/.test(l) && /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) /.test(l));
+    check("ข้อความส่ง LINE: ค่าเริ่มต้นเป็นภาษาอังกฤษ 3 วัน (หน้าจอยังเป็นไทย)", ptxt.includes("Housekeeping plan, 3 days") && !/[\u0E00-\u0E7F]/.test(ptxt.replace(/งิ้ว\d/g, "")) && (await pl.locator("#vTitle").innerText()) === "แผนแม่บ้าน");
+    check("ข้อความส่ง LINE: วันนี้ CONFIRMED · พรุ่งนี้และวันถัดไป ESTIMATE", dayHeads.length === 3 && /\(today\) · CONFIRMED$/.test(dayHeads[0]) && /\(tomorrow\) · ESTIMATE, to be confirmed$/.test(dayHeads[1]) && /ESTIMATE, to be confirmed$/.test(dayHeads[2]) && !/CONFIRMED$/.test(dayHeads[2].replace("to be confirmed", "")));
+    check("ข้อความส่ง LINE: มีหมายเหตุว่าตัวเลขวันหลังเป็นประมาณการ อาจเพิ่มได้ รอยืนยัน", ptxt.includes("Tomorrow and the day after are estimates for planning. More rooms may be added. We will confirm again."));
+    check("ข้อความส่ง LINE: เลขห้อง + ยอดรวม 3 วัน และไม่มีชื่อแขก", ptxt.includes("Out: 703") && ptxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(ptxt) && (ptxt.match(/^Out \d+ · In \d+ · Stay \d+$/gm) || []).length === 3 && !/Okafor|Lee|Chao/.test(ptxt));
+    await pl.locator('#sheetBody [data-act="line-lang"][data-l="th"]').click();
+    await pl.waitForTimeout(200);
+    const ttxt = await pl.inputValue("#sumBox");
+    check("ข้อความส่ง LINE: สลับเป็นไทยได้ในแผ่นคัดลอก (วันนี้ ยืนยันแล้ว · วันหลัง ประมาณการ รอยืนยัน)", ttxt.includes("แผนแม่บ้าน 3 วัน") && /\(วันนี้\) · ยืนยันแล้ว/.test(ttxt) && /\(พรุ่งนี้\) · ประมาณการ รอยืนยัน/.test(ttxt) && ttxt.includes("อาจเพิ่มได้ รอยืนยันอีกที") && ttxt.includes("ออก: 703"));
+    await pl.locator('#sheetBody [data-act="line-lang"][data-l="en"]').click();
+    await pl.waitForTimeout(200);
+    check("ข้อความส่ง LINE: สลับกลับเป็นอังกฤษ และหน้าจอยังดู 7 วัน", (await pl.inputValue("#sumBox")).includes("Housekeeping plan, 3 days") && await pl.locator("#planPage .plan-day").count() === 7);
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
     await pl.locator(`#planPage .plan-day[data-d="${d(0)}"] .plan-chip`).first().click();
@@ -597,7 +608,7 @@ const server = http.createServer((req, res) => {
     await pl.locator('#planPage [data-act="plan-copy"]').click();
     await pl.waitForTimeout(300);
     const etxt = await pl.inputValue("#sumBox");
-    check("EN: ข้อความส่ง LINE เป็นอังกฤษ และมีแค่ 3 วัน", etxt.includes("Housekeeping plan, 3 days") && etxt.includes("(today)") && etxt.includes("(tomorrow)") && etxt.includes("Out: 703") && etxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(etxt) && (etxt.match(/· Out \d+ · In \d+/g) || []).length === 3 && !/[\u0E00-\u0E7F]/.test(etxt));
+    check("EN: ข้อความส่ง LINE เป็นอังกฤษ และมีแค่ 3 วัน", etxt.includes("Housekeeping plan, 3 days") && etxt.includes("(today) · CONFIRMED") && etxt.includes("(tomorrow) · ESTIMATE") && etxt.includes("Out: 703") && etxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(etxt) && (etxt.match(/^Out \d+ · In \d+ · Stay \d+$/gm) || []).length === 3 && !/[\u0E00-\u0E7F]/.test(etxt.replace(/งิ้ว\d/g, "")));
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
     check("EN: จำภาษาไว้ในเครื่อง", (await pl.evaluate(() => localStorage.getItem("hoh-hk-lang"))) === "en");
