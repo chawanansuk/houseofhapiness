@@ -426,9 +426,9 @@ function renderHK(){
   paintHkLabels();
   const dirty = ROOMS.filter(r => CLEAN[r.no]==='dirty').map(r => ({r, rs: roomState(r.no)})).sort((a,b) => (b.rs.arriving?2:b.rs.next?1:0) - (a.rs.arriving?2:a.rs.next?1:0));
   $('hkSub').textContent = dirty.length ? hk('dirtyN', dirty.length) : hk('allClean');
-  list.innerHTML = dirty.length ? dirty.map(({r, rs}) => `<div class="hk-card ${rs.arriving?'urgent':''}" data-act="open-room" data-no="${esc(r.no)}"><div class="hk-no">${esc(roomLabel(r.no))}</div><div><div class="hk-title">${rs.arriving ? esc(hk('urgent', displayName(rs.arriving))) : (rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext'))}</div><div class="hk-sub">${r.twin ? hk('tTwin') : hk('tDouble')}${guestReqOf(rs.arriving||{})?` · <b>⚠ ${esc(guestReqOf(rs.arriving))}</b>`:''}</div></div><button class="btn good sm" data-act="clean-done" data-no="${esc(r.no)}">${ic('check')}${hk('cleanDone')}</button></div>`).join('')
+  list.innerHTML = dirty.length ? dirty.map(({r, rs}) => `<div class="hk-card ${rs.arriving?'urgent':''}" data-act="open-room" data-no="${esc(r.no)}"><div class="hk-no">${esc(hkRoom(roomLabel(r.no)))}</div><div><div class="hk-title">${rs.arriving ? esc(hk('urgent', displayName(rs.arriving))) : (rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext'))}</div><div class="hk-sub">${r.twin ? hk('tTwin') : hk('tDouble')}${guestReqOf(rs.arriving||{})?` · <b>⚠ ${esc(guestReqOf(rs.arriving))}</b>`:''}</div></div><button class="btn good sm" data-act="clean-done" data-no="${esc(r.no)}">${ic('check')}${hk('cleanDone')}</button></div>`).join('')
     : `<div class="q-empty">${ic('checkCircle')}${hk('noDirty')}</div>`;
-  $('hkFlag').innerHTML = `<div class="faint" style="font-size:12px;margin-bottom:8px">${hk('flagHint')}</div><div class="hk-clean">${ROOMS.filter(r => CLEAN[r.no]!=='dirty').map(r => { const rs = roomState(r.no); return `<button class="${rs.inHouse?'occ-now':''}" data-act="clean-flag" data-no="${esc(r.no)}">${esc(roomLabel(r.no))}<small>${rs.inHouse ? hk('occupied') : (rs.arriving ? hk('arrToday') : hk('vacant'))}</small></button>`; }).join('')}</div>`;
+  $('hkFlag').innerHTML = `<div class="faint" style="font-size:12px;margin-bottom:8px">${hk('flagHint')}</div><div class="hk-clean">${ROOMS.filter(r => CLEAN[r.no]!=='dirty').map(r => { const rs = roomState(r.no); return `<button class="${rs.inHouse?'occ-now':''}" data-act="clean-flag" data-no="${esc(r.no)}">${esc(hkRoom(roomLabel(r.no)))}<small>${rs.inHouse ? hk('occupied') : (rs.arriving ? hk('arrToday') : hk('vacant'))}</small></button>`; }).join('')}</div>`;
   $('hkFlag').classList.toggle('hide', !state.hkFlag);
 }
 
@@ -841,13 +841,16 @@ function fitTimeline(){
   const tab = $('tabbar'), tabH = tab && getComputedStyle(tab).display !== 'none' ? tab.getBoundingClientRect().height : 0;
   const hint = wrap.nextElementSibling, hintH = hint && hint.offsetParent ? hint.getBoundingClientRect().height + 12 : 0;
   const top = wrap.getBoundingClientRect().top + (window.scrollY || 0);
-  const MIN = 240;
-  let h = Math.max(MIN, Math.floor(innerHeight - top - tabH - hintH - 14));
+  // ที่ว่างใต้ตารางคิดจากระยะขอบจริงของหน้า (padding ล่างของเนื้อหา + margin ของหน้านี้) ไม่ใช่จาก "หน้าเลื่อนได้อีกเท่าไร"
+  // เดิมหักตามที่หน้าเลื่อนได้: บนมือถือ body สูงอย่างน้อย 100vh ซึ่งสูงกว่าจอจริงตอนแถบที่อยู่ของเบราว์เซอร์โชว์อยู่
+  // หน้าจึง "เลื่อนได้" เสมอ ~56-72px แล้วตารางถูกหักออกเท่านั้นทั้งที่ไม่เกี่ยวกัน → เหลือที่ว่างใต้ตาราง
+  const body = wrap.closest('.vbody'), view = $('view-timeline');
+  const padB = body ? parseFloat(getComputedStyle(body).paddingBottom) || 0 : 0;
+  const marB = view ? parseFloat(getComputedStyle(view).marginBottom) || 0 : 0;
+  const below = Math.max(padB + marB, tabH + 12);
+  const vh = Math.round((window.visualViewport && window.visualViewport.height) || innerHeight);
   wrap.style.minHeight = '0';
-  wrap.style.maxHeight = h + 'px';
-  // ระยะขอบล่างของหน้าอาจทำให้ยังเลื่อนได้อีกนิด — หักออกให้พอดีจอ
-  const extra = document.documentElement.scrollHeight - innerHeight;
-  if (extra > 0 && extra < 80 && h - extra >= MIN) wrap.style.maxHeight = (h - extra) + 'px';
+  wrap.style.maxHeight = Math.max(240, Math.floor(vh - top - hintH - below)) + 'px';
 }
 
 /* ---------- ROOMS ---------- */
@@ -1169,7 +1172,7 @@ async function setClean(no, dirty){
   const r1 = await apiUpdate({ action: 'roomclean', room: no, clean: dirty ? 'รอทำความสะอาด' : 'สะอาด' });
   if(!r1) return false;
   await afterAction(() => { if(dirty) CLEAN[no]='dirty'; else delete CLEAN[no]; const rr = (DATA.rooms||[]).find(x=>String(x.room||'').trim()===no); if(rr) rr.clean = dirty?'รอทำความสะอาด':'สะอาด'; },
-    dirty ? hk('toastDirty', roomLabel(no)) : hk('toastClean', roomLabel(no)));
+    dirty ? hk('toastDirty', hkRoom(roomLabel(no))) : hk('toastClean', hkRoom(roomLabel(no))));
   return true;
 }
 function startAssign(id){ state.assign = id; const b = bookingById(id); closeSheet(); if(state.view!=='rooms' && state.view!=='timeline') go('rooms'); else render(); renderAssignBar(); if(b) toast(`เลือกห้องให้ ${displayName(b)} (${fmtD(b.checkin)}–${fmtD(effCheckout(b))})`); }
@@ -1636,6 +1639,9 @@ const EN_DOW_AB = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], EN_MON_AB = ['Jan
 const hkDate = ymd => hkLang === 'en' ? `${EN_DOW_AB[dow(ymd)]} ${toD(ymd).getDate()} ${EN_MON_AB[toD(ymd).getMonth()]}` : `${TH_DOW_AB[dow(ymd)]} ${fmtD(ymd)}`;
 const hkDay = ymd => hkLang === 'en' ? `${toD(ymd).getDate()} ${EN_MON_AB[toD(ymd).getMonth()]}` : fmtD(ymd);
 const hkRel = ymd => { const n = diffDays(TODAY, ymd); return n === 0 ? hk('today') : n === 1 ? hk('tomorrow') : n > 1 ? hk('inDays', n) : relDay(ymd); };
+// ชื่อห้องตึกงิ้วในโหมดภาษาอังกฤษของงานแม่บ้าน: "งิ้ว3" → "Niu3" (ชื่อที่เจ้าของกำหนด ธ.ค. 2569) — แม่บ้านที่อ่านไทยไม่ได้จะได้อ่านเลขห้องออก
+// ใช้เฉพาะงานแม่บ้าน (การ์ดแม่บ้าน · หน้าแผน · ข้อความส่ง LINE) หน้าอื่นยังใช้ชื่อห้องตามระบบ
+const hkRoom = label => hkLang === 'en' ? String(label == null ? '' : label).replace(/งิ้ว\s*/g, 'Niu') : String(label == null ? '' : label);
 const hkLangSeg = () => `<div class="seg hk-lang" role="group" aria-label="${hk('lang')}"><button data-act="hk-lang" data-l="th" class="${hkLang==='th'?'on':''}" lang="th">ไทย</button><button data-act="hk-lang" data-l="en" class="${hkLang==='en'?'on':''}" lang="en">EN</button></div>`;
 function setHkLang(l){
   hkLang = l === 'en' ? 'en' : 'th';
@@ -1653,7 +1659,7 @@ function paintHkLabels(){
 // การจอง 1 รายการ → รายห้อง (การจองหลายห้องระบุเลขห้องได้ห้องเดียว ห้องที่เหลือ = ยังไม่จัดห้อง)
 function planUnits(b){
   const no = String(b.room_no||'').trim(), r = no ? roomOf(no) : null;
-  const first = { b, no, label: no ? roomLabel(no) : '', bed: no ? (r && r.twin ? 'twin' : 'dbl') : 'none' };
+  const first = { b, no, label: no ? hkRoom(roomLabel(no)) : '', bed: no ? (r && r.twin ? 'twin' : 'dbl') : 'none' };
   return [first].concat(Array.from({ length: roomsCount(b) - 1 }, () => ({ b, no:'', label:'', bed:'none' })));
 }
 function planDay(d){
@@ -2292,6 +2298,8 @@ $('expPrev').addEventListener('click', () => { const [y,m] = (state.expMonth||TO
 $('expNext').addEventListener('click', () => { const [y,m] = (state.expMonth||TODAY.slice(0,7)).split('-').map(Number); const d = new Date(y, m, 1); state.expMonth = toYMD(d).slice(0,7); renderMoney(); paintIcons($('view-money')); });
 window.addEventListener('hashchange', () => { const v = location.hash.slice(1); if(v==='clean' && DATA){ go('today'); return; } if(VIEWS[v] && v!==state.view && DATA) go(v); });
 let resizeT;
+// แถบที่อยู่ของเบราว์เซอร์มือถือโผล่/หาย = ความสูงจอเปลี่ยน → ปรับความสูงตารางไทม์ไลน์ตามทันที
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => fitTimeline());
 window.addEventListener('resize', () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if(state.view==='timeline' && DATA){ renderTimeline(); paintIcons($('view-timeline')); } }, 150); });
 initTlDrag();
 
