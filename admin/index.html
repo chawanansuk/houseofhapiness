@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/assets/fonts.css">
-<link rel="stylesheet" href="app.css?v=43">
+<link rel="stylesheet" href="app.css?v=44">
 </head>
 <body>
 
@@ -270,10 +270,11 @@
 
 <nav class="tabbar" aria-label="เมนูมือถือ" style="display:none" id="tabbar">
   <button data-view="today"><span class="ic" data-ic="sun"></span>วันนี้<span class="b hide" id="tabTodayB"></span></button>
-  <button data-view="orders"><span class="ic" data-ic="bell"></span>รูมเซอร์วิส<span class="b hide" id="tabOrdB"></span></button>
-  <button data-view="rooms"><span class="ic" data-ic="grid"></span>ผังห้อง</button>
+  <button data-view="timeline"><span class="ic" data-ic="timeline"></span>ไทม์ไลน์</button>
+  <button data-view="plan"><span class="ic" data-ic="broom"></span><span id="tabPlanLbl">แผนแม่บ้าน</span></button>
   <button data-view="bookings"><span class="ic" data-ic="list"></span>รายการจอง<span class="b hide" id="tabBookB"></span></button>
-  <button data-view="more"><span class="ic" data-ic="more"></span>เพิ่มเติม</button>
+  <!-- รูมเซอร์วิสกับผังห้องอยู่ในเมนูนี้ — ป้ายออเดอร์ค้างจึงย้ายมาติดที่ปุ่มนี้ ออเดอร์ใหม่จะได้ไม่ถูกมองข้าม -->
+  <button data-view="more"><span class="ic" data-ic="more"></span>เพิ่มเติม<span class="b hide" id="tabOrdB"></span></button>
 </nav>
 
 <div class="backdrop" id="backdrop"></div>
@@ -291,6 +292,6 @@
 <div class="assign-bar" id="assignBar"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=43"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>
