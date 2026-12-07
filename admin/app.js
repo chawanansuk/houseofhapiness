@@ -596,6 +596,9 @@ function go(v){ if(v==='money' && isStaff()) v='today'; if(v==='clean') v='today
 function renderNav(){
   const q = todayQueue();
   document.querySelectorAll('.nav a, .tabbar button').forEach(a => a.classList.toggle('on', a.dataset.view===state.view));
+  // หน้าที่ไม่มีปุ่มของตัวเองบนแถบล่าง (รูมเซอร์วิส ผังห้อง ปฏิทิน รายรับ) → ไฮไลต์ "เพิ่มเติม" ให้รู้ว่าอยู่ตรงไหน
+  const moreTab = document.querySelector('.tabbar button[data-view="more"]');
+  if (moreTab) moreTab.classList.toggle('on', !document.querySelector(`.tabbar button[data-view="${state.view}"]`));
   paintHkLabels();
   document.body.classList.toggle('staff-mode', isStaff());
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hide', isStaff()));
@@ -1555,8 +1558,11 @@ async function deleteExpense(id){
   await afterAction(() => { DATA.expenses = (DATA.expenses||[]).filter(x => x.id !== id); }, 'ลบรายจ่ายแล้ว');
 }
 function openMore(){
-  const items = [['plan',hk('planMore'),'broom'],['timeline','ไทม์ไลน์','timeline'],['calendar','ปฏิทิน','calendar'],['bookings','รายการจอง','list']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet']]);
-  openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button>${isStaff() ? '' : `<button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
+  // แถบล่างของมือถือ: วันนี้ · ไทม์ไลน์ · แผนแม่บ้าน · รายการจอง — ที่เหลืออยู่ในเมนูนี้ (รูมเซอร์วิสและผังห้องย้ายมาตามที่เจ้าของขอ ธ.ค. 2569)
+  const todo = ordersTodo().length, late = ordersTodo().some(orderLate);
+  const freeN = sellableRooms() - Math.min(sellableRooms(), occupiedOn(TODAY));
+  const items = [['orders','รูมเซอร์วิส','bell', todo ? `<span class="mm-b${late ? ' late' : ''}">${todo}</span>` : ''],['rooms','ผังห้อง','grid', `<span class="mm-n">${freeN} ว่าง</span>`],['calendar','ปฏิทิน','calendar','']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet','']]);
+  openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button>${isStaff() ? '' : `<button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
 }
 
 /* ---------- ภาษาของงานแม่บ้าน (ไทย / English) — จำไว้ในเครื่องนี้ ใช้กับหน้าแผนแม่บ้านและการ์ดแม่บ้าน ---------- */
@@ -1564,7 +1570,7 @@ const HK_LANG_KEY = 'hoh-hk-lang';
 let hkLang = (() => { try { return localStorage.getItem(HK_LANG_KEY) === 'en' ? 'en' : 'th'; } catch(_) { return 'th'; } })();
 const HK_TXT = {
   th: {
-    plan:'แผนแม่บ้าน', planSub:'ห้องเข้า-ออกล่วงหน้า · ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู', planMore:'แผนแม่บ้าน (ล่วงหน้า)',
+    planTab:'แผนแม่บ้าน', plan:'แผนแม่บ้าน', planSub:'ห้องเข้า-ออกล่วงหน้า · ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู', planMore:'แผนแม่บ้าน (ล่วงหน้า)',
     days:'วัน', range:'ช่วงวัน', lang:'ภาษา', copyLine:'คัดลอกส่ง LINE', print:'พิมพ์', copy:'คัดลอก', share:'แชร์', close:'ปิด',
     out:'ออก', in:'เข้า', stay:'พักต่อ', today:'วันนี้', tomorrow:'พรุ่งนี้', inDays:n => `อีก ${n} วัน`,
     dbl:'เตียงใหญ่', twin:'2 เตียง', none:'ยังไม่จัดห้อง', guests:n => `${n} คน`,
@@ -1582,7 +1588,7 @@ const HK_TXT = {
     tDouble:'ดับเบิล', tTwin:'ทวิน', toastDirty:r => `แจ้งทำความสะอาดห้อง ${r} แล้ว`, toastClean:r => `ห้อง ${r} สะอาดแล้ว ✓`,
   },
   en: {
-    plan:'Housekeeping plan', planSub:'Check-outs and arrivals ahead · for preparing sheets, duvets and towels', planMore:'แผนแม่บ้าน · Housekeeping plan',
+    planTab:'Housekeeping', plan:'Housekeeping plan', planSub:'Check-outs and arrivals ahead · for preparing sheets, duvets and towels', planMore:'แผนแม่บ้าน · Housekeeping plan',
     days:'days', range:'Days ahead', lang:'Language', copyLine:'Copy for LINE', print:'Print', copy:'Copy', share:'Share', close:'Close',
     out:'Out', in:'In', stay:'Stay', today:'Today', tomorrow:'Tomorrow', inDays:n => `In ${n} days`,
     dbl:'Double bed', twin:'Twin beds', none:'No room yet', guests:n => `${n} ${Number(n) === 1 ? 'guest' : 'guests'}`,
@@ -1614,7 +1620,7 @@ function setHkLang(l){
 // ป้ายคงที่ใน index.html ที่เป็นของงานแม่บ้าน (เมนู · หัวการ์ด) เปลี่ยนตามภาษาที่เลือก
 function paintHkLabels(){
   const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
-  set('navPlanLbl', hk('plan')); set('hkTitle', hk('hk')); set('hkPlanLbl', hk('planAhead')); set('hkFlagLbl', hk('flagRoom'));
+  set('navPlanLbl', hk('plan')); set('tabPlanLbl', hk('planTab')); set('hkTitle', hk('hk')); set('hkPlanLbl', hk('planAhead')); set('hkFlagLbl', hk('flagRoom'));
   const sw = $('hkLangBtn'); if (sw) { sw.textContent = hkLang === 'en' ? 'ไทย' : 'EN'; sw.dataset.l = hkLang === 'en' ? 'th' : 'en'; sw.setAttribute('aria-label', hkLang === 'en' ? 'เปลี่ยนเป็นภาษาไทย' : 'Switch to English'); }
 }
 

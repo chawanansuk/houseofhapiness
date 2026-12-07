@@ -929,3 +929,14 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 .q-meta .q-when{color:var(--arr-ink);font-weight:600}
 .q-meta .q-id{color:var(--ink);font-size:var(--fs-sm);letter-spacing:.02em}
 .q-row .q-name .nm{color:var(--ink)}
+
+/* ── แถบล่างมือถือ ธ.ค. 2569: รูมเซอร์วิสกับผังห้องย้ายเข้าเมนู "เพิ่มเติม" ── */
+.more-menu .item .mm-b{min-width:22px;height:22px;padding:0 6px;border-radius:99px;background:var(--arr);color:#1B120A;font-size:12px;font-family:var(--mono);font-weight:600;display:inline-grid;place-items:center}
+.more-menu .item .mm-b.late{background:var(--dirty);color:#fff}
+.more-menu .item .mm-n{font-size:var(--fs-sm);font-weight:400;color:var(--ink-3)}
+@media (max-width:900px){
+  /* ชื่อแขกกับป้ายช่องทางที่ตกบรรทัด: ระยะห่างแนวตั้งไม่ต้องเท่าระยะแนวนอน */
+  .q-row.q-one .q-name{gap:2px 8px}
+}
+/* ป้ายออเดอร์บนปุ่ม "เพิ่มเติม": ขยับออกขวา ไม่ทับจุดที่สามของไอคอน */
+.tabbar button #tabOrdB{left:calc(50% + 13px)}
