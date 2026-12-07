@@ -940,3 +940,46 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 }
 /* ป้ายออเดอร์บนปุ่ม "เพิ่มเติม": ขยับออกขวา ไม่ทับจุดที่สามของไอคอน */
 .tabbar button #tabOrdB{left:calc(50% + 13px)}
+
+/* ══ หน้าไทม์ไลน์ (ธ.ค. 2569) ══ */
+/* ชื่อห้องกับป้ายประเภท (TWIN · จองตรง · ตึกงิ้ว) ซ้อนเป็นสองบรรทัด — เดิมอยู่บรรทัดเดียวแล้วล้นไปทับแถบชื่อแขก */
+.tl-roomcell .rn{display:flex;flex-direction:column;min-width:0;line-height:1.15}
+.tl-roomcell .rl{white-space:nowrap}
+.tl-roomcell .tag{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:.02em}
+.tl-roomcell{overflow:hidden}
+/* ความสูงของตารางตั้งจากสคริปต์ให้พอดีจอ (fitTimeline) */
+.tl-wrap{max-height:none;overscroll-behavior:contain}
+.tl-legend-hide{display:none}
+@media (max-width:900px){
+  .tl-hint-desktop{display:none}
+}
+@media (max-width:600px){
+  :root{--roomcol:68px;--rowh:42px}
+  /* แถวเครื่องมือ: ‹ ช่วงวัน › วันนี้ อยู่บรรทัดเดียว · คำอธิบายสีบรรทัดเดียว · ปุ่ม 7/14/4 สัปดาห์ซ่อน (บนมือถือเลื่อนซ้ายขวาได้อยู่แล้ว) */
+  #view-timeline .tl-tools{gap:8px;margin-bottom:8px}
+  #view-timeline .tl-tools .seg,#view-timeline .tl-tools .grow{display:none}
+  #view-timeline .tl-tools .tl-range{flex:1;min-width:0;font-size:var(--fs);white-space:nowrap}
+  #view-timeline .tl-tools .legend{flex-basis:100%;flex-wrap:nowrap;gap:10px;font-size:11.5px;white-space:nowrap;overflow:hidden}
+  #view-timeline .legend .lg-x{display:none}
+  #view-timeline .legend span{gap:5px}
+  /* ถาดรอจัดห้อง: ตอนพับเหลือบรรทัดเดียว คำแนะนำโชว์เมื่อกางออก */
+  #view-timeline .tray{margin-bottom:8px}
+  #view-timeline .tray-h{padding:8px 12px;flex-wrap:wrap;row-gap:2px;min-height:44px}
+  #view-timeline .tray-h h3{white-space:nowrap}
+  #view-timeline .tray:not(.open) .tray-h .hint{display:none}
+  #view-timeline .tray.open .tray-h .hint{order:9;flex-basis:100%}
+  /* ตาราง */
+  .tl-roomcell{padding:0 6px 0 8px;gap:6px}
+  .tl-corner{padding:0 8px 6px}
+  .tl-day{padding:6px 0 5px}
+  .tl-day .dn{font-size:13px}
+  .tl-wrap:not(.compact) .bar,.tl-wrap:not(.compact) .tl-ghost{top:6px}
+  .bar{padding:0 8px}
+  #view-timeline .tl-help{display:none}
+  /* ตารางสูงพอดีจอแล้ว ไม่ต้องเผื่อที่ใต้ตารางเท่าหน้าอื่น */
+  #view-timeline{margin-bottom:-18px}
+}
+/* คำอธิบายสีของไทม์ไลน์: จุดหน้าตาเดียวกับแถบจริง — ยืนยันแล้ว = กรอบทึบ · รอยืนยัน = กรอบประ (เดิมเป็นจุดส้มเหมือนกันสองจุด) */
+#view-timeline .legend .dot.arr,#view-timeline .legend .dot.pend{width:10px;height:10px;background:var(--surface)}
+#view-timeline .legend .dot.arr{border:1.5px solid var(--arr)}
+#view-timeline .legend .dot.pend{border:1.5px dashed var(--pend)}

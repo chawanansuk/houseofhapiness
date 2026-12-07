@@ -781,7 +781,9 @@ function renderTimeline(){
   if (!state.tlStart) state.tlStart = addDays(TODAY, -1);
   const days = Array.from({length: state.tlDays}, (_,i) => addDays(state.tlStart, i));
   const end = addDays(state.tlStart, state.tlDays);
-  $('tlRange').textContent = `${fmtDY(days[0])} – ${fmtDY(days[days.length-1])}`;
+  // จอแคบ: ช่วงวันแบบสั้น ("6–19 ธ.ค.") ปุ่มเลื่อนวันกับปุ่มวันนี้จะได้อยู่บรรทัดเดียวกัน
+  const phone = innerWidth < 600;
+  $('tlRange').textContent = phone ? fmtRange(days[0], days[days.length-1]) : `${fmtDY(days[0])} – ${fmtDY(days[days.length-1])}`;
   document.querySelectorAll('.seg [data-days]').forEach(b => b.classList.toggle('on', Number(b.dataset.days)===state.tlDays));
   // ถาดรอจัดห้อง
   const q = todayQueue();
@@ -791,7 +793,8 @@ function renderTimeline(){
   tray.innerHTML = `<div class="tray-h" data-act="toggle-tray"><h3>${ic('move')}รอจัดห้อง <span class="n">${un.length}</span></h3><span class="hint">เลือกชื่อ แล้วแตะช่วงเส้นประในห้องที่ว่าง</span><span class="caret">${ic('chevD')}</span></div>
     <div class="tray-b">${un.length ? un.map(b => `<button class="ub ${state.assign===b.id?'on':''}" data-act="assign" data-id="${esc(b.id)}"><span class="dt">${fmtRange(b.checkin, effCheckout(b))}</span><span class="nm">${esc(displayName(b))}</span>${srcMark(b)}</button>`).join('') : `<span class="faint">ทุกการจองมีห้องแล้ว</span>`}</div>`;
   // ตาราง
-  const cell = state.tlCompact ? 56 : (innerWidth < 900 ? 72 : 96);
+  // ช่องวันบนมือถือ 60px: เห็นราว 5 วันต่อจอ (เดิม 72px เห็นไม่ถึง 4 วัน)
+  const cell = state.tlCompact ? 56 : (phone ? 60 : innerWidth < 900 ? 72 : 96);
   const wrap = $('tl');
   wrap.classList.toggle('compact', state.tlCompact);
   wrap.style.setProperty('--cell', cell+'px');
@@ -823,10 +826,28 @@ function renderTimeline(){
     const we = days.map((d,i) => (dow(d)===0||dow(d)===6) ? `<div class="we" style="left:${i*cell}px;width:${cell}px"></div>` : '').join('');
     const ti = days.indexOf(TODAY);
     const todayline = ti>=0 ? `<div class="todayline" style="left:${ti*cell+cell*0.5}px"></div>` : '';
-    return `<div class="tl-row" data-rowno="${esc(r.no)}"><div class="tl-roomcell" data-act="open-room" data-no="${esc(r.no)}" style="cursor:pointer"><i class="dot ${rs.state}" title="${ST_LABEL[rs.state]}"></i>${esc(roomLabel(r.no))}${r.twin?'<span class="tag">TWIN</span>':''}${r.tag?`<span class="tag">${esc(r.tag)}</span>`:''}</div><div class="tl-track" style="width:${state.tlDays*cell}px">${we}${todayline}${cells}${bars}${ghost}</div></div>`;
+    return `<div class="tl-row" data-rowno="${esc(r.no)}"><div class="tl-roomcell" data-act="open-room" data-no="${esc(r.no)}" style="cursor:pointer"><i class="dot ${rs.state}" title="${ST_LABEL[rs.state]}"></i><span class="rn"><span class="rl">${esc(roomLabel(r.no))}</span>${r.twin || r.tag ? `<span class="tag">${[r.twin ? 'TWIN' : '', r.tag ? esc(r.tag) : ''].filter(Boolean).join(' · ')}</span>` : ''}</span></div><div class="tl-track" style="width:${state.tlDays*cell}px">${we}${todayline}${cells}${bars}${ghost}</div></div>`;
   }).join('');
   wrap.innerHTML = head + rows;
   wrap.dataset.cell = cell;
+  fitTimeline();
+  requestAnimationFrame(fitTimeline);
+}
+/* ตารางไทม์ไลน์สูงพอดีที่เหลือของจอ — เลื่อนขึ้นลงเฉพาะในตาราง หัววันที่จึงติดอยู่ด้านบนเสมอ
+   เดิมตารางสูงตายตัว (100vh − 300px) หน้าเลยมีแถบเลื่อนซ้อนสองชั้น: เลื่อนหน้าแล้วหัววันที่หลุดไปอยู่ใต้แถบค้นหา */
+function fitTimeline(){
+  const wrap = $('tl');
+  if (!wrap || state.view !== 'timeline' || !wrap.offsetParent) return;
+  const tab = $('tabbar'), tabH = tab && getComputedStyle(tab).display !== 'none' ? tab.getBoundingClientRect().height : 0;
+  const hint = wrap.nextElementSibling, hintH = hint && hint.offsetParent ? hint.getBoundingClientRect().height + 12 : 0;
+  const top = wrap.getBoundingClientRect().top + (window.scrollY || 0);
+  const MIN = 240;
+  let h = Math.max(MIN, Math.floor(innerHeight - top - tabH - hintH - 14));
+  wrap.style.minHeight = '0';
+  wrap.style.maxHeight = h + 'px';
+  // ระยะขอบล่างของหน้าอาจทำให้ยังเลื่อนได้อีกนิด — หักออกให้พอดีจอ
+  const extra = document.documentElement.scrollHeight - innerHeight;
+  if (extra > 0 && extra < 80 && h - extra >= MIN) wrap.style.maxHeight = (h - extra) + 'px';
 }
 
 /* ---------- ROOMS ---------- */
