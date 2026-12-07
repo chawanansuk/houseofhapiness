@@ -576,7 +576,8 @@ const server = http.createServer((req, res) => {
     await pl.locator('#planPage [data-act="plan-copy"]').click();
     await pl.waitForTimeout(300);
     const ptxt = await pl.inputValue("#sumBox");
-    check("ข้อความส่ง LINE: หัวข้อ + รายวัน + เลขห้อง + ยอดรวม", ptxt.includes("แผนแม่บ้าน 7 วัน") && ptxt.includes("ออก: 703") && ptxt.includes("708 (2 เตียง) *") && ptxt.includes("รวมห้องออก 7 วัน: 8 ห้อง (เตียงใหญ่ 3 · 2 เตียง 2 · ยังไม่จัดห้อง 3)") && !/Okafor|Lee|Chao/.test(ptxt));
+    check("ข้อความส่ง LINE: 3 วัน (วันนี้ พรุ่งนี้ วันถัดไป) + เลขห้อง + ยอดรวม 3 วัน", ptxt.includes("แผนแม่บ้าน 3 วัน") && ptxt.includes("(วันนี้)") && ptxt.includes("(พรุ่งนี้)") && ptxt.includes("ออก: 703") && ptxt.includes("708 (2 เตียง) *") && /รวมห้องออก 3 วัน: \d+ ห้อง/.test(ptxt) && !/Okafor|Lee|Chao/.test(ptxt));
+    check("ข้อความส่ง LINE: มีแค่ 3 วัน แม้หน้าจอเลือก 7 วัน", (ptxt.match(/· ออก \d+ · เข้า \d+/g) || []).length === 3 && await pl.locator("#planPage .plan-day").count() === 7);
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
     await pl.locator(`#planPage .plan-day[data-d="${d(0)}"] .plan-chip`).first().click();
@@ -596,7 +597,7 @@ const server = http.createServer((req, res) => {
     await pl.locator('#planPage [data-act="plan-copy"]').click();
     await pl.waitForTimeout(300);
     const etxt = await pl.inputValue("#sumBox");
-    check("EN: ข้อความส่ง LINE เป็นอังกฤษ", etxt.includes("Housekeeping plan, 7 days") && etxt.includes("Out: 703") && etxt.includes("708 (twin) *") && etxt.includes("Total check-outs in 7 days: 8 rooms") && !/[฀-๿]/.test(etxt));
+    check("EN: ข้อความส่ง LINE เป็นอังกฤษ และมีแค่ 3 วัน", etxt.includes("Housekeeping plan, 3 days") && etxt.includes("(today)") && etxt.includes("(tomorrow)") && etxt.includes("Out: 703") && etxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(etxt) && (etxt.match(/· Out \d+ · In \d+/g) || []).length === 3 && !/[\u0E00-\u0E7F]/.test(etxt));
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
     check("EN: จำภาษาไว้ในเครื่อง", (await pl.evaluate(() => localStorage.getItem("hoh-hk-lang"))) === "en");
@@ -618,6 +619,21 @@ const server = http.createServer((req, res) => {
     if (process.env.PSHOT) { await pl.waitForTimeout(300); await pl.screenshot({ path: process.env.PSHOT + "-d.png", fullPage: true }); await pl.emulateMedia({ media: "print" }); await pl.screenshot({ path: process.env.PSHOT + "-p.png", fullPage: true }); await pl.emulateMedia({ media: "screen" }); }
     await pl.setViewportSize({ width: 390, height: 844 });
     await pl.waitForTimeout(300);
+    // มือถือ: วันนี้อยู่ในจอแรก · วันที่ 4 เป็นต้นไปพับเลขห้องไว้ กดดูได้ · หัวหน้าจอไม่ดันปุ่มตกบรรทัด
+    const pm = await pl.evaluate(() => {
+      const days = [...document.querySelectorAll("#planPage .plan-day")], vis = (el) => !!el && el.offsetParent !== null;
+      const chip = document.getElementById("syncChip").getBoundingClientRect(), h1 = document.getElementById("vTitle").getBoundingClientRect();
+      return { firstTop: Math.round(days[0].getBoundingClientRect().top + scrollY), open: [0, 1, 2].every((i) => !days[i].classList.contains("fold")), folded: days.slice(3).every((d) => d.classList.contains("fold")),
+        linesHidden: days.slice(3).every((d) => [...d.querySelectorAll(".plan-line")].every((l) => !vis(l))), bedsShown: days.slice(3).filter((d) => d.querySelector(".plan-beds")).every((d) => vis(d.querySelector(".plan-beds"))),
+        sameRow: Math.abs(chip.top - h1.top) < 30, statsCols: getComputedStyle(document.querySelector(".plan-stats .team-stats")).gridTemplateColumns.split(" ").length };
+    });
+    check("มือถือ: รายการของวันนี้อยู่ในจอแรก", pm.firstTop < 520);
+    check("มือถือ: วันนี้ พรุ่งนี้ มะรืน กางเลขห้อง · วันถัดไปพับไว้แต่ยังเห็นผ้าที่ต้องเปลี่ยน", pm.open && pm.folded && pm.linesHidden && pm.bedsShown);
+    check("มือถือ: สรุป 3 ช่องอยู่แถวเดียว และปุ่มซิงก์อยู่บรรทัดเดียวกับชื่อหน้า", pm.statsCols === 3 && pm.sameRow);
+    const foldBtn = pl.locator(`#planPage .plan-day[data-d="${d(4)}"] [data-act="plan-fold"]`);
+    await foldBtn.click();
+    await pl.waitForTimeout(300);
+    check("มือถือ: กดดูเลขห้องของวันที่พับไว้ → เห็นเลขห้อง", await pl.locator(`#planPage .plan-day[data-d="${d(4)}"] .plan-line`).first().isVisible() && await pl.locator(`#planPage .plan-day[data-d="${d(4)}"]`).evaluate((e) => !e.classList.contains("fold")));
     check("มือถือ: หน้าแผนแม่บ้านไม่มี horizontal scroll", await pl.evaluate(() => document.documentElement.scrollWidth - (window.innerWidth + 1)) <= 0);
     if (process.env.PSHOT) await pl.screenshot({ path: process.env.PSHOT + "-m.png", fullPage: true });
     check("มือถือ: แท็บแผนแม่บ้านบนแถบล่างใช้ชื่อตามภาษาที่เลือก", (await pl.locator("#tabPlanLbl").innerText()).trim() === "Housekeeping");

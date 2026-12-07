@@ -1597,7 +1597,8 @@ const HK_TXT = {
     dbl:'เตียงใหญ่', twin:'2 เตียง', none:'ยังไม่จัดห้อง', guests:n => `${n} คน`,
     rushTag:'เข้าต่อวันนี้', doneTag:'ออกแล้ว', guessTag:'ไม่ทราบวันออก', lateTag:'เลยกำหนดออก',
     noMove:'ไม่มีห้องเข้า-ออก', linen:'ผ้าที่ต้องเปลี่ยน', rushLine:n => `เข้าต่อวันเดียวกัน ${n} ห้อง (ต้องเสร็จก่อน 14:00)`,
-    totalOut:n => `ห้องออกรวม ${n} วัน`, peak:n => `วันที่ออกมากที่สุด · ${n} ห้อง`, noOut:'ยังไม่มีห้องออกในช่วงนี้', rushStat:'ห้องที่ออกแล้วมีแขกเข้าต่อวันเดียวกัน',
+    totalOut:n => `ห้องออกรวม ${n} วัน`, peak:n => `วันที่ออกมากที่สุด · ${n} ห้อง`, noOut:'ยังไม่มีห้องออกในช่วงนี้', rushStat:'ออกแล้วมีแขกเข้าต่อวันเดียวกัน',
+    linenAll:n => `ผ้าที่ต้องเปลี่ยนรวม ${n} วัน`, guessN:n => `ไม่ทราบวันออก ${n}`, showRooms:'ดูเลขห้อง', hideRooms:'ซ่อนเลขห้อง', txtTomorrow:' (พรุ่งนี้)',
     undated:n => `มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป`, tellOwner:'แจ้งเจ้าของให้นำเข้าไฟล์ Booking', importBtn:'นำเข้าไฟล์ Booking',
     foot:'นับจากการจองในระบบ ณ ตอนนี้ · การจองใหม่ แขกพักต่อ หรือออกก่อนกำหนดจะเปลี่ยนตัวเลข เปิดดูซ้ำทุกเช้า · แตะเลขห้องเพื่อดูการจอง',
     txtTitle:(n, a, b) => `🧺 แผนแม่บ้าน ${n} วัน (${a} – ${b})`, txtToday:' (วันนี้)', txtTwin:' (2 เตียง)', txtNone:n => `ยังไม่จัดห้อง ${n}`,
@@ -1615,7 +1616,8 @@ const HK_TXT = {
     dbl:'Double bed', twin:'Twin beds', none:'No room yet', guests:n => `${n} ${Number(n) === 1 ? 'guest' : 'guests'}`,
     rushTag:'New guest same day', doneTag:'Checked out', guessTag:'Check-out date unknown', lateTag:'Overdue check-out',
     noMove:'No check-outs or arrivals', linen:'Linen to change', rushLine:n => `${n} ${n === 1 ? 'room has' : 'rooms have'} a new guest the same day (ready before 14:00)`,
-    totalOut:n => `Check-outs in ${n} days`, peak:n => `Busiest day · ${n} ${n === 1 ? 'room' : 'rooms'} out`, noOut:'No check-outs in this period', rushStat:'Rooms with a new guest the same day',
+    totalOut:n => `Check-outs in ${n} days`, peak:n => `Busiest day · ${n} ${n === 1 ? 'room' : 'rooms'} out`, noOut:'No check-outs in this period', rushStat:'Out and in on the same day',
+    linenAll:n => `Linen to change in ${n} days`, guessN:n => `${n} date unknown`, showRooms:'Show rooms', hideRooms:'Hide rooms', txtTomorrow:' (tomorrow)',
     undated:n => `${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. The numbers below may be incomplete.`, tellOwner:'Ask the owner to import the Booking.com file.', importBtn:'Import Booking file',
     foot:'Based on bookings in the system right now · New bookings, extensions and early check-outs change the numbers, so check again every morning · Tap a room number to see the booking',
     txtTitle:(n, a, b) => `🧺 Housekeeping plan, ${n} days (${a} – ${b})`, txtToday:' (today)', txtTwin:' (twin)', txtNone:n => `no room yet ${n}`,
@@ -1681,14 +1683,20 @@ function renderPlan(){
     const tags = [u.bed === 'twin' ? hk('twin') : '', g ? hk('guests', g) : '', kind === 'out' && u.rush ? hk('rushTag') : '', kind === 'out' && u.done ? hk('doneTag') : '', kind === 'out' && u.guess ? hk('guessTag') : '', kind === 'out' && u.late ? hk('lateTag') : ''].filter(Boolean);
     return `<button class="plan-chip ${u.bed} ${kind === 'out' && u.rush ? 'rush' : ''} ${kind === 'out' && u.done ? 'done' : ''}" data-act="open-booking" data-id="${esc(u.b.id)}" title="${esc(displayName(u.b))}"><b>${u.no ? esc(u.label) : hk('none')}</b>${tags.length ? `<span>${esc(tags.join(' · '))}</span>` : ''}</button>`;
   };
-  const dayRow = x => `<div class="plan-day ${x.d === TODAY ? 'today' : ''} ${dow(x.d) === 0 || dow(x.d) === 6 ? 'we' : ''}" data-d="${x.d}">
+  // ห้องที่ยังไม่จัด: รวมเป็นป้ายเดียว "ยังไม่จัดห้อง × 3" — เดิมเป็นป้ายหน้าตาเหมือนกันเรียงซ้ำ ๆ กินที่และไม่ได้บอกอะไรเพิ่ม
+  const noneChip = (us, kind) => { const g = kind === 'out' ? us.filter(u => u.guess).length : 0; return `<span class="plan-chip none many"><b>${hk('none')} × ${us.length}</b>${g ? `<span>${esc(hk('guessN', g))}</span>` : ''}</span>`; };
+  const chips = (us, kind) => { const named = us.filter(u => u.no), none = us.filter(u => !u.no); return named.map(u => chip(u, kind)).join('') + (none.length > 1 ? noneChip(none, kind) : none.map(u => chip(u, kind)).join('')); };
+  // มือถือ: วันนี้ พรุ่งนี้ มะรืน กางเลขห้องไว้ · วันที่ไกลกว่านั้นโชว์ตัวเลขกับผ้าที่ต้องเปลี่ยน แตะเพื่อดูเลขห้อง (บนคอมและตอนพิมพ์กางครบทุกวัน)
+  state.planOpen = state.planOpen || {};
+  const dayRow = (x, i) => `<div class="plan-day ${x.d === TODAY ? 'today' : ''} ${dow(x.d) === 0 || dow(x.d) === 6 ? 'we' : ''} ${i >= PLAN_OPEN_DAYS && !state.planOpen[x.d] ? 'fold' : ''}" data-d="${x.d}">
       <div class="plan-date"><b>${hkDate(x.d)}</b><span>${hkRel(x.d)}</span></div>
       <div class="plan-nums"><div class="out"><b>${x.outs.length}</b><span>${hk('out')}</span></div><div class="in"><b>${x.ins.length}</b><span>${hk('in')}</span></div><div><b>${x.stay}</b><span>${hk('stay')}</span></div></div>
       <div class="plan-rooms">
-        ${x.outs.length ? `<div class="plan-line"><span class="lbl">${hk('out')}</span><div class="chips">${x.outs.map(u => chip(u, 'out')).join('')}</div></div>` : ''}
-        ${x.ins.length ? `<div class="plan-line"><span class="lbl">${hk('in')}</span><div class="chips">${x.ins.map(u => chip(u, 'in')).join('')}</div></div>` : ''}
+        ${x.outs.length ? `<div class="plan-line"><span class="lbl">${hk('out')}</span><div class="chips">${chips(x.outs, 'out')}</div></div>` : ''}
+        ${x.ins.length ? `<div class="plan-line"><span class="lbl">${hk('in')}</span><div class="chips">${chips(x.ins, 'in')}</div></div>` : ''}
         ${!x.outs.length && !x.ins.length ? `<div class="faint plan-none">${hk('noMove')}</div>` : ''}
         ${x.outs.length ? `<div class="plan-beds">${hk('linen')}: ${esc(bedLine(x.beds))}${x.rush ? ` · <b>${esc(hk('rushLine', x.rush))}</b>` : ''}</div>` : ''}
+        ${i >= PLAN_OPEN_DAYS && (x.outs.length || x.ins.length) ? `<button class="plan-fold" data-act="plan-fold" data-d="${x.d}" aria-expanded="${!!state.planOpen[x.d]}">${state.planOpen[x.d] ? hk('hideRooms') : hk('showRooms')}${ic(state.planOpen[x.d] ? 'chevU' : 'chevD')}</button>` : ''}
       </div>
     </div>`;
   $('planPage').lang = hkLang;
@@ -1697,24 +1705,32 @@ function renderPlan(){
       <div class="seg" role="group" aria-label="${hk('range')}">${[7,14].map(d => `<button data-act="plan-days" data-d="${d}" class="${n===d?'on':''}">${d} ${hk('days')}</button>`).join('')}</div>
       ${hkLangSeg()}
       <span class="grow"></span>
-      <button class="btn" data-act="plan-copy">${ic('copy')}${hk('copyLine')}</button>
+      <button class="btn primary" data-act="plan-copy">${ic('copy')}${hk('copyLine')}</button>
       <button class="btn" data-act="plan-print">${ic('printer')}${hk('print')}</button>
     </div>
-    <div class="team-stats plan-stats">
-      <div><b>${P.totalOut}</b><span>${hk('totalOut', n)}${P.totalOut ? ` · ${esc(bedLine(P.beds))}` : ''}</span></div>
-      <div><b>${P.peak.outs.length ? hkDate(P.peak.d) : '—'}</b><span>${P.peak.outs.length ? hk('peak', P.peak.outs.length) : hk('noOut')}</span></div>
-      <div><b>${P.rush}</b><span>${hk('rushStat')}</span></div>
+    <div class="plan-stats">
+      <div class="team-stats">
+        <div><b>${P.totalOut}</b><span>${hk('totalOut', n)}</span></div>
+        <div><b>${P.peak.outs.length ? hkDate(P.peak.d) : '—'}</b><span>${P.peak.outs.length ? hk('peak', P.peak.outs.length) : hk('noOut')}</span></div>
+        <div><b>${P.rush}</b><span>${hk('rushStat')}</span></div>
+      </div>
+      ${P.totalOut ? `<div class="plan-sumline">${hk('linenAll', n)}: <b>${esc(bedLine(P.beds))}</b></div>` : ''}
     </div>
-    ${P.undated ? `<div class="notebox2" style="margin-top:12px">${esc(hk('undated', P.undated))} ${isStaff() ? esc(hk('tellOwner')) : `<button data-act="open-import">${hk('importBtn')}</button>`}</div>` : ''}
+    ${P.undated ? `<div class="notebox2 plan-warn">${esc(hk('undated', P.undated))} ${isStaff() ? esc(hk('tellOwner')) : `<button data-act="open-import">${hk('importBtn')}</button>`}</div>` : ''}
     <div class="card plan-list">${P.days.map(dayRow).join('')}</div>
     <p class="faint plan-foot">${hk('foot')}</p>`;
 }
+// ข้อความส่งกลุ่ม LINE แม่บ้าน: วันนี้ พรุ่งนี้ และวันถัดไป (3 วัน) ตามที่เจ้าของขอ — สั้นพอให้อ่านจบในแชท
+// หน้าจอยังดูล่วงหน้าได้ 7 หรือ 14 วันตามเดิม
+const PLAN_TEXT_DAYS = 3, PLAN_OPEN_DAYS = 3;
 function buildPlanText(){
-  const P = planData(), n = state.planDays, L = [];
+  const n = PLAN_TEXT_DAYS, days = Array.from({ length: n }, (_, i) => planDay(addDays(TODAY, i))), L = [];
+  const beds = { dbl:0, twin:0, none:0 }; days.forEach(x => Object.keys(beds).forEach(k => beds[k] += x.beds[k]));
+  const P = { days, beds, totalOut: days.reduce((t, x) => t + x.outs.length, 0), undated: BOOKINGS.filter(undated).length };
   L.push(hk('txtTitle', n, hkDay(P.days[0].d), hkDay(P.days[n-1].d)));
-  P.days.forEach(x => {
+  P.days.forEach((x, i) => {
     L.push('');
-    L.push(`${hkDate(x.d)}${x.d === TODAY ? hk('txtToday') : ''} · ${hk('out')} ${x.outs.length} · ${hk('in')} ${x.ins.length} · ${hk('stay')} ${x.stay}`);
+    L.push(`${hkDate(x.d)}${i === 0 ? hk('txtToday') : i === 1 ? hk('txtTomorrow') : ''} · ${hk('out')} ${x.outs.length} · ${hk('in')} ${x.ins.length} · ${hk('stay')} ${x.stay}`);
     const rooms = us => { const named = us.filter(u => u.no).map(u => u.label + (u.bed === 'twin' ? hk('txtTwin') : '') + (u.rush ? ' *' : '')), none = us.filter(u => !u.no).length; return named.concat(none ? [hk('txtNone', none)] : []).join(', '); };
     if (x.outs.length) L.push(`  ${hk('out')}: ${rooms(x.outs)}`);
     if (x.ins.length) L.push(`  ${hk('in')}: ${rooms(x.ins.map(u => ({ ...u, rush:false })))}`);
@@ -2154,6 +2170,7 @@ document.addEventListener('click', e => {
   else if(act==='team'){ e.stopPropagation(); openTeam(); }
   else if(act==='plan-days'){ state.planDays = Number(el.dataset.d) === 14 ? 14 : 7; renderPlan(); paintIcons($('view-plan')); }
   else if(act==='plan-copy'){ openPlanText(); }
+  else if(act==='plan-fold'){ e.stopPropagation(); state.planOpen = state.planOpen || {}; state.planOpen[el.dataset.d] = !state.planOpen[el.dataset.d]; renderPlan(); paintIcons($('view-plan')); }
   else if(act==='hk-lang'){ e.stopPropagation(); setHkLang(el.dataset.l); }
   else if(act==='plan-print'){ window.print(); }
   else if(act==='open-order'){ e.stopPropagation(); openOrder(id); }
