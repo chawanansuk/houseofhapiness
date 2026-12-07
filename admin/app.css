@@ -863,3 +863,15 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 
 /* ป้ายจากอีเมล Booking.com ที่ต้องเปิด Extranet ตรวจ (แก้ไขการจอง · ขอยกเลิก) */
 .req.ota-flag{color:var(--dirty-ink);background:var(--dirty-bg);border-color:var(--dirty-line)}
+
+/* ── แก้จากภาพหน้าจอมือถือ ธ.ค. 2569 ── */
+/* หัวกลุ่มคิวงาน: ชื่อกลุ่มเป็นก้อนเดียว หมายเหตุยาว ๆ ลงบรรทัดใหม่ ไม่แตกเป็นคอลัมน์เบียดกัน */
+.q-head{flex-wrap:wrap}
+.q-title{min-width:0}
+.q-sub{display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex-basis:100%;font-weight:400;color:var(--ink-3);margin-top:2px}
+/* เมนู "เพิ่มเติม": ลูกศรชิดขวาเสมอ ไม่ลอยตามความยาวชื่อเมนู */
+.more-menu .item .ic ~ .ic{margin-left:auto;color:var(--ink-3)}
+/* ช่องสรุปจำนวนคี่บนจอ 2 คอลัมน์ (พนักงานมี 5 ช่อง): ช่องสุดท้ายกว้างเต็มแถว ไม่เหลือที่ว่าง */
+@media (max-width:900px){
+  .tiles .tile:last-child:nth-child(odd){grid-column:1 / -1}
+}

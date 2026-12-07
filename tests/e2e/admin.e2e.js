@@ -724,6 +724,30 @@ const server = http.createServer((req, res) => {
   check("อีเมลยกเลิก: ห้อง 710 ที่เคยกันไว้ ไม่นับเป็นห้องมีแขกแล้ว", await bx.evaluate(() => roomFreeFor("710", TODAY, addDays(TODAY, 3), "")));
   check("อีเมลแก้ไข: รายการที่ Booking.com แจ้งแก้ไขมีป้ายให้ตรวจ Extranet", (await bx.locator("#queue").innerText()).includes("Booking.com แจ้งแก้ไข · ตรวจ Extranet"));
 
+  // ปิดรายการเก่าที่เลยวันเข้า (เจ้าของ): ยืนยันแล้ว+พ้นวันออก → เช็คเอาต์แล้ว · รอยืนยัน+เลยวันเข้า → ยกเลิก · ไม่แตะรายการใน 7 วัน
+  DB.bookings.push(mkB("BDC-5001", "Old Stay A", -30, -28, "Booking.com", "ยืนยันแล้ว", { room_no: "713" }));
+  DB.bookings.push(mkB("BDC-5002", "Old Stay B", -12, -10, "Booking.com", "ยืนยันแล้ว"));
+  DB.bookings.push(mkB("WEB-5003", "Old Request", -20, -18, "เว็บไซต์ (จองตรง)", "รอยืนยัน"));
+  DB.bookings.push(mkB("BDC-5004", "Recent Late", -3, -1, "Booking.com", "ยืนยันแล้ว"));
+  DB.bookings.push(mkB("BDC-5005", "Long Stay", -9, 5, "Booking.com", "ยืนยันแล้ว"));
+  await bx.click("#refreshBtn");
+  await bx.waitForTimeout(700);
+  const lateHead = await bx.locator("#g-late .q-head").innerText();
+  check("ปิดรายการเก่า: หัวกลุ่มบอกจำนวนรายการเก่า และเจ้าของมีปุ่มปิดรายการเก่า", /เก่ากว่า 7 วันอีก 4 รายการ/.test(lateHead) && await bx.locator('#g-late [data-act="closeold-open"]').count() === 1);
+  await bx.locator('#g-late [data-act="closeold-open"]').click();
+  await bx.waitForTimeout(300);
+  const coTxt = await bx.locator("#sheetBody").innerText();
+  check("ปิดรายการเก่า: หน้าสรุปแยก 2 พักแล้ว · 1 คำขอ · 1 ยังอยู่ในช่วงพัก", /พ้นวันออกแล้ว 2 รายการ/.test(coTxt) && /เลยวันเข้าแล้ว 1 รายการ/.test(coTxt) && /1 รายการที่ยังอยู่ในช่วงพัก/.test(coTxt));
+  const c0 = updates.length;
+  await bx.click("#closeOldRun");
+  await bx.waitForTimeout(300);
+  check("ปิดรายการเก่า: กดครั้งแรกยังไม่บันทึก (ต้องยืนยัน)", updates.length === c0);
+  await bx.click("#closeOldRun");
+  await bx.waitForTimeout(1800);
+  const closed = updates.slice(c0).filter((u) => u.action === "update");
+  const stOf = (bid) => (closed.find((u) => u.id === bid) || { fields: {} }).fields.status;
+  check("ปิดรายการเก่า: ส่ง 3 รายการพอดี ไม่แตะรายการ 7 วันล่าสุดและรายการที่ยังพักอยู่", closed.length === 3 && stOf("BDC-5001") === "เช็คเอาต์แล้ว" && stOf("BDC-5002") === "เช็คเอาต์แล้ว" && stOf("WEB-5003") === "ยกเลิก" && !stOf("BDC-5004") && !stOf("BDC-5005"));
+
   // 24) ปิดแผ่นแล้วปุ่มในแผ่นต้องกดไม่ได้
   check("ข้อ 24: ตอนยังไม่เปิด แผ่นข้างเป็น inert", await bx.evaluate(() => document.getElementById("sheet").inert === true));
   await bx.evaluate(() => openRoom("709"));

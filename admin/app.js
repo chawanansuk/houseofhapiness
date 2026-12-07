@@ -685,16 +685,19 @@ function renderToday(){
   $('todayNotes').innerHTML = notes.join('');
 
   const groups = [];
-  const g = (id, title, items, empty, n) => groups.push(`<div class="q-group" id="${id}"><div class="q-head">${title}<span class="n">${n == null ? items.length : n}</span></div>${items.length ? items.join('') : `<div class="q-empty">${ic('checkCircle')}${empty}</div>`}</div>`);
+  const g = (id, title, items, empty, n, sub) => groups.push(`<div class="q-group" id="${id}"><div class="q-head"><span class="q-title">${title}</span><span class="n">${n == null ? items.length : n}</span>${sub || ''}</div>${items.length ? items.join('') : `<div class="q-empty">${ic('checkCircle')}${empty}</div>`}</div>`);
   if(q.overdue.length) g('g-over','เลยวันเช็คเอาต์ — ยังไม่ได้กดเช็คเอาต์', q.overdue.map(b => bookingRow(b, `<button class="btn sm primary" data-act="checkout" data-id="${esc(b.id)}">เช็คเอาต์</button>`)), '');
   // เลยวันเข้าแล้ว ยังไม่เช็คอิน: ยังอยู่ในช่วงพัก → เช็คอิน/ไม่มา · พ้นวันออกแล้ว → พักแล้ว/ไม่มา
-  if(q.late.length) g('g-late',`เลยวันเข้า — ยังไม่กดเช็คอิน${q.lateOlder?` <span class="faint" style="font-weight:400">(เก่ากว่า ${LATE_WINDOW} วันอีก ${q.lateOlder} รายการ ดูในรายการจอง)</span>`:''}`, q.late.map(b => {
+  const oldLate = q.lateOlder ? (isStaff()
+    ? `<span class="q-sub">เก่ากว่า ${LATE_WINDOW} วันอีก ${q.lateOlder} รายการ · ดูในรายการจอง</span>`
+    : `<span class="q-sub">เก่ากว่า ${LATE_WINDOW} วันอีก ${q.lateOlder} รายการ <button class="btn sm soft" data-act="closeold-open">${ic('check')}ปิดรายการเก่า</button></span>`) : '';
+  if(q.late.length || (q.lateOlder && !isStaff())) g('g-late','เลยวันเข้า — ยังไม่กดเช็คอิน', q.late.map(b => {
     const still = effCheckout(b) > TODAY, hasRoom = String(b.room_no||'').trim();
     const main = still
       ? (hasRoom ? `<button class="btn sm primary" data-act="checkin" data-id="${esc(b.id)}">${ic('login')}เช็คอิน</button>` : `<button class="btn sm warn" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`)
       : `<button class="btn sm" data-act="stayed" data-id="${esc(b.id)}" title="แขกมาพักจริงแต่ลืมกดเช็คอิน/เช็คเอาต์">${ic('check')}พักแล้ว</button>`;
     return bookingRow(b, `<span class="pill pend plain">เข้า ${esc(relDay(b.checkin))}</span>${main}<button class="btn sm ghost" data-act="noshow" data-id="${esc(b.id)}" data-label="ไม่มา">ไม่มา</button>`, {note:true, pill:true});
-  }), '');
+  }), `ไม่มีรายการใน ${LATE_WINDOW} วันล่าสุด`, q.late.length, oldLate);
   g('g-arr','เช็คอินวันนี้', q.arrivals.map(b => bookingRow(b, String(b.room_no||'').trim()
       ? (CLEAN[b.room_no]==='dirty' ? `<span class="pill dirty">ห้องยังไม่สะอาด</span><button class="btn sm" data-act="clean-checkin" data-id="${esc(b.id)}" title="ยืนยันว่าห้องทำความสะอาดเสร็จแล้ว แล้วเช็คอินแขกในครั้งเดียว">${ic('check')}สะอาดแล้ว + เช็คอิน</button>` :`<button class="btn sm primary" data-act="checkin" data-id="${esc(b.id)}">${ic('login')}เช็คอิน</button>`)
       : `<button class="btn sm warn" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`, {note:true})), 'ไม่มีแขกเข้าวันนี้');
@@ -1055,6 +1058,46 @@ async function runArchive(){
   }
   closeSheet();
   await afterAction(() => {}, `เก็บถาวรแล้ว ${done} รายการ` + (fail ? ` · ไม่สำเร็จ ${fail}` : ''));
+}
+/* ---------- ปิดรายการเก่าที่เลยวันเข้าไปนานแล้ว (เจ้าของ) ----------
+   รายการ "ยืนยันแล้ว" ที่ไม่มีใครกดเช็คอิน/เช็คเอาต์ในระบบ ค้างสะสมเป็นร้อย ทำให้ตัวเลขคิวงานไม่มีความหมาย
+   - ยืนยันแล้ว + พ้นวันออกแล้ว → "เช็คเอาต์แล้ว" (ถือว่าแขกมาพักจริง · รายรับนับอยู่แล้ว ตัวเลขเงินไม่เปลี่ยน)
+   - รอยืนยัน + เลยวันเข้าไปแล้ว → "ยกเลิก" (คำขอที่ไม่เคยถูกยืนยัน)
+   ไม่แตะรายการใน 7 วันล่าสุด (ยังต้องตัดสินทีละราย) และรายการที่ยังอยู่ในช่วงพัก */
+function closeOldList(){
+  const cut = addDays(TODAY, -LATE_WINDOW);
+  const old = BOOKINGS.filter(b => (isConfirmedSt(b) || isPending(b)) && isYMD(b.checkin) && b.checkin < cut);
+  return { stayed: old.filter(b => isConfirmedSt(b) && effCheckout(b) <= TODAY), dropped: old.filter(isPending), ongoing: old.filter(b => isConfirmedSt(b) && effCheckout(b) > TODAY) };
+}
+function openCloseOld(){
+  if (isStaff()) return;
+  const L = closeOldList(), n = L.stayed.length + L.dropped.length;
+  const sample = list => list.slice().sort((a,b) => String(a.checkin) < String(b.checkin) ? 1 : -1).slice(0, 5).map(b => esc(`${fmtD(b.checkin)}–${fmtD(effCheckout(b))} · ${displayName(b)}${String(b.room_no||'').trim() ? ' · ห้อง ' + roomLabel(b.room_no) : ''}`)).join('<br>') + (list.length > 5 ? `<br>และอีก ${list.length - 5} รายการ` : '');
+  openSheet({ title: 'ปิดรายการเก่าที่เลยวันเข้า', sub: `<span class="faint">เข้าพักก่อน ${fmtDY(addDays(TODAY, -LATE_WINDOW))} และไม่มีใครกดเช็คอินในระบบ</span>`,
+    body: `<div class="timeline-log" style="margin-top:0">
+        <div><b>ยืนยันแล้ว และพ้นวันออกแล้ว ${L.stayed.length} รายการ</b> จะเปลี่ยนเป็น "เช็คเอาต์แล้ว" ถือว่าแขกมาพักตามจอง${L.stayed.length ? `<div class="faint" style="font-size:12px;margin-top:4px">${sample(L.stayed)}</div>` : ''}</div>
+        <div><b>รอยืนยัน และเลยวันเข้าแล้ว ${L.dropped.length} รายการ</b> จะเปลี่ยนเป็น "ยกเลิก" เพราะไม่เคยถูกยืนยัน${L.dropped.length ? `<div class="faint" style="font-size:12px;margin-top:4px">${sample(L.dropped)}</div>` : ''}</div>
+        <div><b>ตัวเลขเงินไม่เปลี่ยน</b> รายรับนับรายการที่ยืนยันแล้วอยู่แล้ว ถ้ารู้ว่ารายการไหนแขกไม่มา ให้เปิดรายการนั้นแล้วกด "ไม่มา" ก่อนกดปิด</div>
+        <div><b>ไม่แตะ</b> รายการใน ${LATE_WINDOW} วันล่าสุด${L.ongoing.length ? ` และ ${L.ongoing.length} รายการที่ยังอยู่ในช่วงพัก` : ''} ต้องตัดสินทีละรายในคิวงาน</div>
+        <div><b>ย้อนกลับได้</b> เปิดรายการจากหน้า "รายการจอง" แล้วเปลี่ยนสถานะกลับได้ทุกรายการ</div>
+      </div><div class="import-progress" id="closeOldProgress"></div>`,
+    foot: `<button class="btn primary" data-act="closeold-run" id="closeOldRun" data-label="ปิด ${n} รายการ" ${n ? '' : 'disabled'}>${n ? `ปิด ${n} รายการ` : 'ไม่มีรายการให้ปิด'}</button><button class="btn" data-act="close-sheet">ปิดหน้านี้</button>` });
+}
+async function runCloseOld(){
+  const L = closeOldList(), jobs = L.stayed.map(b => [b, 'เช็คเอาต์แล้ว']).concat(L.dropped.map(b => [b, 'ยกเลิก']));
+  if (!jobs.length) return;
+  const p = $('closeOldProgress'), btn = $('closeOldRun');
+  if (btn) btn.disabled = true;
+  let done = 0, fail = 0;
+  for (const [b, status] of jobs) {
+    const r1 = await apiUpdate({ action: 'update', id: b.id, fields: { status } });
+    if (r1) { done++; b.status = status; } else fail++;
+    if (p) p.innerHTML = `<div class="notebox2 plain">กำลังปิด… ${done + fail}/${jobs.length}</div>`;
+    // เน็ตหลุดหรือรหัสหมดอายุกลางทาง: หยุด ไม่ไล่ยิงต่ออีกเป็นร้อยครั้ง
+    if (fail >= 3 && !done) break;
+  }
+  closeSheet();
+  await afterAction(() => {}, `ปิดรายการเก่าแล้ว ${done} รายการ` + (fail ? ` · ไม่สำเร็จ ${fail} (กดปิดรายการเก่าอีกครั้งได้)` : ''), fail > 0);
 }
 async function doExtend(id){
   const b = bookingById(id); if(!b) return;
@@ -1506,7 +1549,7 @@ const HK_TXT = {
     tDouble:'ดับเบิล', tTwin:'ทวิน', toastDirty:r => `แจ้งทำความสะอาดห้อง ${r} แล้ว`, toastClean:r => `ห้อง ${r} สะอาดแล้ว ✓`,
   },
   en: {
-    plan:'Housekeeping plan', planSub:'Check-outs and arrivals ahead · for preparing sheets, duvets and towels', planMore:'Housekeeping plan',
+    plan:'Housekeeping plan', planSub:'Check-outs and arrivals ahead · for preparing sheets, duvets and towels', planMore:'แผนแม่บ้าน · Housekeeping plan',
     days:'days', range:'Days ahead', lang:'Language', copyLine:'Copy for LINE', print:'Print', copy:'Copy', share:'Share', close:'Close',
     out:'Out', in:'In', stay:'Stay', today:'Today', tomorrow:'Tomorrow', inDays:n => `In ${n} days`,
     dbl:'Double bed', twin:'Twin beds', none:'No room yet', guests:n => `${n} ${Number(n) === 1 ? 'guest' : 'guests'}`,
@@ -2025,6 +2068,8 @@ document.addEventListener('click', e => {
   else if(act==='archive-open'){ e.stopPropagation(); openArchive(); }
   else if(act==='archive-days'){ state.archiveDays = Number(el.dataset.d) || 30; paintArchive(); }
   else if(act==='archive-run'){ if(el.disabled) return; if(el.dataset.armed){ runArchive(); } else { el.dataset.armed='1'; el.textContent = `แตะอีกครั้งเพื่อยืนยัน — ${archiveCandidates(state.archiveDays).length} รายการ`; setTimeout(()=>{ if(el.isConnected && el.dataset.armed){ delete el.dataset.armed; paintArchive(); } }, 4000); } }
+  else if(act==='closeold-open'){ e.stopPropagation(); openCloseOld(); }
+  else if(act==='closeold-run'){ if(el.disabled) return; if(el.dataset.armed){ once('closeold', runCloseOld); } else { el.dataset.armed='1'; el.classList.add('armed'); el.textContent = 'แตะอีกครั้งเพื่อยืนยัน'; setTimeout(()=>{ if(el.isConnected && el.dataset.armed && !el.disabled){ delete el.dataset.armed; el.classList.remove('armed'); el.textContent = el.dataset.label; } }, 4000); } }
   else if(act==='unconfirm') doUnconfirm(id);
   else if(act==='cf-agree'){ const btn = document.querySelector('[data-act="confirm-save"]'); if(btn) btn.disabled = !el.checked; }
   else if(act==='extend') doExtend(id);
