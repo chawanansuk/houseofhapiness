@@ -588,16 +588,16 @@ const server = http.createServer((req, res) => {
     // ข้อความส่ง LINE = รายงานประจำวัน ภาษาอังกฤษเป็นค่าเริ่มต้น แม้หน้าจอเป็นภาษาไทย · ส่งตอนค่ำ อ่านเช้าวันถัดไป จึงใช้วันที่ ไม่ใช้คำว่า today/tomorrow
     const pl2 = ptxt.split("\n");
     check("ข้อความส่ง LINE: ค่าเริ่มต้นเป็นภาษาอังกฤษ (หน้าจอยังเป็นไทย) ขึ้นต้นด้วย Daily Report และวันที่ของวันนี้", /^Daily Report · (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+ \w+$/.test(pl2[0]) && !/[\u0E00-\u0E7F]/.test(ptxt) && (await pl.locator("#vTitle").innerText()) === "แผนแม่บ้าน");
-    check("ข้อความส่ง LINE: มีแค่วันนี้กับวันถัดไป บอกเป็นวันที่ ไม่มีคำว่า today/tomorrow/Tmr", (ptxt.match(/^Plan for (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+ \w+$/gm) || []).length === 1 && (ptxt.match(/^Check-ins: /gm) || []).length === 2 && (ptxt.match(/^Check-outs: /gm) || []).length === 2 && !/today|tomorrow|tmr|CONFIRMED|ESTIMATE/i.test(ptxt.replace("Occupied tonight", "")));
+    check("ข้อความส่ง LINE: มีแค่วันนี้กับวันถัดไป บอกเป็นวันที่ ไม่มีคำว่า today/tomorrow/Tmr", (ptxt.match(/^Plan for (Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+ \w+$/gm) || []).length === 1 && (ptxt.match(/^Check-ins: /gm) || []).length === 2 && (ptxt.match(/^Check-outs: /gm) || []).length === 2 && !/today|tomorrow|tonight|tmr|CONFIRMED|ESTIMATE/i.test(ptxt));
     check("ข้อความส่ง LINE: บรรทัดสุดท้ายบอกว่ารายการวันถัดไปอาจเปลี่ยนถ้ามีการจองใหม่", /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d+ \w+ may change if new bookings come in\.$/.test(pl2[pl2.length - 1]));
-    check("ข้อความส่ง LINE: จำนวนห้องกับเลขห้องอยู่บรรทัดเดียวกัน · มีจำนวนห้องที่มีแขกคืนนี้ · ไม่มีชื่อแขก", /^Check-outs: \d+ rooms? \([^\n]*703/m.test(ptxt) && /^Occupied tonight: \d+ rooms?$/m.test(ptxt) && !/Okafor|Lee|Chao/.test(ptxt));
+    check("ข้อความส่ง LINE: จำนวนห้องกับเลขห้องอยู่บรรทัดเดียวกัน · มีจำนวนห้องที่มีแขกคืนนี้ · ไม่มีชื่อแขก", /^Check-outs: \d+ rooms? \([^\n]*703/m.test(ptxt) && /^Occupied rooms: \d+ rooms?$/m.test(ptxt) && !/Okafor|Lee|Chao/.test(ptxt));
     check("ข้อความส่ง LINE: ไม่มียอดรวม ไม่มีป้ายเตียง · ยาวไม่เกิน 11 บรรทัด", !/Total|no dates|Note:|twin|🧺/i.test(ptxt) && pl2.length <= 11);
     const occ = await pl.evaluate(() => { const t = planDay(TODAY); return { want: t.stay + t.ins.length, rush: planDay(addDays(TODAY, 1)).outs.filter((u) => u.rush && u.no).map((u) => u.label).join(", ") }; });
-    check("ข้อความส่ง LINE: ห้องที่มีแขกคืนนี้ = พักต่อ + เข้าวันนี้ · ห้องที่ต้องทำก่อนขึ้นเฉพาะเมื่อมี", ptxt.includes("Occupied tonight: " + occ.want + (occ.want === 1 ? " room" : " rooms")) && (occ.rush ? ptxt.includes("Clean first: " + occ.rush + " (new guest the same day)") : !ptxt.includes("Clean first")));
+    check("ข้อความส่ง LINE: ห้องที่มีแขกคืนนี้ = พักต่อ + เข้าวันนี้ · ห้องที่ต้องทำก่อนขึ้นเฉพาะเมื่อมี", ptxt.includes("Occupied rooms: " + occ.want + (occ.want === 1 ? " room" : " rooms")) && (occ.rush ? ptxt.includes("Clean first: " + occ.rush + " (new guest the same day)") : !ptxt.includes("Clean first")));
     await pl.locator('#sheetBody [data-act="line-lang"][data-l="th"]').click();
     await pl.waitForTimeout(200);
     const ttxt = await pl.inputValue("#sumBox");
-    check("ข้อความส่ง LINE: สลับเป็นไทยได้ในแผ่นคัดลอก (รูปแบบเดียวกัน)", ttxt.startsWith("รายงานประจำวัน · ") && /^แผนวัน /m.test(ttxt) && /^เช็คเอาต์: \d+ ห้อง \([^\n]*703/m.test(ttxt) && /^มีแขกพักคืนนี้: \d+ ห้อง$/m.test(ttxt) && ttxt.trimEnd().endsWith("อาจเปลี่ยนถ้ามีการจองใหม่") && !/วันนี้|พรุ่งนี้/.test(ttxt.replace("คืนนี้", "")));
+    check("ข้อความส่ง LINE: สลับเป็นไทยได้ในแผ่นคัดลอก (รูปแบบเดียวกัน)", ttxt.startsWith("รายงานประจำวัน · ") && /^แผนวัน /m.test(ttxt) && /^เช็คเอาต์: \d+ ห้อง \([^\n]*703/m.test(ttxt) && /^ห้องที่มีแขกพัก: \d+ ห้อง$/m.test(ttxt) && ttxt.trimEnd().endsWith("อาจเปลี่ยนถ้ามีการจองใหม่") && !/วันนี้|พรุ่งนี้|คืนนี้/.test(ttxt));
     await pl.locator('#sheetBody [data-act="line-lang"][data-l="en"]').click();
     await pl.waitForTimeout(200);
     check("ข้อความส่ง LINE: สลับกลับเป็นอังกฤษ และหน้าจอยังดู 7 วัน", (await pl.inputValue("#sumBox")).startsWith("Daily Report · ") && await pl.locator("#planPage .plan-day").count() === 7);
@@ -628,7 +628,7 @@ const server = http.createServer((req, res) => {
       return { en, txtEn: /^Check-outs: \d+ rooms? \([^\n]*Niu3/m.test(txtEn) && !/[\u0E00-\u0E7F]/.test(txtEn), txtTh: /^เช็คเอาต์: \d+ ห้อง \([^\n]*งิ้ว3/m.test(txtTh) };
     });
     check("EN: ห้องตึกงิ้วเขียนเป็น Niu3 / Niu2 ในข้อความอังกฤษ (ไม่เหลืออักษรไทย) · ข้อความไทยยังเป็น งิ้ว3", niu.en === "Niu3,Niu2,705" && niu.txtEn && niu.txtTh);
-    check("EN: ข้อความส่ง LINE เป็นอังกฤษ รูปแบบรายงานประจำวัน", etxt.startsWith("Daily Report · ") && /^Plan for /m.test(etxt) && /^Check-outs: \d+ rooms? \([^\n]*703/m.test(etxt) && /^Occupied tonight: \d+ rooms?$/m.test(etxt) && !/[\u0E00-\u0E7F]/.test(etxt));
+    check("EN: ข้อความส่ง LINE เป็นอังกฤษ รูปแบบรายงานประจำวัน", etxt.startsWith("Daily Report · ") && /^Plan for /m.test(etxt) && /^Check-outs: \d+ rooms? \([^\n]*703/m.test(etxt) && /^Occupied rooms: \d+ rooms?$/m.test(etxt) && !/[\u0E00-\u0E7F]/.test(etxt));
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
     check("EN: จำภาษาไว้ในเครื่อง", (await pl.evaluate(() => localStorage.getItem("hoh-hk-lang"))) === "en");
