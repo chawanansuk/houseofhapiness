@@ -1730,8 +1730,8 @@ function renderPlan(){
       </div>
       ${P.totalOut ? `<div class="plan-sumline">${hk('linenAll', n)}: <b>${esc(bedLine(P.beds))}</b></div>` : ''}
     </div>
-    ${P.undated ? `<div class="notebox2 plan-warn">${esc(hk('undated', P.undated))} ${isStaff() ? esc(hk('tellOwner')) : `<button data-act="open-import">${hk('importBtn')}</button>`}</div>` : ''}
     <div class="card plan-list">${P.days.map(dayRow).join('')}</div>
+    ${P.undated ? `<div class="notebox2 plan-warn">${esc(hk('undated', P.undated).replace(/ด้านล่าง|below/, m => m === 'below' ? 'above' : 'ด้านบน'))} ${isStaff() ? esc(hk('tellOwner')) : `<button data-act="open-import">${hk('importBtn')}</button>`}</div>` : ''}
     <p class="faint plan-foot">${hk('foot')}</p>`;
 }
 // ข้อความส่งกลุ่ม LINE แม่บ้าน: วันนี้ พรุ่งนี้ และวันถัดไป (3 วัน) ตามที่เจ้าของขอ — สั้นพอให้อ่านจบในแชท
