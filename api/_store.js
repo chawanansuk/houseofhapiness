@@ -351,6 +351,21 @@ function createStore(query, opts) {
       return { ok: true, changed: r.rowCount == null ? 1 : r.rowCount };
     },
 
+    // รวมรายการซ้ำ: ช่องเงินของรายการที่เก็บไว้ที่ยังว่าง ให้รับค่าจากรายการซ้ำที่ถูกยกเลิกไปแล้ว
+    // คิดฝั่งเซิร์ฟเวอร์เพราะพนักงานมองไม่เห็นและส่งยอดเงินเองไม่ได้ — ค่ามาจากรายการเดิมเท่านั้น ไม่รับตัวเลขจากผู้กด
+    // คืนเฉพาะช่องที่ต้องเติม (ไม่เขียนเอง) ให้ผู้เรียกรวมเข้า updateBooking ครั้งเดียว จะได้สำเร็จหรือล้มพร้อมกับการย้ายห้อง
+    async mergeMoney(keepId, dropId) {
+      await ensureSchema();
+      const get = async (id) => (await query("SELECT id, status, note, amount, paid, pay_status FROM bookings WHERE id = $1", [str(id)])).rows[0];
+      const keep = await get(keepId), drop = await get(dropId);
+      if (!keep || !drop || str(keep.id) === str(drop.id)) return {};
+      // ต้องเป็นรายการที่ถูกยกเลิกเพราะซ้ำกับรายการนี้จริง — กันการดึงยอดเงินจากรายการอื่นที่ไม่เกี่ยว
+      if (!INACTIVE_RE.test(str(drop.status)) || !str(drop.note).includes("รายการซ้ำของ #" + str(keep.id))) return {};
+      const out = {};
+      for (const k of ["amount", "paid", "pay_status"]) if (!str(keep[k]) && str(drop[k])) out[k] = str(drop[k]);
+      return out;
+    },
+
     async setRoomClean(room, clean, note, actor) {
       await ensureSchema();
       const r = note === undefined

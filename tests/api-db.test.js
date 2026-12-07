@@ -120,6 +120,33 @@ const d = (off) => new Date(Date.now() + off * 86400000).toISOString().slice(0, 
   assert.equal(seenByStaff.paid, "", "พนักงานต้องไม่เห็นยอดที่รับแล้ว");
   assert.equal(seenByStaff.pay_status, "", "พนักงานต้องไม่เห็นสถานะการชำระ");
 
+  // 11.5) พนักงานกดรวมรายการซ้ำ: ส่งยอดเงินเองไม่ได้ แต่ยอดที่รับแล้วของรายการที่ถูกยกเลิกต้องตามเข้ารายการที่เก็บไว้
+  r = await call(update, { method: "POST", headers: admin, body: { action: "add", id: "BDC-8300000001", source: "Booking.com", name: "Merge Guest", checkin: d(40), checkout: d(42), status: "ยืนยันแล้ว" } });
+  assert.equal(r.code, 200);
+  r = await call(update, { method: "POST", headers: admin, body: { action: "add", source: "จองตรง", name: "merge guest", checkin: d(40), checkout: d(42), room_no: "713", status: "ยืนยันแล้ว", paid: "800", pay_status: "มัดจำ" } });
+  assert.equal(r.code, 200);
+  const mDrop = r.body.id;
+  // ยังไม่ได้ยกเลิกตัวซ้ำ → merge_from ต้องไม่ดึงยอดเงินจากรายการที่ยังใช้งานอยู่
+  r = await call(update, { method: "POST", headers: staff, body: { action: "update", id: "BDC-8300000001", merge_from: mDrop, fields: { note: "ลองก่อนยกเลิก" } } });
+  assert.equal(r.code, 200);
+  r = await call(data, { headers: admin });
+  assert.equal(r.body.bookings.find((x) => x.id === "BDC-8300000001").paid, "", "รายการที่ยังไม่ถูกยกเลิกเพราะซ้ำ ต้องไม่ถูกดึงยอดเงิน");
+  r = await call(update, { method: "POST", headers: staff, body: { action: "update", id: mDrop, fields: { status: "ยกเลิก", note: "รายการซ้ำของ #BDC-8300000001 (รวมแล้ว)" } } });
+  assert.equal(r.code, 200);
+  r = await call(update, { method: "POST", headers: staff, body: { action: "update", id: "BDC-8300000001", merge_from: mDrop, fields: { room_no: "713", note: "รวมกับรายการซ้ำ #" + mDrop, paid: "99999" } } });
+  assert.equal(r.code, 200); assert.equal(r.body.saved, true);
+  r = await call(data, { headers: admin });
+  const mKeep = r.body.bookings.find((x) => x.id === "BDC-8300000001");
+  assert.equal(mKeep.room_no, "713", "พนักงานรวมแล้วรายการ Booking.com ต้องได้ห้อง");
+  assert.equal(mKeep.paid, "800", "ยอดที่รับแล้วต้องตามมาจากรายการที่ยกเลิก ไม่ใช่ตัวเลขที่พนักงานส่งมา");
+  assert.equal(mKeep.pay_status, "มัดจำ", "สถานะการชำระต้องตามมาด้วย");
+  // รายการที่ไม่ได้ถูกยกเลิกเพราะซ้ำกับรายการนี้ → ดึงยอดเงินไม่ได้
+  r = await call(update, { method: "POST", headers: admin, body: { action: "add", id: "BDC-8300000002", source: "Booking.com", name: "Other Guest", checkin: d(44), checkout: d(46), status: "ยืนยันแล้ว" } });
+  r = await call(update, { method: "POST", headers: staff, body: { action: "update", id: "BDC-8300000002", merge_from: mDrop, fields: { note: "x" } } });
+  assert.equal(r.code, 200);
+  r = await call(data, { headers: admin });
+  assert.equal(r.body.bookings.find((x) => x.id === "BDC-8300000002").paid, "", "ห้ามดึงยอดเงินจากรายการซ้ำของคนอื่น");
+
   // 12) ชีตช้า/ค้าง ต้องไม่หน่วง /api/data (ซิงก์ทำเบื้องหลัง)
   process.env.SHEET_WEBAPP_URL = "https://sheet.slow/exec";
   process.env.SHEET_TOKEN = "t";
