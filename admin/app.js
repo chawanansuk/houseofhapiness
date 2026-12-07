@@ -616,7 +616,7 @@ function renderNav(){
   const nav = $('navOrdCnt'); if(nav) nav.classList.toggle('late', late && !!todo.length);
   const ob = $('tabOrdB'); if(ob){ ob.textContent = todo.length; ob.classList.toggle('hide', !todo.length); ob.classList.toggle('warn', !late); }
   const cb = $('tabBookB'); if(cb){ const n = q.pending.length + q.needsInfoRecent.length; cb.textContent = n; cb.classList.toggle('hide', !n); }
-  $('userRole').textContent = isStaff() ? 'พนักงาน · ไม่เห็นการเงิน' : 'เจ้าของ · เห็นทุกเมนู';
+  $('userRole').textContent = isStaff() ? 'เจ้าหน้าที่' : 'เจ้าของ · เห็นทุกเมนู';
   $('userAvatar').textContent = isStaff() ? 'S' : 'H';
   const dark = document.documentElement.dataset.theme==='dark';
   $('themeLbl').textContent = dark ? 'สว่าง' : 'มืด';

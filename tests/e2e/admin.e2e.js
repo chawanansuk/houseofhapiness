@@ -396,6 +396,7 @@ const server = http.createServer((req, res) => {
   check("หน้าล็อกอิน: ปุ่มตาสลับแสดง/ซ่อนรหัสผ่าน", (await stf.getAttribute("#passInput", "type")) === "text");
   await login(stf, "staffpass");
   check("พนักงาน: เมนูรายรับ-รายจ่ายถูกซ่อน", await stf.locator('.nav a[data-view="money"].hide').count() === 1);
+  check("พนักงาน: ป้ายบทบาทเขียนว่า เจ้าหน้าที่ เท่านั้น (ไม่พูดเรื่องการเงิน)", (await stf.locator("#userRole").textContent()) === "เจ้าหน้าที่");
   check("พนักงาน: ไม่เห็น tile ค้างชำระ แต่เห็นออเดอร์รูมเซอร์วิส (ต้องส่งของ/รับเงินสด)", await stf.locator('#tiles [data-act="unpaid"]').count() === 0 && await stf.locator("#ordersCard .od-row").count() >= 1);
   await stf.evaluate(() => { location.hash = "#money"; });
   await stf.waitForTimeout(400);
