@@ -1067,3 +1067,12 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
   .tl-foot p{margin:8px 0 0;font-size:11.5px;color:var(--ink-3);line-height:1.5}
   .tl-foot p .ic{width:13px;height:13px;vertical-align:-2px}
 }
+
+/* ══ แผนแม่บ้านบนมือถือ: ให้ที่กับรายการ (ธ.ค. 2569) ══
+   หัวหน้าจอเคยติดอยู่ด้านบนตลอดพร้อมช่องค้นหา กินจอราว 1 ใน 4 ตอนเลื่อนอ่านรายวัน — หน้านี้ไม่ได้ใช้ค้นหา
+   จึงเหลือหัวบรรทัดเดียวและเลื่อนหายไปพร้อมเนื้อหา · คำเตือนเรื่องการจองไม่มีวันที่ย้ายไปอยู่ใต้รายการ */
+@media screen and (max-width:600px){
+  body[data-view="plan"] .vhead{position:static}
+  body[data-view="plan"] .vhead .search{display:none}
+  .plan-warn{margin-top:10px}
+}
