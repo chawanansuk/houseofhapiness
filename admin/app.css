@@ -256,7 +256,7 @@ ul{margin:0;padding:0;list-style:none}
 
 /* month strip (single-series bars) */
 .mstat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.mstat div{padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line-soft)}
+.mstat > div{padding:10px 12px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line-soft)}
 .mstat .v{font-size:22px;font-weight:600;line-height:1.1}
 .mstat .l{font-size:var(--fs-xs);color:var(--ink-2);margin-top:3px}
 .spark{display:flex;align-items:flex-end;gap:2px;height:56px;margin-top:14px;padding-top:6px;border-top:1px solid var(--line-soft)}
@@ -684,7 +684,7 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 @media print{
   :root{color-scheme:light}
   body{background:#fff;color:#000}
-  .sidebar,.tabbar,.vhead .search,#newBtn,#syncChip,.offline-bar,.tile .go,.btn,.toast,.assign-bar,.backdrop,.sheet,#todayNotes,.q-acts,.card-h .sub{display:none!important}
+  .sidebar,.tabbar,.vhead .search,#newBtn,#syncChip,.offline-bar,.tile .go,.btn,.toast,.assign-bar,.backdrop,.sheet,#todayNotes,#todayHints,.q-more,.q-acts,.card-h .sub{display:none!important}
   .app{display:block}
   .vhead{position:static;background:none;backdrop-filter:none;border-bottom:2px solid #000;padding:0 0 8px}
   .vbody{padding:12px 0}
@@ -875,3 +875,57 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 @media (max-width:900px){
   .tiles .tile:last-child:nth-child(odd){grid-column:1 / -1}
 }
+
+/* ══ หน้า "วันนี้" อ่านง่ายขึ้น (ธ.ค. 2569) ══
+   งานของหน้านี้: เปิดมาแล้วรู้ทันทีว่าวันนี้ใครเข้า ใครออก ห้องไหน และกดทำต่อได้เลย */
+/* ชื่อช่องสรุปยาว ๆ ไม่ทับลูกศรมุมขวา */
+.tile .lbl{padding-right:20px}
+/* ปุ่ม "ดูอีก N รายการ" ท้ายกลุ่มที่ถูกย่อ */
+.q-more{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:44px;padding:8px 18px;border-top:1px solid var(--line-soft);font-size:var(--fs-sm);font-weight:600;color:var(--brand)}
+.q-more:hover{background:var(--surface-2)}
+.q-more .ic{width:16px;height:16px}
+/* คำแนะนำที่ไม่ด่วน อยู่ใต้คิวงาน */
+#todayHints:empty{display:none}
+#todayHints .notebox2{margin:0}
+#todayHints .notebox2 + .notebox2{margin-top:10px}
+
+@media (max-width:900px){
+  /* ช่องสรุป: ชื่ออยู่ซ้าย ตัวเลขอยู่ขวา สูงราวครึ่งหนึ่งของเดิม — คิวงานขึ้นมาอยู่ในจอแรก */
+  #tiles .tile{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"lbl val" "hint val";align-items:center;column-gap:10px;row-gap:0;padding:10px 12px;min-height:52px}
+  #tiles .tile .lbl{grid-area:lbl;padding-right:0;font-size:var(--fs-sm);line-height:1.3;align-items:flex-start}
+  #tiles .tile .lbl .dot{margin-top:5px}
+  #tiles .tile .val{grid-area:val;margin:0;font-size:26px}
+  #tiles .tile .hint{grid-area:hint;margin:1px 0 0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #tiles .tile.zero .hint,#tiles .tile[data-k="dep"] .hint,#tiles .tile[data-k="pend"] .hint,#tiles .tile[data-k="info"] .hint,#tiles .tile[data-k="dirty"] .hint{display:none}
+  #tiles .tile .go{display:none}
+
+  /* ลำดับการ์ดบนมือถือ: คิวงาน → แม่บ้าน → รูมเซอร์วิส → คำแนะนำ → ภาพรวม (เดิมแม่บ้านอยู่ล่างสุดของหน้า) */
+  #view-today .grid-2{margin-top:14px!important;gap:14px}
+  #view-today .grid-2 > .stack{display:contents}
+  #view-today .grid-2 > .stack > *{order:5}
+  #view-today #queue{order:1}
+  #view-today #g-dirty{order:2}
+  #view-today #ordersCard{order:3}
+  #view-today #todayHints{order:4}
+
+  /* หัวการ์ด: ชื่อกับปุ่มอยู่บรรทัดแรก คำอธิบายลงบรรทัดถัดไป ไม่เบียดเป็น 3 คอลัมน์ */
+  #view-today .card-h{flex-wrap:wrap;row-gap:2px}
+  #view-today .card-h h2{white-space:nowrap}
+  #view-today .card-h .sub{order:9;flex-basis:100%}
+
+  /* แถวที่มีปุ่มเดียว: ปุ่มอยู่ขวาของชื่อ */
+  .q-row.q-one{grid-template-columns:auto minmax(0,1fr) auto}
+  .q-row.q-one .q-acts{grid-column:auto}
+  .q-row.q-one .q-name .nm{white-space:normal}
+  /* ปุ่มในแถวแบบนี้ไม่ต้องมีไอคอน ข้อความสั้นพอและได้ที่ให้ชื่อแขกเพิ่ม */
+  .q-row.q-one .q-acts .btn .ic{display:none}
+  .q-row.q-one .q-meta{gap:2px 10px}
+  /* หัวการ์ดแม่บ้านมี 3 ปุ่ม: ตัดลูกศรกับระยะขอบ ให้อยู่บรรทัดเดียวกับชื่อการ์ด */
+  #g-dirty .card-h{gap:4px}
+  #g-dirty .card-h .btn{padding-inline:8px}
+  #g-dirty .card-h .btn .ic[data-ic="arrow"],#g-dirty .card-h [data-go="plan"] .ic{display:none}
+}
+.nw{white-space:nowrap}
+.q-meta .q-when{color:var(--arr-ink);font-weight:600}
+.q-meta .q-id{color:var(--ink);font-size:var(--fs-sm);letter-spacing:.02em}
+.q-row .q-name .nm{color:var(--ink)}

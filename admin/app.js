@@ -37,6 +37,7 @@ const ICONS = {
   logout:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>',
   chevL:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 6-6 6 6 6"/></svg>',
   chevR:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>',
+  chevU:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 15 6-6 6 6"/></svg>',
   chevD:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>',
   x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>',
   check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5L20 7"/></svg>',
@@ -245,6 +246,8 @@ function todayQueue(){
   return { arrivals, departures, pending, needsInfo, needsInfoRecent, unassigned, unassignedAll, dirty, overdue, late, lateOlder: lateAll.length - late.length };
 }
 const LATE_WINDOW = 7, NEEDS_INFO_WINDOW = 7;
+// จำนวนแถวที่โชว์ก่อนกด "ดูอีก" ของแต่ละกลุ่มในคิวงาน (เช็คอิน/เช็คเอาต์วันนี้ไม่ย่อ — ต้องเห็นครบ)
+const Q_LIMIT = { 'g-late': 3, 'g-un': 4, 'g-msg': 3, 'g-mailcancel': 3, 'g-info': 3 };
 function monthStats(ym){
   const dim = daysInMonth(ym), y = ym.slice(0,4), m = ym.slice(5,7);
   let nights = 0; const perDay = [];
@@ -596,7 +599,9 @@ function renderNav(){
   paintHkLabels();
   document.body.classList.toggle('staff-mode', isStaff());
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hide', isStaff()));
-  const tasks = q.arrivals.length + q.departures.length + q.pending.length + q.needsInfoRecent.length + q.dirty.length + q.overdue.length + q.late.length;
+  // ป้ายแดงของ "วันนี้" = งานที่ทำจบได้วันนี้ ไม่รวม "รอเติมข้อมูล" (มีป้ายของตัวเองที่แท็บรายการจอง)
+  // เดิมรวมกัน ป้ายเลยค้างที่ 30 กว่าทุกวันจนไม่มีใครมอง
+  const tasks = q.arrivals.length + q.departures.length + q.pending.length + q.dirty.length + q.overdue.length + q.late.length;
   const set = (id, n, hot) => { const el = $(id); if(!el) return; el.textContent = n||''; el.classList.toggle('hot', !!hot && !!n); };
   set('navTodayCnt', tasks, true);
   set('navBookCnt', q.pending.length + q.needsInfoRecent.length, false);
@@ -641,9 +646,21 @@ function render(){
 /* ---------- TODAY ---------- */
 function bookingRow(b, acts, opts={}){
   const r = String(b.room_no||'').trim() ? roomOf(b.room_no) : null;
-  const roomCell = String(b.room_no||'').trim() ? `<div class="q-room ${r&&r.twin?'twin':''}">${esc(roomLabel(b.room_no))}</div>` : `<div class="q-room none">ยังไม่<br>จัดห้อง</div>`;
+  const roomCell = String(b.room_no||'').trim() ? `<div class="q-room ${r&&r.twin?'twin':''}">${esc(roomLabel(b.room_no))}</div>` : `<div class="q-room none">${opts.chip || 'ยังไม่<br>จัดห้อง'}</div>`;
   const meta = [];
-  meta.push(`<span>${ic('calendar')}${fmtD(b.checkin)} – ${fmtD(effCheckout(b))} · ${isYMD(b.checkout)?nightsOf(b)+' คืน':'ไม่ทราบวันออก'}</span>`);
+  // ช่วงพัก: ในกลุ่ม "เช็คอินวันนี้/เช็คเอาต์วันนี้" วันของวันนี้รู้อยู่แล้ว บอกแค่ส่วนที่ต้องใช้ (กี่คืน ออกวันไหน) ให้อ่านจบในบรรทัดเดียว
+  // ไม่มีวันออก: ไม่แต่งวันออกเป็น "วันถัดไป" ให้ดูเหมือนรู้ · ไม่มีทั้งสองวัน: บอกตรง ๆ
+  const hasIn = isYMD(b.checkin), hasOut = isYMD(b.checkout), nTxt = hasOut ? nightsOf(b) + ' คืน' : 'ไม่ทราบวันออก';
+  const stay = !hasIn ? 'ยังไม่มีวันเข้า-ออก'
+    : !hasOut ? `เข้า ${fmtD(b.checkin)} · ไม่ทราบวันออก`
+    : opts.short === 'arr' ? `${nTxt} · ออก ${fmtD(b.checkout)}`
+    : opts.short === 'dep' ? `เข้า ${fmtD(b.checkin)} · ${nTxt}`
+    : `${fmtD(b.checkin)} – ${fmtD(b.checkout)} · ${nTxt}`;
+  // รายการที่ยังไม่มีชื่อ (กลุ่มรอเติมข้อมูล): เลขจองคือสิ่งที่ต้องเอาไปค้นใน Pulse — แยกเป็นบรรทัดของตัวเอง ตัวเลขอ่านง่าย ไม่ปนกับคำว่า "ไม่มีชื่อ"
+  const noName = !!opts.chip && !String(b.name||'').trim();
+  if(noName) meta.push(`<span class="mono q-id">#${esc(String(b.id).replace(/^BDC-/, ''))}</span>`);
+  if(opts.when) meta.push(`<span class="q-when">${esc(opts.when)}</span>`);
+  meta.push(`<span>${ic('calendar')}${stay}</span>`);
   if(String(b.guests||'').trim()) meta.push(`<span>${ic('users')}${esc(b.guests)} คน</span>`);
   if(roomsCount(b) > 1) meta.push(`<span>× ${roomsCount(b)} ห้อง</span>`);
   if(String(b.phone||'').trim()) meta.push(`<span>${ic('phone')}${esc(b.phone)}</span>`);
@@ -653,11 +670,14 @@ function bookingRow(b, acts, opts={}){
   if(req) meta.push(reqBadge(b));
   const flag = active(b) && !isCheckedOut(b) ? otaFlag(b) : '';
   if(flag) meta.push(`<span class="req ota-flag">⚠ ${flag}</span>`);
-  const nt = noteWithoutReq(b);
+  // โน้ตในแถว: ตัดคำเตือนของตัวแกะอีเมลออก (หัวกลุ่ม "รอเติมข้อมูล" บอกอยู่แล้ว ซ้ำทุกแถวมีแต่ทำให้อ่านยาก)
+  const nt = stripWarn(noteWithoutReq(b));
   if(nt && opts.note) meta.push(`<span title="${esc(nt)}">${ic('note')}${esc(nt.length>44?nt.slice(0,44)+'…':nt)}</span>`);
-  return `<div class="q-row" data-act="open-booking" data-id="${esc(b.id)}">
+  // แถวที่มีปุ่มเดียว: บนมือถือวางปุ่มไว้ขวาของชื่อ ไม่ต้องขึ้นบรรทัดใหม่ (แถวเตี้ยลงเกือบครึ่ง)
+  const one = (String(acts).match(/<button/g) || []).length === 1 && !/class="pill|class="faint/.test(String(acts));
+  return `<div class="q-row${one ? ' q-one' : ''}" data-act="open-booking" data-id="${esc(b.id)}">
     ${roomCell}
-    <div style="min-width:0"><div class="q-name"><span class="nm">${esc(displayName(b))}</span>${srcMark(b)}${opts.pill?statusPill(b.status):''}</div><div class="q-meta">${meta.join('')}</div></div>
+    <div style="min-width:0"><div class="q-name"><span class="nm">${noName ? 'ยังไม่มีชื่อ' : esc(displayName(b))}</span>${srcMark(b)}${opts.pill?statusPill(b.status):''}</div><div class="q-meta">${meta.join('')}</div></div>
     <div class="q-acts">${acts}</div></div>`;
 }
 function renderToday(){
@@ -667,26 +687,41 @@ function renderToday(){
     ['arr','เช็คอินวันนี้', q.arrivals.length, q.arrivals.filter(b=>!String(b.room_no||'').trim()).length ? `${q.arrivals.filter(b=>!String(b.room_no||'').trim()).length} ยังไม่จัดห้อง` : (q.arrivals.length?'จัดห้องครบแล้ว':'ไม่มีแขกเข้า'), '#g-arr'],
     ['dep','เช็คเอาต์วันนี้', q.departures.length, q.departures.length ? 'ห้องจะเข้าคิวทำความสะอาด' : 'ไม่มีแขกออก', '#g-dep'],
     ['pend','รอยืนยัน', q.pending.length, q.pending.length ? `ใกล้สุด ${relDay(q.pending.map(b=>b.checkin).filter(isYMD).sort()[0]) || '—'}` : 'ไม่มีค้าง', '#g-pend'],
-    ['info','รอเติมข้อมูล / รอจัดห้อง', q.needsInfoRecent.length + q.unassigned.length, q.needsInfoRecent.length ? `${q.needsInfoRecent.length} ใหม่ใน ${NEEDS_INFO_WINDOW} วัน · ค้างทั้งหมด ${q.needsInfo.length}` : (q.unassigned.length?`ใกล้สุด ${relDay(q.unassigned[0].checkin)}`:(q.needsInfo.length?`ค้างเก่า ${q.needsInfo.length} รายการ`:'ครบแล้ว')), q.needsInfoRecent.length || !q.unassigned.length ? '#g-info' : '#g-un'],
+    ['info','รอเติมข้อมูล / <span class="nw">รอจัดห้อง</span>', q.needsInfoRecent.length + q.unassigned.length, q.needsInfoRecent.length ? `${q.needsInfoRecent.length} ใหม่ใน ${NEEDS_INFO_WINDOW} วัน · ค้างทั้งหมด ${q.needsInfo.length}` : (q.unassigned.length?`ใกล้สุด ${relDay(q.unassigned[0].checkin)}`:(q.needsInfo.length?`ค้างเก่า ${q.needsInfo.length} รายการ`:'ครบแล้ว')), q.needsInfoRecent.length || !q.unassigned.length ? '#g-info' : '#g-un'],
     ['dirty','รอทำความสะอาด', q.dirty.length, q.dirty.some(r=>roomState(r.no).arriving) ? 'มีห้องที่แขกจะเข้าวันนี้' : (q.dirty.length?'ยังไม่ด่วน':'สะอาดหมด'), '#g-dirty'],
     ...(isStaff() ? [] : [['pay','ค้างชำระ', unpaidList().length, unpaidList().length ? `รวม ฿${baht(unpaidList().reduce((s,b)=>s+Math.max(0,bahtNum(b.amount)-bahtNum(b.paid)),0))}` : 'รับครบทุกราย', 'unpaid']]),
   ];
-  $('tiles').innerHTML = tiles.map(([cls,lbl,n,hint,anchor]) => `<button class="tile ${n?'hot':'zero'}" ${anchor==='unpaid' ? 'data-act="unpaid"' : `data-act="scroll" data-to="${anchor}"`}><span class="lbl"><i class="dot ${cls}"></i>${lbl}</span><span class="val">${n}</span><span class="hint">${hint}</span><span class="go">${ic('arrow')}</span></button>`).join('');
+  $('tiles').innerHTML = tiles.map(([cls,lbl,n,hint,anchor]) => `<button class="tile ${n?'hot':'zero'}" data-k="${cls}" ${anchor==='unpaid' ? 'data-act="unpaid"' : `data-act="scroll" data-to="${anchor}"`}><span class="lbl"><i class="dot ${cls}"></i><span>${lbl}</span></span><span class="val">${n}</span><span class="hint">${hint}</span><span class="go">${ic('arrow')}</span></button>`).join('');
 
   // แบนเนอร์สั้น ๆ: โหมดตัวอย่าง / เตือนนำเข้าไฟล์ Booking รายสัปดาห์
   const notes = [];
   if (DATA.demo) notes.push(`<div class="notebox2">โหมดตัวอย่าง — ข้อมูลจำลอง แก้อะไรจะเห็นผลชั่วคราวแต่ไม่บันทึกจริง</div>`);
   // ฐานข้อมูลต่อไม่ได้: ที่เห็นคือข้อมูลสำรองจากชีต (ไม่มีห้องที่จัด/สถานะเช็คอิน) และการแก้ไขจะบันทึกไม่ได้
   if (DATA.sources && DATA.sources.dbDown) notes.push(`<div class="notebox2 alert" role="alert"><b>ฐานข้อมูลต่อไม่ได้ชั่วคราว</b> ข้อมูลที่เห็นเป็นชุดสำรอง อาจไม่มีห้องที่จัดไว้หรือสถานะเช็คอิน และการแก้ไขจะยังไม่ถูกบันทึก รอสักครู่แล้วกดรีเฟรช <button data-act="refresh">รีเฟรช</button></div>`);
+  // คำแนะนำที่ไม่ด่วน (นำเข้าไฟล์รายสัปดาห์ · สรุปการใช้งานของทีม) ไปอยู่ใต้คิวงาน — จอแรกของมือถือเก็บไว้ให้งานของวันนี้
+  const hints = [];
   const li = localStorage.getItem(LAST_IMPORT);
-  if (!DATA.demo && (!isYMD(li) || diffDays(li, TODAY) >= 7)) notes.push(`<div class="notebox2 plain">📄 ${esc(lastImportLabel())} — แนะนำนำเข้าไฟล์จาก Booking.com Extranet สัปดาห์ละครั้ง เพื่อเติมชื่อ/วันที่/ยอดที่อีเมลไม่บอก <button data-act="open-import">นำเข้าเลย</button></div>`);
+  if (!DATA.demo && (!isYMD(li) || diffDays(li, TODAY) >= 7)) hints.push(`<div class="notebox2 plain">📄 ${esc(lastImportLabel())} — แนะนำนำเข้าไฟล์จาก Booking.com Extranet สัปดาห์ละครั้ง เพื่อเติมชื่อ/วันที่/ยอดที่อีเมลไม่บอก <button data-act="open-import">นำเข้าเลย</button></div>`);
   if (DATA.sources && DATA.sources.sheet === false && !DATA.sources.db) notes.push(`<div class="notebox2">เชื่อมต่อชีตไม่ได้ (${esc(DATA.sources.sheetError||'')}) — ข้อมูลที่เห็นอาจไม่ใช่ล่าสุด</div>`);
-  const tn = teamNote(); if (tn) notes.push(tn);
+  const tn = teamNote(); if (tn) hints.push(tn);
   $('todayNotes').innerHTML = notes.join('');
+  $('todayHints').innerHTML = hints.join('');
 
   const groups = [];
-  const g = (id, title, items, empty, n, sub) => groups.push(`<div class="q-group" id="${id}"><div class="q-head"><span class="q-title">${title}</span><span class="n">${n == null ? items.length : n}</span>${sub || ''}</div>${items.length ? items.join('') : `<div class="q-empty">${ic('checkCircle')}${empty}</div>`}</div>`);
+  // กลุ่มที่ไม่ใช่งานของวันนี้โดยตรงโชว์แค่ไม่กี่แถวแรก ที่เหลือกด "ดูอีก N รายการ" — เดิมกลุ่มรอเติมข้อมูล 27 แถว
+  // ยาว 5 หน้าจอมือถือ ดันการ์ดแม่บ้านกับรูมเซอร์วิสลงไปจนไม่มีใครเลื่อนถึง
+  state.qOpen = state.qOpen || {};
+  const g = (id, title, items, empty, n, sub, tail) => {
+    const lim = Q_LIMIT[id], long = lim && items.length > lim + 1, open = !!state.qOpen[id];
+    const shown = long && !open ? items.slice(0, lim) : items;
+    const more = long ? `<button class="q-more" data-act="q-more" data-g="${id}" aria-expanded="${open}">${open ? 'ย่อรายการ' : `ดูอีก ${items.length - lim} รายการ`}${ic(open ? 'chevU' : 'chevD')}</button>` : '';
+    groups.push(`<div class="q-group" id="${id}"><div class="q-head"><span class="q-title">${title}</span><span class="n">${n == null ? items.length : n}</span>${sub || ''}</div>${items.length ? shown.join('') + more : (tail ? '' : `<div class="q-empty">${ic('checkCircle')}${empty}</div>`)}${tail || ''}</div>`);
+  };
   if(q.overdue.length) g('g-over','เลยวันเช็คเอาต์ — ยังไม่ได้กดเช็คเอาต์', q.overdue.map(b => bookingRow(b, `<button class="btn sm primary" data-act="checkout" data-id="${esc(b.id)}">เช็คเอาต์</button>`)), '');
+  g('g-arr','เช็คอินวันนี้', q.arrivals.map(b => bookingRow(b, String(b.room_no||'').trim()
+      ? (CLEAN[b.room_no]==='dirty' ? `<span class="pill dirty">ห้องยังไม่สะอาด</span><button class="btn sm" data-act="clean-checkin" data-id="${esc(b.id)}" title="ยืนยันว่าห้องทำความสะอาดเสร็จแล้ว แล้วเช็คอินแขกในครั้งเดียว">${ic('check')}สะอาดแล้ว + เช็คอิน</button>` :`<button class="btn sm primary" data-act="checkin" data-id="${esc(b.id)}">${ic('login')}เช็คอิน</button>`)
+      : `<button class="btn sm warn" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`, {note:true, short:'arr'})), 'ไม่มีแขกเข้าวันนี้');
+  g('g-dep','เช็คเอาต์วันนี้', q.departures.map(b => bookingRow(b, `<button class="btn sm primary" data-act="checkout" data-id="${esc(b.id)}">เช็คเอาต์</button>`, {note:true, short:'dep'})), 'ไม่มีแขกออกวันนี้');
   // เลยวันเข้าแล้ว ยังไม่เช็คอิน: ยังอยู่ในช่วงพัก → เช็คอิน/ไม่มา · พ้นวันออกแล้ว → พักแล้ว/ไม่มา
   const oldLate = q.lateOlder ? (isStaff()
     ? `<span class="q-sub">เก่ากว่า ${LATE_WINDOW} วันอีก ${q.lateOlder} รายการ · ดูในรายการจอง</span>`
@@ -698,22 +733,20 @@ function renderToday(){
       : `<button class="btn sm" data-act="stayed" data-id="${esc(b.id)}" title="แขกมาพักจริงแต่ลืมกดเช็คอิน/เช็คเอาต์">${ic('check')}พักแล้ว</button>`;
     return bookingRow(b, `<span class="pill pend plain">เข้า ${esc(relDay(b.checkin))}</span>${main}<button class="btn sm ghost" data-act="noshow" data-id="${esc(b.id)}" data-label="ไม่มา">ไม่มา</button>`, {note:true, pill:true});
   }), `ไม่มีรายการใน ${LATE_WINDOW} วันล่าสุด`, q.late.length, oldLate);
-  g('g-arr','เช็คอินวันนี้', q.arrivals.map(b => bookingRow(b, String(b.room_no||'').trim()
-      ? (CLEAN[b.room_no]==='dirty' ? `<span class="pill dirty">ห้องยังไม่สะอาด</span><button class="btn sm" data-act="clean-checkin" data-id="${esc(b.id)}" title="ยืนยันว่าห้องทำความสะอาดเสร็จแล้ว แล้วเช็คอินแขกในครั้งเดียว">${ic('check')}สะอาดแล้ว + เช็คอิน</button>` :`<button class="btn sm primary" data-act="checkin" data-id="${esc(b.id)}">${ic('login')}เช็คอิน</button>`)
-      : `<button class="btn sm warn" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`, {note:true})), 'ไม่มีแขกเข้าวันนี้');
-  g('g-dep','เช็คเอาต์วันนี้', q.departures.map(b => bookingRow(b, `<button class="btn sm primary" data-act="checkout" data-id="${esc(b.id)}">เช็คเอาต์</button>`, {note:true})), 'ไม่มีแขกออกวันนี้');
-  g('g-pend','รอยืนยัน', q.pending.slice().sort((a,b)=>String(a.checkin)<String(b.checkin)?-1:1).map(b => bookingRow(b, `<button class="btn sm ghost" data-act="msg" data-id="${esc(b.id)}" aria-label="ข้อความยืนยัน">${ic('message')}</button><button class="btn sm good" data-act="confirm-open" data-id="${esc(b.id)}">${ic('check')}ยืนยัน</button>`, {amount:true, note:true})), 'ไม่มีรายการรอยืนยัน');
-  g('g-msg','ข้อความถึงแขก (ก่อนวันเข้าพัก · ขอบคุณหลังเช็คเอาต์)', guestMsgQueue().map(({b, kind}) => { const sent = isMsgSent(b, kind); return bookingRow(b, `<span class="pill ${kind==='pre'?'arr':'done'} plain">${GUEST_MSG[kind].tag}</span><button class="btn sm ${sent?'ghost':'primary'}" data-act="guest-msg" data-kind="${kind}" data-id="${esc(b.id)}">${sent ? `${ic('check')}ส่งแล้ว` : `${ic('message')}เขียนข้อความ`}</button>`); }), 'ไม่มีข้อความที่ต้องส่งวันนี้');
-  g('g-un','รอจัดห้อง (ยืนยันแล้ว · วันถัดไป)', q.unassigned.map(b => bookingRow(b, `<span class="faint" style="font-size:12px">${relDay(b.checkin)}</span><button class="btn sm" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`)), 'จัดห้องครบทุกรายการ');
+  if(q.pending.length) g('g-pend','รอยืนยัน', q.pending.slice().sort((a,b)=>String(a.checkin)<String(b.checkin)?-1:1).map(b => bookingRow(b, `<button class="btn sm ghost" data-act="msg" data-id="${esc(b.id)}" aria-label="ข้อความยืนยัน">${ic('message')}</button><button class="btn sm good" data-act="confirm-open" data-id="${esc(b.id)}">${ic('check')}ยืนยัน</button>`, {amount:true, note:true})), 'ไม่มีรายการรอยืนยัน');
+  if(q.unassigned.length) g('g-un','รอจัดห้อง (ยืนยันแล้ว · วันถัดไป)', q.unassigned.map(b => bookingRow(b, `<button class="btn sm" data-act="assign" data-id="${esc(b.id)}">${ic('move')}จัดห้อง</button>`, {when: relDay(b.checkin)})), 'จัดห้องครบทุกรายการ');
+  const gm = guestMsgQueue();
+  if(gm.length) g('g-msg','ข้อความถึงแขก (ก่อนวันเข้าพัก · ขอบคุณหลังเช็คเอาต์)', gm.map(({b, kind}) => { const sent = isMsgSent(b, kind); return bookingRow(b, `<span class="pill ${kind==='pre'?'arr':'done'} plain">${GUEST_MSG[kind].tag}</span><button class="btn sm ${sent?'ghost':'primary'}" data-act="guest-msg" data-kind="${kind}" data-id="${esc(b.id)}">${sent ? `${ic('check')}ส่งแล้ว` : `${ic('message')}เขียนข้อความ`}</button>`); }), 'ไม่มีข้อความที่ต้องส่งวันนี้');
   // ยกเลิกจากอีเมล Booking.com ใน 2 วันล่าสุด: ทีมต้องรู้ว่าห้องไหนว่างกลับมา และเลิกเตรียมห้องให้แขกคนนั้น
   const mc = mailCancelled();
   if(mc.length) g('g-mailcancel', `Booking.com แจ้งยกเลิก <span class="faint" style="font-weight:400">· ${MAIL_CANCEL_WINDOW} วันล่าสุด · ห้องว่างกลับมาแล้ว</span>`, mc.map(b => bookingRow(b, `<span class="pill cancel">ยกเลิกแล้ว</span>`, {note:true})), '');
   // รอเติมข้อมูล: แสดงเฉพาะที่เข้ามาใน 7 วัน + แถวสรุปรายการเก่า (นำเข้าไฟล์ Extranet / เก็บถาวร)
   const infoOld = q.needsInfo.length - q.needsInfoRecent.length;
-  const infoRows = q.needsInfoRecent.map(b => bookingRow(b, `<button class="btn sm soft" data-act="edit" data-id="${esc(b.id)}">${ic('edit')}เติมข้อมูล</button>`, {note:true, pill:true}));
-  if (infoOld) infoRows.push(`<div class="q-row info-old"><div class="q-room none">${infoOld}</div><div style="min-width:0"><div class="q-name"><span class="nm">รายการเก่าที่ยังไม่มีข้อมูลครบ ${infoOld} รายการ</span></div><div class="q-meta"><span>เว็บจะบอกแขกว่า "ขอเช็คห้องว่างก่อน" ทุกช่วงวันจนกว่าจะเคลียร์รายการไม่มีวันที่</span></div></div><div class="q-acts"><button class="btn sm" data-act="open-import">${ic('upload')}นำเข้าไฟล์ Booking</button>${isStaff() ? '' : `<button class="btn sm ghost" data-act="archive-open">เก็บรายการเก่า…</button>`}</div></div>`);
-  g('g-info',`รอเติมข้อมูลจาก Pulse${infoOld ? ` <span class="faint" style="font-weight:400">· ใหม่ใน ${NEEDS_INFO_WINDOW} วัน</span>` : ''}`, infoRows, 'ข้อมูลครบทุกรายการ', q.needsInfoRecent.length);
-  $('queue').innerHTML = `<div class="card-h" style="padding-bottom:6px"><h2>คิวงานวันนี้</h2><span class="sub">เรียงตามความเร่งด่วน</span><span class="grow"></span><button class="btn ghost sm" data-act="summary" title="สรุปงานวันนี้เป็นข้อความ — คัดลอกไปวางในกลุ่ม LINE ทีมงาน">${ic('copy')}สรุปส่ง LINE</button></div>` + groups.join('');
+  const infoRows = q.needsInfoRecent.map(b => bookingRow(b, `<button class="btn sm soft" data-act="edit" data-id="${esc(b.id)}">${ic('edit')}เติมข้อมูล</button>`, {note:true, chip:'รอ<br>ข้อมูล'}));
+  let infoTail = '';
+  if (infoOld) infoTail = (`<div class="q-row info-old"><div class="q-room none">${infoOld}</div><div style="min-width:0"><div class="q-name"><span class="nm">รายการเก่าที่ยังไม่มีข้อมูลครบ ${infoOld} รายการ</span></div><div class="q-meta"><span>เว็บจะบอกแขกว่า "ขอเช็คห้องว่างก่อน" ทุกช่วงวันจนกว่าจะเคลียร์รายการไม่มีวันที่</span></div></div><div class="q-acts"><button class="btn sm" data-act="open-import">${ic('upload')}นำเข้าไฟล์ Booking</button>${isStaff() ? '' : `<button class="btn sm ghost" data-act="archive-open">เก็บรายการเก่า…</button>`}</div></div>`);
+  if(infoRows.length || infoTail) g('g-info',`รอเติมข้อมูลจาก Pulse${infoOld ? ` <span class="faint" style="font-weight:400">· ใหม่ใน ${NEEDS_INFO_WINDOW} วัน</span>` : ''}`, infoRows, 'ข้อมูลครบทุกรายการ', q.needsInfoRecent.length, '', infoTail);
+  $('queue').innerHTML = `<div class="card-h" style="padding-bottom:6px"><h2>คิวงานวันนี้</h2><span class="sub">งานของวันนี้ก่อน แล้วตามด้วยงานค้าง</span><span class="grow"></span><button class="btn ghost sm" data-act="summary" title="สรุปงานวันนี้เป็นข้อความ — คัดลอกไปวางในกลุ่ม LINE ทีมงาน">${ic('copy')}สรุปส่ง LINE</button></div>` + groups.join('');
 
   renderOrders();
   renderHK();
@@ -2070,6 +2103,7 @@ document.addEventListener('click', e => {
   else if(act==='archive-run'){ if(el.disabled) return; if(el.dataset.armed){ runArchive(); } else { el.dataset.armed='1'; el.textContent = `แตะอีกครั้งเพื่อยืนยัน — ${archiveCandidates(state.archiveDays).length} รายการ`; setTimeout(()=>{ if(el.isConnected && el.dataset.armed){ delete el.dataset.armed; paintArchive(); } }, 4000); } }
   else if(act==='closeold-open'){ e.stopPropagation(); openCloseOld(); }
   else if(act==='closeold-run'){ if(el.disabled) return; if(el.dataset.armed){ once('closeold', runCloseOld); } else { el.dataset.armed='1'; el.classList.add('armed'); el.textContent = 'แตะอีกครั้งเพื่อยืนยัน'; setTimeout(()=>{ if(el.isConnected && el.dataset.armed && !el.disabled){ delete el.dataset.armed; el.classList.remove('armed'); el.textContent = el.dataset.label; } }, 4000); } }
+  else if(act==='q-more'){ e.stopPropagation(); const k = el.dataset.g; state.qOpen = state.qOpen || {}; state.qOpen[k] = !state.qOpen[k]; renderToday(); paintIcons($('view-today')); if(!state.qOpen[k]){ const t = $(k); if(t) t.scrollIntoView({ block: 'nearest' }); } }
   else if(act==='unconfirm') doUnconfirm(id);
   else if(act==='cf-agree'){ const btn = document.querySelector('[data-act="confirm-save"]'); if(btn) btn.disabled = !el.checked; }
   else if(act==='extend') doExtend(id);
