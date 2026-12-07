@@ -562,6 +562,13 @@ const server = http.createServer((req, res) => {
     await pl.waitForTimeout(300);
     check("เมนูแผนแม่บ้านเปิดหน้าแผนล่วงหน้า 7 วัน (พนักงานเข้าได้)", await pl.locator("#view-plan.on").count() === 1 && await pl.locator("#planPage .plan-day").count() === 7);
     const dayNums = async (off) => (await pl.locator(`#planPage .plan-day[data-d="${d(off)}"] .plan-nums b`).allInnerTexts()).join("/");
+    // ค่าเริ่มต้น: การจองที่ยังไม่จัดห้องไม่ถูกนับและไม่แสดง (เจ้าของขอ) · มีบรรทัดบอกจำนวนที่ไม่รวม · กด "แสดง" เพื่อดูแบบรวม
+    const hid = await pl.evaluate(() => ({ chips: document.querySelectorAll("#planPage .plan-chip.none").length, note: (document.querySelector("#planPage .plan-none-note") || { innerText: "" }).innerText, line: /no room yet/i.test(buildPlanText("en")) || /ยังไม่จัดห้อง/.test(buildPlanText("th")), beds: document.querySelector("#planPage .plan-stats").innerText }));
+    check("แผนแม่บ้าน: ค่าเริ่มต้นไม่แสดงและไม่นับการจองที่ยังไม่จัดห้อง (หน้า + ข้อความ LINE)", hid.chips === 0 && !hid.line && !hid.beds.includes("ยังไม่จัดห้อง") && (await dayNums(4)).startsWith("1/"));
+    check("แผนแม่บ้าน: มีบรรทัดบอกจำนวนที่ไม่รวม พร้อมปุ่มแสดง", /ไม่รวมการจองที่ยังไม่จัดห้อง \d+ รายการ/.test(hid.note) && hid.note.includes("แสดง"));
+    await pl.locator('#planPage [data-act="plan-none"]').click();
+    await pl.waitForTimeout(200);
+    check("แผนแม่บ้าน: กดแสดง → เห็นรายการที่ยังไม่จัดห้องและนับรวม", await pl.locator("#planPage .plan-chip.none").count() > 0 && (await dayNums(4)).startsWith("2/") && (await pl.locator("#planPage .plan-none-note").innerText()).includes("ซ่อน"));
     check("วันนี้: ออก 1 · เข้า 2 · พักต่อ 1", await dayNums(0) === "1/2/1");
     check("อีก 4 วัน: ออก 2 (716 + จองตรงที่ยังไม่จัดห้อง) · เข้า 1", await dayNums(4) === "2/1/2");
     const d2 = await pl.locator(`#planPage .plan-day[data-d="${d(2)}"]`).innerText();
@@ -993,6 +1000,23 @@ const server = http.createServer((req, res) => {
   check("ไม่มี JavaScript error ในหน้าไทม์ไลน์แบบใหม่", tlErr.length === 0);
   if (tlErr.length) console.log(tlErr.join("\n"));
   await tl.close();
+
+  /* ── จัดห้อง: ไม่มีห้องว่างเลยในช่วงนั้น → หน้าจอต้องบอกเหตุผล (เดิมทุกห้องจางและกดไม่ติดเฉย ๆ) ── */
+  resetDB(); staleNext = null;
+  DB.bookings = DB.rooms.map((r, i) => mkB("FULL-" + i, "Guest " + i, -1, 3, "Booking.com", "เข้าพักอยู่", { room_no: r.room }));
+  DB.bookings.push(mkB("BDC-9901", "No Room Left", 0, 2, "Booking.com", "ยืนยันแล้ว"));
+  DB.bookings.push(mkB("BDC-9902", "Later Guest", 5, 7, "Booking.com", "ยืนยันแล้ว"));
+  const nf = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH", hasTouch: true })).newPage();
+  await login(nf, "staffpass");
+  await nf.locator('#g-arr [data-act="assign"][data-id="BDC-9901"]').click();
+  await nf.waitForTimeout(400);
+  const nfBar = await nf.evaluate(() => ({ cls: document.getElementById("assignBar").className, txt: document.getElementById("assignBar").innerText, toast: document.getElementById("toast").innerText, free: document.querySelectorAll('#roomGrid [data-act="assign-to"]:not(.dim)').length }));
+  check("จัดห้อง: ทุกห้องมีแขกอยู่ → แถบบอกว่าไม่มีห้องว่างและให้ตรวจรายการซ้ำ (ไม่ใช่เงียบ)", nfBar.free === 0 && nfBar.cls.includes("none-free") && nfBar.txt.includes("ไม่มีห้องว่าง") && nfBar.txt.includes("รายการที่ซ้ำ") && nfBar.toast.includes("ไม่มีห้องว่าง"));
+  await nf.locator('#assignBar [data-act="cancel-assign"]').click();
+  await nf.evaluate(() => startAssign("BDC-9902"));
+  await nf.waitForTimeout(300);
+  check("จัดห้อง: ช่วงที่มีห้องว่าง → ข้อความปกติ", await nf.evaluate(() => !document.getElementById("assignBar").className.includes("none-free") && document.getElementById("assignBar").innerText.includes("แตะห้องที่ขึ้นเส้นประ")));
+  await nf.close();
 
   await dt.close();
   await browser.close();
