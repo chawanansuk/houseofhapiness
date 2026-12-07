@@ -578,7 +578,7 @@ const server = http.createServer((req, res) => {
     const ptxt = await pl.inputValue("#sumBox");
     // ข้อความส่ง LINE เป็นภาษาอังกฤษเป็นค่าเริ่มต้น แม้หน้าจอเป็นภาษาไทย · วันนี้ = CONFIRMED · พรุ่งนี้กับวันถัดไป = ESTIMATE
     const dayHeads = ptxt.split("\n").filter((l) => /CONFIRMED|ESTIMATE/.test(l) && /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) /.test(l));
-    check("ข้อความส่ง LINE: ค่าเริ่มต้นเป็นภาษาอังกฤษ 3 วัน (หน้าจอยังเป็นไทย)", ptxt.includes("Housekeeping plan, 3 days") && !/[\u0E00-\u0E7F]/.test(ptxt.replace(/งิ้ว\d/g, "")) && (await pl.locator("#vTitle").innerText()) === "แผนแม่บ้าน");
+    check("ข้อความส่ง LINE: ค่าเริ่มต้นเป็นภาษาอังกฤษ 3 วัน (หน้าจอยังเป็นไทย)", ptxt.includes("Housekeeping plan, 3 days") && !/[\u0E00-\u0E7F]/.test(ptxt) && (await pl.locator("#vTitle").innerText()) === "แผนแม่บ้าน");
     check("ข้อความส่ง LINE: วันนี้ CONFIRMED · พรุ่งนี้และวันถัดไป ESTIMATE", dayHeads.length === 3 && /\(today\) · CONFIRMED$/.test(dayHeads[0]) && /\(tomorrow\) · ESTIMATE, to be confirmed$/.test(dayHeads[1]) && /ESTIMATE, to be confirmed$/.test(dayHeads[2]) && !/CONFIRMED$/.test(dayHeads[2].replace("to be confirmed", "")));
     check("ข้อความส่ง LINE: มีหมายเหตุว่าตัวเลขวันหลังเป็นประมาณการ อาจเพิ่มได้ รอยืนยัน", ptxt.includes("Tomorrow and the day after are estimates for planning. More rooms may be added. We will confirm again."));
     check("ข้อความส่ง LINE: เลขห้อง + ยอดรวม 3 วัน และไม่มีชื่อแขก", ptxt.includes("Out: 703") && ptxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(ptxt) && (ptxt.match(/^Out \d+ · In \d+ · Stay \d+$/gm) || []).length === 3 && !/Okafor|Lee|Chao/.test(ptxt));
@@ -608,7 +608,15 @@ const server = http.createServer((req, res) => {
     await pl.locator('#planPage [data-act="plan-copy"]').click();
     await pl.waitForTimeout(300);
     const etxt = await pl.inputValue("#sumBox");
-    check("EN: ข้อความส่ง LINE เป็นอังกฤษ และมีแค่ 3 วัน", etxt.includes("Housekeeping plan, 3 days") && etxt.includes("(today) · CONFIRMED") && etxt.includes("(tomorrow) · ESTIMATE") && etxt.includes("Out: 703") && etxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(etxt) && (etxt.match(/^Out \d+ · In \d+ · Stay \d+$/gm) || []).length === 3 && !/[\u0E00-\u0E7F]/.test(etxt.replace(/งิ้ว\d/g, "")));
+    // ห้องตึกงิ้วในโหมดอังกฤษ: งิ้ว3 → Niu3 (หน้าแผน · การ์ดแม่บ้าน · ข้อความ LINE) · โหมดไทยยังเป็นชื่อเดิม
+    const niu = await pl.evaluate(() => {
+      const en = hkRoom("งิ้ว3") + "," + hkRoom("งิ้ว2") + "," + hkRoom("705");
+      const b = BOOKINGS.find((x) => x.id === "BDC-2003"), old = b.room_no; b.room_no = "งิ้ว3";
+      const txtEn = buildPlanText("en"), txtTh = buildPlanText("th"); b.room_no = old;
+      return { en, txtEn: /Out: [^\n]*Niu3/.test(txtEn) && !/[\u0E00-\u0E7F]/.test(txtEn), txtTh: /ออก: [^\n]*งิ้ว3/.test(txtTh) };
+    });
+    check("EN: ห้องตึกงิ้วเขียนเป็น Niu3 / Niu2 ในข้อความอังกฤษ (ไม่เหลืออักษรไทย) · ข้อความไทยยังเป็น งิ้ว3", niu.en === "Niu3,Niu2,705" && niu.txtEn && niu.txtTh);
+    check("EN: ข้อความส่ง LINE เป็นอังกฤษ และมีแค่ 3 วัน", etxt.includes("Housekeeping plan, 3 days") && etxt.includes("(today) · CONFIRMED") && etxt.includes("(tomorrow) · ESTIMATE") && etxt.includes("Out: 703") && etxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(etxt) && (etxt.match(/^Out \d+ · In \d+ · Stay \d+$/gm) || []).length === 3 && !/[\u0E00-\u0E7F]/.test(etxt));
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
     check("EN: จำภาษาไว้ในเครื่อง", (await pl.evaluate(() => localStorage.getItem("hoh-hk-lang"))) === "en");
@@ -957,6 +965,13 @@ const server = http.createServer((req, res) => {
   await tl.waitForTimeout(200);
   const headOk = await tl.evaluate(() => { const w = document.getElementById("tl").getBoundingClientRect(), h = document.querySelector("#tl .tl-head").getBoundingClientRect(); return Math.abs(h.top - w.top) <= 2 && h.top > document.querySelector(".vhead").getBoundingClientRect().bottom - 1; });
   check("ไทม์ไลน์ (มือถือ): เลื่อนลงแล้วหัววันที่ยังติดอยู่บนตาราง ไม่ถูกแถบค้นหาบัง", headOk);
+  // มือถือจริง: body สูงกว่าจอ (100vh รวมแถบที่อยู่ของเบราว์เซอร์) → หน้าเลื่อนได้เองอีก ~72px ตารางต้องยังยาวถึงแถบเมนูล่าง
+  const gapWithTallBody = await tl.evaluate(() => {
+    document.body.style.minHeight = (innerHeight + 72) + "px"; window.scrollTo(0, 0); fitTimeline();
+    const gap = Math.round(document.getElementById("tabbar").getBoundingClientRect().top - document.getElementById("tl").getBoundingClientRect().bottom);
+    document.body.style.minHeight = ""; fitTimeline(); return gap;
+  });
+  check("ไทม์ไลน์ (มือถือ): body สูงเกินจอ (แถบที่อยู่เบราว์เซอร์) ตารางก็ยังยาวถึงแถบเมนูล่าง ไม่เหลือที่ว่าง", gapWithTallBody >= 0 && gapWithTallBody <= 24);
   await tl.locator("#tlTray .tray-h").click();
   await tl.waitForTimeout(400);
   check("ไทม์ไลน์ (มือถือ): กางถาดรอจัดห้องแล้วตารางยังไม่ล้นทับแถบเมนูล่าง", await tl.evaluate(() => document.getElementById("tabbar").getBoundingClientRect().top - document.getElementById("tl").getBoundingClientRect().bottom >= 0 || document.documentElement.scrollHeight > innerHeight));
