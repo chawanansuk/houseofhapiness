@@ -1076,3 +1076,9 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
   body[data-view="plan"] .vhead .search{display:none}
   .plan-warn{margin-top:10px}
 }
+
+/* แผนแม่บ้าน: บรรทัดบอกว่าไม่ได้รวมการจองที่ยังไม่จัดห้อง (กดแสดงได้) */
+.plan-none-note{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:6px 6px 6px 12px;border:1px dashed var(--line-2);border-radius:10px;font-size:var(--fs-sm);color:var(--ink-2)}
+/* โหมดจัดห้อง: ไม่มีห้องว่างเลย → แถบบอกเหตุผลเป็นสีเตือน */
+.assign-bar.none-free{background:var(--dirty-bg);color:var(--dirty-ink);border-color:var(--dirty-line)}
+@media print{.plan-none-note .btn{display:none!important}}

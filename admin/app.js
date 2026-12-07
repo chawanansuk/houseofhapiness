@@ -1181,7 +1181,10 @@ async function setClean(no, dirty){
     dirty ? hk('toastDirty', hkRoom(roomLabel(no))) : hk('toastClean', hkRoom(roomLabel(no))));
   return true;
 }
-function startAssign(id){ state.assign = id; const b = bookingById(id); closeSheet(); if(state.view!=='rooms' && state.view!=='timeline') go('rooms'); else render(); renderAssignBar(); if(b) toast(`เลือกห้องให้ ${displayName(b)} (${fmtD(b.checkin)}–${fmtD(effCheckout(b))})`); }
+// ห้องที่จัดให้การจองนี้ได้ (ว่างตลอดช่วงพัก) — ไม่มีเลย = หน้าจอต้องบอกเหตุผล ไม่ใช่ปล่อยให้ทุกห้องเป็นสีจางแล้วกดไม่ติดเฉย ๆ
+// (พนักงานแจ้งว่า "ใส่ข้อมูลไม่ได้" แล้วไปสร้างรายการใหม่แทน → ได้รายการซ้ำ)
+const assignFreeRooms = b => isYMD(b.checkin) ? ROOMS.filter(r => roomFreeFor(r.no, b.checkin, effCheckout(b), b.id)) : ROOMS.slice();
+function startAssign(id){ state.assign = id; const b = bookingById(id); closeSheet(); if(state.view!=='rooms' && state.view!=='timeline') go('rooms'); else render(); renderAssignBar(); if(b) { const n = assignFreeRooms(b).length; if(n) toast(`เลือกห้องให้ ${displayName(b)} (${fmtD(b.checkin)}–${fmtD(effCheckout(b))})`); else toast(`ไม่มีห้องว่างช่วง ${fmtD(b.checkin)}–${fmtD(effCheckout(b))} — ทุกห้องมีการจองอื่นอยู่`, true); } }
 function cancelAssign(){ state.assign = null; renderAssignBar(); render(); }
 async function doAssign(no){
   const b = bookingById(state.assign); if(!b) return;
@@ -1198,7 +1201,7 @@ async function doAssign(no){
   await afterAction(() => { b.room_no = no; if(needQ && q) CLEAN[from] = 'dirty'; },
     (from ? `ย้าย ${displayName(b)} จากห้อง ${roomLabel(from)} ไป ${roomLabel(no)} แล้ว` : `จัด ${displayName(b)} เข้าห้อง ${roomLabel(no)} แล้ว`) + (needQ && !q ? cleanQueueFail(from) : ''), needQ && !q);
 }
-function renderAssignBar(){ const bar = $('assignBar'); const b = state.assign && bookingById(state.assign); if(!b){ bar.classList.remove('on'); bar.innerHTML=''; return; } bar.innerHTML = `${ic('move')}<span>กำลังจัดห้องให้ <b>${esc(displayName(b))}</b> · ${fmtD(b.checkin)}–${fmtD(effCheckout(b))} (${nightsOf(b)} คืน) — แตะห้องที่ขึ้นเส้นประ</span><button class="btn sm" data-act="cancel-assign">ยกเลิก</button>`; bar.classList.add('on'); paintIcons(bar); }
+function renderAssignBar(){ const bar = $('assignBar'); const b = state.assign && bookingById(state.assign); if(!b){ bar.classList.remove('on'); bar.innerHTML=''; return; } const freeN = assignFreeRooms(b).length; bar.classList.toggle('none-free', !freeN); bar.innerHTML = `${ic(freeN ? 'move' : 'alert')}<span>${freeN ? `กำลังจัดห้องให้ <b>${esc(displayName(b))}</b> · ${fmtD(b.checkin)}–${fmtD(effCheckout(b))} (${nightsOf(b)} คืน) — แตะห้องที่ขึ้นเส้นประ` : `<b>ไม่มีห้องว่าง</b>ช่วง ${fmtD(b.checkin)}–${fmtD(effCheckout(b))} สำหรับ <b>${esc(displayName(b))}</b> — ทุกห้องมีแขกหรือการจองอื่นอยู่แล้ว ถ้าแขกคนนี้ถูกลงไว้อีกรายการหนึ่งแล้ว ให้ยกเลิกรายการที่ซ้ำ`}</span><button class="btn sm" data-act="cancel-assign">ยกเลิก</button>`; bar.classList.add('on'); paintIcons(bar); }
 
 /* ---------- sheets ---------- */
 /* ประวัติการแก้จาก audit_log (เจ้าของเท่านั้น) — แปลงเป็นประโยคอ่านง่าย */
@@ -1607,6 +1610,7 @@ const HK_TXT = {
     rushTag:'เข้าต่อวันนี้', doneTag:'ออกแล้ว', guessTag:'ไม่ทราบวันออก', lateTag:'เลยกำหนดออก',
     noMove:'ไม่มีห้องเข้า-ออก', linen:'ผ้าที่ต้องเปลี่ยน', rushLine:n => `เข้าต่อวันเดียวกัน ${n} ห้อง (ต้องเสร็จก่อน 14:00)`,
     totalOut:n => `ห้องออกรวม ${n} วัน`, peak:n => `วันที่ออกมากที่สุด · ${n} ห้อง`, noOut:'ยังไม่มีห้องออกในช่วงนี้', rushStat:'ออกแล้วมีแขกเข้าต่อวันเดียวกัน',
+    noneHidden:n => `ไม่รวมการจองที่ยังไม่จัดห้อง ${n} รายการ`, noneShown:n => `รวมการจองที่ยังไม่จัดห้อง ${n} รายการอยู่ด้วย`, showNone:'แสดง', hideNone:'ซ่อน',
     linenAll:n => `ผ้าที่ต้องเปลี่ยนรวม ${n} วัน`, guessN:n => `ไม่ทราบวันออก ${n}`, showRooms:'ดูเลขห้อง', hideRooms:'ซ่อนเลขห้อง', txtTomorrow:' (พรุ่งนี้)',
     txtConfirmed:'ยืนยันแล้ว', txtEstimate:'ประมาณการ รอยืนยัน', txtNote:'วันนี้ยืนยันแล้ว พรุ่งนี้และวันถัดไปเป็นประมาณการไว้วางแผน อาจเพิ่มได้ รอยืนยันอีกที', lineLang:'ภาษาของข้อความ',
     undated:n => `มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป`, tellOwner:'แจ้งเจ้าของให้นำเข้าไฟล์ Booking', importBtn:'นำเข้าไฟล์ Booking',
@@ -1627,6 +1631,7 @@ const HK_TXT = {
     rushTag:'New guest same day', doneTag:'Checked out', guessTag:'Check-out date unknown', lateTag:'Overdue check-out',
     noMove:'No check-outs or arrivals', linen:'Linen to change', rushLine:n => `${n} ${n === 1 ? 'room has' : 'rooms have'} a new guest the same day (ready before 14:00)`,
     totalOut:n => `Check-outs in ${n} days`, peak:n => `Busiest day · ${n} ${n === 1 ? 'room' : 'rooms'} out`, noOut:'No check-outs in this period', rushStat:'Out and in on the same day',
+    noneHidden:n => `${n} ${n === 1 ? 'booking' : 'bookings'} without a room ${n === 1 ? 'is' : 'are'} not included`, noneShown:n => `Includes ${n} ${n === 1 ? 'booking' : 'bookings'} without a room`, showNone:'Show', hideNone:'Hide',
     linenAll:n => `Linen to change in ${n} days`, guessN:n => `${n} date unknown`, showRooms:'Show rooms', hideRooms:'Hide rooms', txtTomorrow:' (tomorrow)',
     txtConfirmed:'CONFIRMED', txtEstimate:'ESTIMATE, to be confirmed', txtNote:'Today is confirmed. Tomorrow and the day after are estimates for planning. More rooms may be added. We will confirm again.', lineLang:'Message language',
     undated:n => `${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. The numbers below may be incomplete.`, tellOwner:'Ask the owner to import the Booking.com file.', importBtn:'Import Booking file',
@@ -1668,26 +1673,32 @@ function planUnits(b){
   const first = { b, no, label: no ? hkRoom(roomLabel(no)) : '', bed: no ? (r && r.twin ? 'twin' : 'dbl') : 'none' };
   return [first].concat(Array.from({ length: roomsCount(b) - 1 }, () => ({ b, no:'', label:'', bed:'none' })));
 }
+// การจองที่ยังไม่จัดห้อง: ค่าเริ่มต้นคือไม่นับและไม่แสดงในแผนแม่บ้าน (เจ้าของขอ ธ.ค. 2569 — หลายรายการเป็นรายการซ้ำของแขกที่พนักงานลงใหม่พร้อมห้องแล้ว
+// ทำให้ตัวเลขห้องออก/เข้าสูงเกินจริง) หน้าแผนบอกจำนวนที่ไม่รวมไว้บรรทัดเดียว และกด "แสดง" เพื่อดูแบบรวมได้
+const planShowNone = () => !!state.planShowNone;
 function planDay(d){
   const dated = b => active(b) && isYMD(b.checkin);
+  const keep = u => planShowNone() || !!u.no;
   // ออกวันนี้ที่กดเช็คเอาต์ไปแล้วยังนับ (ผ้าชุดนั้นต้องเปลี่ยนวันนี้) · วันถัดไปนับเฉพาะที่ยังไม่ออก
   // แขกที่เลยวันออกแล้วยังไม่กดเช็คเอาต์ = นับเป็นห้องออกวันนี้ (ไม่งั้นหายจากแผนทั้งที่ต้องเปลี่ยนผ้า)
   const outDay = b => isOverdue(b) ? TODAY : stayEnd(b);
-  const outs = BOOKINGS.filter(b => dated(b) && outDay(b) === d && (!isCheckedOut(b) || d === TODAY)).flatMap(planUnits);
-  const ins = BOOKINGS.filter(b => dated(b) && b.checkin === d && !isCheckedOut(b)).flatMap(planUnits);
-  const stay = BOOKINGS.filter(b => coversNight(b, d) && b.checkin < d).reduce((n, b) => n + roomsCount(b), 0);
+  const outsAll = BOOKINGS.filter(b => dated(b) && outDay(b) === d && (!isCheckedOut(b) || d === TODAY)).flatMap(planUnits);
+  const insAll = BOOKINGS.filter(b => dated(b) && b.checkin === d && !isCheckedOut(b)).flatMap(planUnits);
+  const outs = outsAll.filter(keep), ins = insAll.filter(keep);
+  const noneIds = outsAll.concat(insAll).filter(u => !u.no).map(u => String(u.b.id));
+  const stay = BOOKINGS.filter(b => coversNight(b, d) && b.checkin < d).reduce((n, b) => n + (planShowNone() ? roomsCount(b) : (String(b.room_no||'').trim() ? 1 : 0)), 0);
   const inRooms = new Set(ins.map(u => u.no).filter(Boolean));
   outs.forEach(u => { u.rush = !!u.no && inRooms.has(u.no); u.done = isCheckedOut(u.b); u.guess = !isYMD(u.b.checkout); u.late = isOverdue(u.b); });
   const beds = { dbl:0, twin:0, none:0 }; outs.forEach(u => beds[u.bed]++);
   const byRoom = (a, b) => (a.no ? 0 : 1) - (b.no ? 0 : 1) || String(a.label).localeCompare(String(b.label), 'th', { numeric:true });
-  return { d, outs: outs.sort(byRoom), ins: ins.sort(byRoom), stay, beds, rush: outs.filter(u => u.rush).length };
+  return { d, outs: outs.sort(byRoom), ins: ins.sort(byRoom), stay, beds, rush: outs.filter(u => u.rush).length, noneIds };
 }
 function planData(){
   const days = Array.from({ length: state.planDays }, (_, i) => planDay(addDays(TODAY, i)));
   const beds = { dbl:0, twin:0, none:0 }; days.forEach(x => Object.keys(beds).forEach(k => beds[k] += x.beds[k]));
   const totalOut = days.reduce((n, x) => n + x.outs.length, 0);
   const peak = days.reduce((m, x) => x.outs.length > m.outs.length ? x : m, days[0]);
-  return { days, beds, totalOut, peak, rush: days.reduce((n, x) => n + x.rush, 0), undated: BOOKINGS.filter(undated).length };
+  return { days, beds, totalOut, peak, rush: days.reduce((n, x) => n + x.rush, 0), undated: BOOKINGS.filter(undated).length, none: new Set(days.flatMap(x => x.noneIds)).size };
 }
 const bedLine = beds => ['dbl','twin','none'].filter(k => beds[k]).map(k => `${hk(k)} ${beds[k]}`).join(' · ');
 function renderPlan(){
@@ -1731,6 +1742,7 @@ function renderPlan(){
       ${P.totalOut ? `<div class="plan-sumline">${hk('linenAll', n)}: <b>${esc(bedLine(P.beds))}</b></div>` : ''}
     </div>
     <div class="card plan-list">${P.days.map(dayRow).join('')}</div>
+    ${P.none ? `<div class="plan-none-note"><span>${esc(hk(planShowNone() ? 'noneShown' : 'noneHidden', P.none))}</span><button class="btn sm ghost" data-act="plan-none">${planShowNone() ? hk('hideNone') : hk('showNone')}</button></div>` : ''}
     ${P.undated ? `<div class="notebox2 plan-warn">${esc(hk('undated', P.undated).replace(/ด้านล่าง|below/, m => m === 'below' ? 'above' : 'ด้านบน'))} ${isStaff() ? esc(hk('tellOwner')) : `<button data-act="open-import">${hk('importBtn')}</button>`}</div>` : ''}
     <p class="faint plan-foot">${hk('foot')}</p>`;
 }
@@ -2197,6 +2209,7 @@ document.addEventListener('click', e => {
   else if(act==='team'){ e.stopPropagation(); openTeam(); }
   else if(act==='plan-days'){ state.planDays = Number(el.dataset.d) === 14 ? 14 : 7; renderPlan(); paintIcons($('view-plan')); }
   else if(act==='plan-copy'){ openPlanText(); }
+  else if(act==='plan-none'){ e.stopPropagation(); state.planShowNone = !state.planShowNone; renderPlan(); paintIcons($('view-plan')); }
   else if(act==='plan-fold'){ e.stopPropagation(); state.planOpen = state.planOpen || {}; state.planOpen[el.dataset.d] = !state.planOpen[el.dataset.d]; renderPlan(); paintIcons($('view-plan')); }
   else if(act==='hk-lang'){ e.stopPropagation(); setHkLang(el.dataset.l); }
   else if(act==='line-lang'){ lineLang = el.dataset.l === 'th' ? 'th' : 'en'; try { localStorage.setItem(LINE_LANG_KEY, lineLang); } catch(_){} document.querySelectorAll('[data-act="line-lang"]').forEach(b => b.classList.toggle('on', b.dataset.l === lineLang)); const box = $('sumBox'); if(box) box.value = buildPlanText(); }
