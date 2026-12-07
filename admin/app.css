@@ -1082,3 +1082,20 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 /* โหมดจัดห้อง: ไม่มีห้องว่างเลย → แถบบอกเหตุผลเป็นสีเตือน */
 .assign-bar.none-free{background:var(--dirty-bg);color:var(--dirty-ink);border-color:var(--dirty-line)}
 @media print{.plan-none-note .btn{display:none!important}}
+
+/* ══ ตรวจรายการซ้ำ (เจ้าของ) ══ */
+.dup-bulk{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:12px}
+.dup-list{display:grid;gap:10px;margin-top:12px}
+.dup-card{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--surface);display:grid;gap:8px}
+.dup-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dup-h b{font-weight:600}
+.dup-line{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;padding:8px 10px;border-radius:9px;background:var(--surface-2);border:1px solid var(--line-soft)}
+.dup-line.drop{opacity:.8}
+.dup-line.drop .dup-nm{text-decoration:line-through;text-decoration-color:var(--ink-3)}
+.dup-tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:99px;background:var(--free-bg,var(--surface-3));color:var(--ink);white-space:nowrap;margin-top:1px}
+.dup-line.drop .dup-tag{background:var(--dirty-bg);color:var(--dirty-ink)}
+.dup-nm{font-weight:500;font-size:var(--fs-sm);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.dup-meta{font-size:12px;color:var(--ink-2);line-height:1.5;margin-top:2px}
+.dup-after{font-size:12.5px;color:var(--ink-2);line-height:1.5}
+.dup-after b{color:var(--ink)}
+.dup-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}

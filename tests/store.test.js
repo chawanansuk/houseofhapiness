@@ -280,6 +280,18 @@ const { createStore, parseDbUrl } = require("../api/_store.js");
   sc = await store.syncFromSheet(one([{ id: pf, name: "Pulse Pat", checkin: "2027-04-01", checkout: "2027-04-03", status: "ยืนยันแล้ว" }]));
   cb = await find(pf);
   assert.equal(cb.status, "ยืนยันแล้ว", "ข้อมูลครบแล้วต้องออกจากคิวรอเติม"); assert.equal(cb.name, "Pulse Pat"); assert.equal(sc.promoted, 1);
+  // 13.35) รวมรายการซ้ำ (เครื่องมือของเจ้าของ): รายการ Booking.com ยังไม่จัดห้อง + รายการที่พนักงานลงมือพร้อมห้อง
+  //         ต้องยกเลิกตัวที่ลงมือก่อน แล้วรายการ Booking.com จึงรับห้อง/สถานะ/วันจริงได้ — ทำกลับลำดับต้องถูกปฏิเสธ (ห้องซ้อน)
+  const dupU = await store.addBooking({ id: "BDC-8200000001", source: "Booking.com", name: "Dup Guest", checkin: "2027-05-01", checkout: "2027-05-04", status: "ยืนยันแล้ว" }, "script");
+  const dupK = await store.addBooking({ source: "จองตรง", name: "dup guest", checkin: "2027-05-01", checkout: "2027-05-05", room_no: "714-จองตรง", status: "เข้าพักอยู่", paid: "800" }, "staff");
+  r = await store.updateBooking(dupU, { room_no: "714-จองตรง", status: "เข้าพักอยู่" }, "admin");
+  assert.equal(r.error, "room-taken", "ยังไม่ยกเลิกตัวซ้ำ → รายการเดิมรับห้องเดียวกันไม่ได้");
+  assert.equal((await store.updateBooking(dupK, { status: "ยกเลิก", note: "รายการซ้ำของ #" + dupU + " (รวมแล้ว)" }, "admin")).ok, true);
+  r = await store.updateBooking(dupU, { room_no: "714-จองตรง", status: "เข้าพักอยู่", checkout: "2027-05-05", paid: "800", note: "รวมกับรายการซ้ำ #" + dupK }, "admin");
+  assert.equal(r.ok, true, "ยกเลิกตัวซ้ำแล้ว รายการ Booking.com ต้องรับห้องและสถานะได้");
+  cb = await find(dupU);
+  assert.equal(cb.room_no, "714-จองตรง"); assert.equal(cb.status, "เข้าพักอยู่"); assert.equal(cb.checkout, "2027-05-05"); assert.equal(cb.nights, "4"); assert.equal(cb.paid, "800");
+  assert.equal((await find(dupK)).status, "ยกเลิก");
   // 13.4) สองอินสแตนซ์ใช้ฐานข้อมูลเดียวกัน: อินสแตนซ์ที่สองไม่ยิงชีตซ้ำภายในรอบเดียวกัน
   let callsA = 0, callsB = 0;
   const mk = (bump) => async (u) => { bump(); return { ok: true, json: async () => (String(u).includes("action=site") ? { site: {}, rates: [] } : one([])) }; };
