@@ -1599,6 +1599,7 @@ const HK_TXT = {
     noMove:'ไม่มีห้องเข้า-ออก', linen:'ผ้าที่ต้องเปลี่ยน', rushLine:n => `เข้าต่อวันเดียวกัน ${n} ห้อง (ต้องเสร็จก่อน 14:00)`,
     totalOut:n => `ห้องออกรวม ${n} วัน`, peak:n => `วันที่ออกมากที่สุด · ${n} ห้อง`, noOut:'ยังไม่มีห้องออกในช่วงนี้', rushStat:'ออกแล้วมีแขกเข้าต่อวันเดียวกัน',
     linenAll:n => `ผ้าที่ต้องเปลี่ยนรวม ${n} วัน`, guessN:n => `ไม่ทราบวันออก ${n}`, showRooms:'ดูเลขห้อง', hideRooms:'ซ่อนเลขห้อง', txtTomorrow:' (พรุ่งนี้)',
+    txtConfirmed:'ยืนยันแล้ว', txtEstimate:'ประมาณการ รอยืนยัน', txtNote:'วันนี้ยืนยันแล้ว พรุ่งนี้และวันถัดไปเป็นประมาณการไว้วางแผน อาจเพิ่มได้ รอยืนยันอีกที', lineLang:'ภาษาของข้อความ',
     undated:n => `มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป`, tellOwner:'แจ้งเจ้าของให้นำเข้าไฟล์ Booking', importBtn:'นำเข้าไฟล์ Booking',
     foot:'นับจากการจองในระบบ ณ ตอนนี้ · การจองใหม่ แขกพักต่อ หรือออกก่อนกำหนดจะเปลี่ยนตัวเลข เปิดดูซ้ำทุกเช้า · แตะเลขห้องเพื่อดูการจอง',
     txtTitle:(n, a, b) => `🧺 แผนแม่บ้าน ${n} วัน (${a} – ${b})`, txtToday:' (วันนี้)', txtTwin:' (2 เตียง)', txtNone:n => `ยังไม่จัดห้อง ${n}`,
@@ -1618,6 +1619,7 @@ const HK_TXT = {
     noMove:'No check-outs or arrivals', linen:'Linen to change', rushLine:n => `${n} ${n === 1 ? 'room has' : 'rooms have'} a new guest the same day (ready before 14:00)`,
     totalOut:n => `Check-outs in ${n} days`, peak:n => `Busiest day · ${n} ${n === 1 ? 'room' : 'rooms'} out`, noOut:'No check-outs in this period', rushStat:'Out and in on the same day',
     linenAll:n => `Linen to change in ${n} days`, guessN:n => `${n} date unknown`, showRooms:'Show rooms', hideRooms:'Hide rooms', txtTomorrow:' (tomorrow)',
+    txtConfirmed:'CONFIRMED', txtEstimate:'ESTIMATE, to be confirmed', txtNote:'Today is confirmed. Tomorrow and the day after are estimates for planning. More rooms may be added. We will confirm again.', lineLang:'Message language',
     undated:n => `${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. The numbers below may be incomplete.`, tellOwner:'Ask the owner to import the Booking.com file.', importBtn:'Import Booking file',
     foot:'Based on bookings in the system right now · New bookings, extensions and early check-outs change the numbers, so check again every morning · Tap a room number to see the booking',
     txtTitle:(n, a, b) => `🧺 Housekeeping plan, ${n} days (${a} – ${b})`, txtToday:' (today)', txtTwin:' (twin)', txtNone:n => `no room yet ${n}`,
@@ -1723,14 +1725,24 @@ function renderPlan(){
 // ข้อความส่งกลุ่ม LINE แม่บ้าน: วันนี้ พรุ่งนี้ และวันถัดไป (3 วัน) ตามที่เจ้าของขอ — สั้นพอให้อ่านจบในแชท
 // หน้าจอยังดูล่วงหน้าได้ 7 หรือ 14 วันตามเดิม
 const PLAN_TEXT_DAYS = 3, PLAN_OPEN_DAYS = 3;
-function buildPlanText(){
+// ภาษาของข้อความที่ส่งกลุ่ม LINE: ค่าเริ่มต้นเป็นอังกฤษตามที่เจ้าของขอ (แยกจากภาษาของหน้าจอ) สลับเป็นไทยได้ในแผ่นคัดลอก จำไว้ในเครื่อง
+const LINE_LANG_KEY = 'hoh-hk-line-lang';
+let lineLang = (() => { try { return localStorage.getItem(LINE_LANG_KEY) === 'th' ? 'th' : 'en'; } catch(_) { return 'en'; } })();
+function buildPlanText(lang){
+  const prev = hkLang;
+  hkLang = lang === 'th' ? 'th' : lang === 'en' ? 'en' : lineLang;
+  try { return planTextBody(); } finally { hkLang = prev; }
+}
+function planTextBody(){
   const n = PLAN_TEXT_DAYS, days = Array.from({ length: n }, (_, i) => planDay(addDays(TODAY, i))), L = [];
   const beds = { dbl:0, twin:0, none:0 }; days.forEach(x => Object.keys(beds).forEach(k => beds[k] += x.beds[k]));
   const P = { days, beds, totalOut: days.reduce((t, x) => t + x.outs.length, 0), undated: BOOKINGS.filter(undated).length };
   L.push(hk('txtTitle', n, hkDay(P.days[0].d), hkDay(P.days[n-1].d)));
   P.days.forEach((x, i) => {
     L.push('');
-    L.push(`${hkDate(x.d)}${i === 0 ? hk('txtToday') : i === 1 ? hk('txtTomorrow') : ''} · ${hk('out')} ${x.outs.length} · ${hk('in')} ${x.ins.length} · ${hk('stay')} ${x.stay}`);
+    // วันนี้ = ยืนยันแล้ว · พรุ่งนี้และวันถัดไป = ประมาณการ (การจองใหม่ยังเข้าได้) — บอกไว้ที่หัวของแต่ละวัน แม่บ้านจะได้ไม่ถือเลขของวันหลังเป็นตัวเลขสุดท้าย
+    L.push(`${hkDate(x.d)}${i === 0 ? hk('txtToday') : i === 1 ? hk('txtTomorrow') : ''} · ${i === 0 ? hk('txtConfirmed') : hk('txtEstimate')}`);
+    L.push(`${hk('out')} ${x.outs.length} · ${hk('in')} ${x.ins.length} · ${hk('stay')} ${x.stay}`);
     const rooms = us => { const named = us.filter(u => u.no).map(u => u.label + (u.bed === 'twin' ? hk('txtTwin') : '') + (u.rush ? ' *' : '')), none = us.filter(u => !u.no).length; return named.concat(none ? [hk('txtNone', none)] : []).join(', '); };
     if (x.outs.length) L.push(`  ${hk('out')}: ${rooms(x.outs)}`);
     if (x.ins.length) L.push(`  ${hk('in')}: ${rooms(x.ins.map(u => ({ ...u, rush:false })))}`);
@@ -1739,11 +1751,14 @@ function buildPlanText(){
   L.push('');
   L.push(hk('txtTotal', n, P.totalOut) + (P.totalOut ? ` (${bedLine(P.beds)})` : ''));
   if (P.undated) L.push(hk('txtUndated', P.undated));
+  L.push('');
+  L.push(hk('txtNote'));
   return L.join('\n');
 }
 function openPlanText(){
+  const seg = `<div class="seg line-lang" role="group" aria-label="${hk('lineLang')}"><button data-act="line-lang" data-l="en" class="${lineLang==='en'?'on':''}" lang="en">English</button><button data-act="line-lang" data-l="th" class="${lineLang==='th'?'on':''}" lang="th">ไทย</button></div>`;
   openSheet({ title: hk('sheetTitle'), sub: `<span class="faint">${hk('sheetSub')}</span>`,
-    body: `<div class="f"><textarea id="sumBox" rows="16" style="min-height:320px;font-family:var(--mono);font-size:12.5px;line-height:1.5">${esc(buildPlanText())}</textarea></div>`,
+    body: `<div class="line-lang-row"><span class="faint">${hk('lineLang')}</span>${seg}</div><div class="f"><textarea id="sumBox" rows="16" style="min-height:320px;font-family:var(--mono);font-size:12.5px;line-height:1.5">${esc(buildPlanText())}</textarea></div>`,
     foot: `<button class="btn primary" data-act="copy-sum">${ic('copy')}${hk('copy')}</button>${navigator.share ? `<button class="btn" data-act="share-sum">${ic('share')}${hk('share')}</button>` : ''}<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
 }
 
@@ -2172,6 +2187,7 @@ document.addEventListener('click', e => {
   else if(act==='plan-copy'){ openPlanText(); }
   else if(act==='plan-fold'){ e.stopPropagation(); state.planOpen = state.planOpen || {}; state.planOpen[el.dataset.d] = !state.planOpen[el.dataset.d]; renderPlan(); paintIcons($('view-plan')); }
   else if(act==='hk-lang'){ e.stopPropagation(); setHkLang(el.dataset.l); }
+  else if(act==='line-lang'){ lineLang = el.dataset.l === 'th' ? 'th' : 'en'; try { localStorage.setItem(LINE_LANG_KEY, lineLang); } catch(_){} document.querySelectorAll('[data-act="line-lang"]').forEach(b => b.classList.toggle('on', b.dataset.l === lineLang)); const box = $('sumBox'); if(box) box.value = buildPlanText(); }
   else if(act==='plan-print'){ window.print(); }
   else if(act==='open-order'){ e.stopPropagation(); openOrder(id); }
   else if(act==='orders-all'){ e.stopPropagation(); openOrdersAll(); }
