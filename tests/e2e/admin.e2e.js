@@ -615,9 +615,9 @@ const server = http.createServer((req, res) => {
     const tmErr = []; tm.on("pageerror", (e) => tmErr.push(String(e)));
     resetDB();
     await login(tm, "x");
-    const note = await tm.locator("#todayNotes").innerText();
+    const note = await tm.locator("#todayHints").innerText();
     check("หน้าวันนี้ (เจ้าของ) บอกพนักงานบันทึกล่าสุด + 7 วัน 10 ครั้ง", note.includes("พนักงานบันทึกงานล่าสุด") && note.includes("7 วัน 10 ครั้ง"));
-    await tm.locator('#todayNotes [data-act="team"]').click();
+    await tm.locator('#todayHints [data-act="team"]').click();
     await tm.waitForTimeout(300);
     const tb = await tm.locator("#sheetBody").innerText();
     check("แผงการใช้งานของทีม: วันที่ใช้ 2/14 + แยกประเภท เช็คอิน/แม่บ้าน/จัดห้อง/รับเงิน", (await tm.locator("#sheetTitle").innerText()).includes("การใช้งานของทีม") && tb.includes("2/14") && /เช็คอิน 3/.test(tb) && /แม่บ้าน 5/.test(tb) && tb.includes("จัด/ย้ายห้อง") && tb.includes("รับเงิน"));
@@ -625,7 +625,7 @@ const server = http.createServer((req, res) => {
     await tm.close();
     const sf = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "th-TH" })).newPage();
     await login(sf, "staffpass");
-    check("พนักงานไม่เห็นสรุปการใช้งานของทีม", !(await sf.locator("#todayNotes").innerText()).includes("พนักงานบันทึก") && await sf.locator('[data-act="team"]').count() === 0);
+    check("พนักงานไม่เห็นสรุปการใช้งานของทีม", !(await sf.locator("#todayHints").innerText()).includes("พนักงานบันทึก") && await sf.locator('[data-act="team"]').count() === 0);
     await sf.close();
   }
 
@@ -849,6 +849,45 @@ const server = http.createServer((req, res) => {
   check("ไม่มี JavaScript error ในรอบแก้บั๊กข้อ 21–27", bxErr.length === 0);
   if (bxErr.length) console.log(bxErr.join("\n"));
   await bx.close();
+
+  /* ── หน้า "วันนี้" อ่านง่าย: งานวันนี้ขึ้นก่อน · กลุ่มยาวถูกย่อ · ป้ายแดงนับเฉพาะงานที่ทำได้วันนี้ ── */
+  resetDB(); staleNext = null;
+  DB.bookings = DB.bookings.filter((b) => b.id !== "WEB-2005"); // ไม่มีรายการรอยืนยัน
+  for (let i = 0; i < 12; i++) DB.bookings.push(mkB("BDC-88000000" + (10 + i), "", i % 2 ? null : 9 + i, null, "Booking.com", "รอเติมชื่อจาก Pulse", { amount: "", created: d(-1) + " 09:00", note: "อ่านวันที่จากอีเมลไม่ได้ — เปิดแอป Pulse ยืนยันวันจริง" }));
+  for (let i = 0; i < 6; i++) DB.bookings.push(mkB("BDC-8900000" + i, "Late " + i, -2 - (i % 4), -1, "Booking.com", "ยืนยันแล้ว"));
+  const ty = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH", hasTouch: true })).newPage();
+  const tyErr = []; ty.on("pageerror", (e) => tyErr.push(String(e)));
+  await login(ty, "staffpass");
+  const ids = await ty.locator("#queue .q-group").evaluateAll((els) => els.map((e) => e.id));
+  check("วันนี้: เช็คอิน/เช็คเอาต์วันนี้อยู่ก่อนกลุ่มงานค้าง", ids.indexOf("g-arr") === 0 && ids.indexOf("g-dep") === 1 && ids.indexOf("g-late") > 1 && ids.indexOf("g-info") === ids.length - 1);
+  check("วันนี้: กลุ่มที่ไม่มีรายการ (รอยืนยัน) ไม่กินพื้นที่", !ids.includes("g-pend"));
+  const firstRowY = await ty.locator("#g-arr .q-row").first().evaluate((e) => e.getBoundingClientRect().top);
+  check("วันนี้ (มือถือ): แขกเช็คอินคนแรกอยู่ในจอแรก ไม่ต้องเลื่อน", firstRowY > 0 && firstRowY < 600);
+  check("วันนี้: กลุ่มรอเติมข้อมูลโชว์ 3 แถวแรก + ปุ่มดูอีก 9 รายการ", await ty.locator("#g-info .q-row:not(.info-old)").count() === 3 && (await ty.locator('#g-info [data-act="q-more"]').innerText()).includes("ดูอีก 9 รายการ"));
+  check("วันนี้: หัวกลุ่มยังบอกจำนวนทั้งหมด (12)", (await ty.locator("#g-info .q-head .n").innerText()).trim() === "12");
+  check("วันนี้: กลุ่มเลยวันเข้าโชว์ 3 แถว + ปุ่มดูอีก", await ty.locator("#g-late .q-row").count() === 3 && await ty.locator('#g-late [data-act="q-more"]').count() === 1);
+  const infoRow = await ty.locator("#g-info .q-row").first().innerText();
+  check("วันนี้: แถวรอเติมข้อมูลบอกเลขจองชัด และไม่ซ้ำคำเตือนของระบบทุกแถว", /#88000000\d\d/.test(infoRow) && !infoRow.includes("อ่านวันที่จากอีเมลไม่ได้") && infoRow.includes("ยังไม่มีชื่อ"));
+  await ty.locator('#g-info [data-act="q-more"]').click();
+  await ty.waitForTimeout(300);
+  check("วันนี้: กดดูอีก → เห็นครบ 12 แถว และปุ่มเปลี่ยนเป็นย่อรายการ", await ty.locator("#g-info .q-row:not(.info-old)").count() === 12 && (await ty.locator('#g-info [data-act="q-more"]').innerText()).includes("ย่อรายการ"));
+  await ty.locator('#g-info [data-act="q-more"]').click();
+  await ty.waitForTimeout(300);
+  check("วันนี้: กดย่อ → กลับเหลือ 3 แถว", await ty.locator("#g-info .q-row:not(.info-old)").count() === 3);
+  const tabBadge = Number((await ty.locator("#tabTodayB").innerText()).trim());
+  const qn = await ty.evaluate(() => { const q = todayQueue(); return { today: q.arrivals.length + q.departures.length + q.pending.length + q.dirty.length + q.overdue.length + q.late.length, info: q.needsInfoRecent.length }; });
+  check("วันนี้: ป้ายแดงแท็บวันนี้ไม่รวมรอเติมข้อมูล (12)", tabBadge === qn.today && qn.info >= 12);
+  const yOf = (sel) => ty.locator(sel).evaluate((e) => e.getBoundingClientRect().top + scrollY);
+  const [yq, yhk, yord] = [await yOf("#queue"), await yOf("#g-dirty"), await yOf("#ordersCard")];
+  check("วันนี้ (มือถือ): การ์ดแม่บ้านอยู่ถัดจากคิวงาน ก่อนรูมเซอร์วิส", yq < yhk && yhk < yord);
+  check("วันนี้ (มือถือ): ไม่มีเลื่อนแนวนอน", await ty.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  const arrRow = await ty.locator("#g-arr .q-row").first();
+  const box = await arrRow.locator(".q-acts .btn").first().boundingBox();
+  check("วันนี้ (มือถือ): ปุ่มในแถวเช็คอินสูงพอให้นิ้วกด (≥ 40px)", !!box && box.height >= 40);
+  check("วันนี้: แถวเช็คอินบอกจำนวนคืนและวันออก", /คืน · ออก/.test(await arrRow.innerText()));
+  check("ไม่มี JavaScript error ในหน้าวันนี้แบบใหม่", tyErr.length === 0);
+  if (tyErr.length) console.log(tyErr.join("\n"));
+  await ty.close();
 
   await dt.close();
   await browser.close();
