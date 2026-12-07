@@ -587,17 +587,18 @@ const server = http.createServer((req, res) => {
     const ptxt = await pl.inputValue("#sumBox");
     // ข้อความส่ง LINE เป็นภาษาอังกฤษเป็นค่าเริ่มต้น แม้หน้าจอเป็นภาษาไทย · วันนี้ = CONFIRMED · พรุ่งนี้กับวันถัดไป = ESTIMATE
     const dayHeads = ptxt.split("\n").filter((l) => /CONFIRMED|ESTIMATE/.test(l) && /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) /.test(l));
-    check("ข้อความส่ง LINE: ค่าเริ่มต้นเป็นภาษาอังกฤษ 3 วัน (หน้าจอยังเป็นไทย)", ptxt.includes("Housekeeping plan, 3 days") && !/[\u0E00-\u0E7F]/.test(ptxt) && (await pl.locator("#vTitle").innerText()) === "แผนแม่บ้าน");
-    check("ข้อความส่ง LINE: วันนี้ CONFIRMED · พรุ่งนี้และวันถัดไป ESTIMATE", dayHeads.length === 3 && /\(today\) · CONFIRMED$/.test(dayHeads[0]) && /\(tomorrow\) · ESTIMATE, to be confirmed$/.test(dayHeads[1]) && /ESTIMATE, to be confirmed$/.test(dayHeads[2]) && !/CONFIRMED$/.test(dayHeads[2].replace("to be confirmed", "")));
-    check("ข้อความส่ง LINE: มีหมายเหตุว่าตัวเลขวันหลังเป็นประมาณการ อาจเพิ่มได้ รอยืนยัน", ptxt.includes("Tomorrow and the day after are estimates for planning. More rooms may be added. We will confirm again."));
-    check("ข้อความส่ง LINE: เลขห้อง + ยอดรวม 3 วัน และไม่มีชื่อแขก", ptxt.includes("Out: 703") && ptxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(ptxt) && (ptxt.match(/^Out \d+ · In \d+ · Stay \d+$/gm) || []).length === 3 && !/Okafor|Lee|Chao/.test(ptxt));
+    check("ข้อความส่ง LINE: ค่าเริ่มต้นเป็นภาษาอังกฤษ 3 วัน (หน้าจอยังเป็นไทย)", /^🧺 Housekeeping plan \d+ \w+ – \d+ \w+$/m.test(ptxt) && !/[\u0E00-\u0E7F]/.test(ptxt) && (await pl.locator("#vTitle").innerText()) === "แผนแม่บ้าน");
+    check("ข้อความส่ง LINE: วันนี้ CONFIRMED · พรุ่งนี้และวันถัดไป ESTIMATE", dayHeads.length === 3 && /\(today\) · CONFIRMED$/.test(dayHeads[0]) && /\(tomorrow\) · ESTIMATE$/.test(dayHeads[1]) && / · ESTIMATE$/.test(dayHeads[2]) && !/today|tomorrow/.test(dayHeads[2]));
+    check("ข้อความส่ง LINE: มีหมายเหตุว่าตัวเลขวันหลังเป็นประมาณการ อาจเพิ่มได้ รอยืนยัน", ptxt.trimEnd().endsWith("ESTIMATE = for planning. More rooms may be added. We will confirm."));
+    check("ข้อความส่ง LINE: จำนวนกับเลขห้องอยู่บรรทัดเดียวกัน วันละ ออก/เข้า/พักต่อ และไม่มีชื่อแขก", /^Out \d+: [^\n]*703/m.test(ptxt) && ptxt.includes("708 (twin) *") && (ptxt.match(/^Out \d+(: .+)?$/gm) || []).length === 3 && (ptxt.match(/^In \d+(: .+)?$/gm) || []).length === 3 && (ptxt.match(/^Stay \d+$/gm) || []).length === 3 && !/Okafor|Lee|Chao/.test(ptxt));
+    check("ข้อความส่ง LINE: ไม่มียอดรวมและไม่มีหมายเหตุการจองที่ยังไม่มีวันที่ · ยาวไม่เกิน 19 บรรทัด · มีคำอธิบาย * เมื่อมีห้องเข้าต่อ", !/Total|no dates|Note:/i.test(ptxt) && ptxt.split("\n").length <= 19 && ptxt.includes("* New guest the same day. Ready before 14:00"));
     await pl.locator('#sheetBody [data-act="line-lang"][data-l="th"]').click();
     await pl.waitForTimeout(200);
     const ttxt = await pl.inputValue("#sumBox");
-    check("ข้อความส่ง LINE: สลับเป็นไทยได้ในแผ่นคัดลอก (วันนี้ ยืนยันแล้ว · วันหลัง ประมาณการ รอยืนยัน)", ttxt.includes("แผนแม่บ้าน 3 วัน") && /\(วันนี้\) · ยืนยันแล้ว/.test(ttxt) && /\(พรุ่งนี้\) · ประมาณการ รอยืนยัน/.test(ttxt) && ttxt.includes("อาจเพิ่มได้ รอยืนยันอีกที") && ttxt.includes("ออก: 703"));
+    check("ข้อความส่ง LINE: สลับเป็นไทยได้ในแผ่นคัดลอก (วันนี้ ยืนยันแล้ว · วันหลัง ประมาณการ รอยืนยัน)", ttxt.includes("🧺 แผนแม่บ้าน ") && /\(วันนี้\) · ยืนยันแล้ว/.test(ttxt) && /\(พรุ่งนี้\) · ประมาณการ$/m.test(ttxt) && ttxt.includes("ประมาณการ = ไว้วางแผน อาจมีห้องเพิ่ม รอยืนยันอีกที") && /^ออก \d+: [^\n]*703/m.test(ttxt) && !/รวมห้องออก|หมายเหตุ/.test(ttxt));
     await pl.locator('#sheetBody [data-act="line-lang"][data-l="en"]').click();
     await pl.waitForTimeout(200);
-    check("ข้อความส่ง LINE: สลับกลับเป็นอังกฤษ และหน้าจอยังดู 7 วัน", (await pl.inputValue("#sumBox")).includes("Housekeeping plan, 3 days") && await pl.locator("#planPage .plan-day").count() === 7);
+    check("ข้อความส่ง LINE: สลับกลับเป็นอังกฤษ และหน้าจอยังดู 7 วัน", (await pl.inputValue("#sumBox")).includes("🧺 Housekeeping plan ") && await pl.locator("#planPage .plan-day").count() === 7);
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
     await pl.locator(`#planPage .plan-day[data-d="${d(0)}"] .plan-chip`).first().click();
@@ -622,10 +623,10 @@ const server = http.createServer((req, res) => {
       const en = hkRoom("งิ้ว3") + "," + hkRoom("งิ้ว2") + "," + hkRoom("705");
       const b = BOOKINGS.find((x) => x.id === "BDC-2003"), old = b.room_no; b.room_no = "งิ้ว3";
       const txtEn = buildPlanText("en"), txtTh = buildPlanText("th"); b.room_no = old;
-      return { en, txtEn: /Out: [^\n]*Niu3/.test(txtEn) && !/[\u0E00-\u0E7F]/.test(txtEn), txtTh: /ออก: [^\n]*งิ้ว3/.test(txtTh) };
+      return { en, txtEn: /^Out \d+: [^\n]*Niu3/m.test(txtEn) && !/[\u0E00-\u0E7F]/.test(txtEn), txtTh: /^ออก \d+: [^\n]*งิ้ว3/m.test(txtTh) };
     });
     check("EN: ห้องตึกงิ้วเขียนเป็น Niu3 / Niu2 ในข้อความอังกฤษ (ไม่เหลืออักษรไทย) · ข้อความไทยยังเป็น งิ้ว3", niu.en === "Niu3,Niu2,705" && niu.txtEn && niu.txtTh);
-    check("EN: ข้อความส่ง LINE เป็นอังกฤษ และมีแค่ 3 วัน", etxt.includes("Housekeeping plan, 3 days") && etxt.includes("(today) · CONFIRMED") && etxt.includes("(tomorrow) · ESTIMATE") && etxt.includes("Out: 703") && etxt.includes("708 (twin) *") && /Total check-outs in 3 days: \d+ rooms?/.test(etxt) && (etxt.match(/^Out \d+ · In \d+ · Stay \d+$/gm) || []).length === 3 && !/[\u0E00-\u0E7F]/.test(etxt));
+    check("EN: ข้อความส่ง LINE เป็นอังกฤษ และมีแค่ 3 วัน", etxt.includes("🧺 Housekeeping plan ") && etxt.includes("(today) · CONFIRMED") && etxt.includes("(tomorrow) · ESTIMATE") && /^Out \d+: [^\n]*703/m.test(etxt) && etxt.includes("708 (twin) *") && (etxt.match(/^Stay \d+$/gm) || []).length === 3 && (etxt.match(/ · (CONFIRMED|ESTIMATE)$/gm) || []).length === 3 && !/[\u0E00-\u0E7F]/.test(etxt));
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
     check("EN: จำภาษาไว้ในเครื่อง", (await pl.evaluate(() => localStorage.getItem("hoh-hk-lang"))) === "en");
