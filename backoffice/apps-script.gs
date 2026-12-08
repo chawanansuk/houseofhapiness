@@ -9,6 +9,9 @@
  *  3) doGet()  — ส่งรายการจองทั้งหมดเป็น JSON ให้หน้า /admin (ผ่าน /api/data)
  *
  * วิธีติดตั้งอยู่ใน backoffice/SETUP.md
+ *
+ * วางโค้ดชุดใหม่ทับของเดิม: จดค่า TOKEN บรรทัดถัดไปไว้ก่อน วางแล้วใส่กลับ กดบันทึก
+ * จากนั้นเลือกฟังก์ชัน checkSetup แล้วกด Run เพื่อตรวจว่าทุกอย่างพร้อม (ไม่ต้อง Deploy ใหม่)
  ************************************************************************/
 
 // ⚠️ ตั้งรหัสลับของคุณเอง (ยาว ๆ เดายาก) — ต้องตรงกับ SHEET_TOKEN บน Vercel
@@ -20,6 +23,15 @@ var EXPENSES_SHEET = "Expenses";
 var ORDERS_SHEET = "Orders";
 var LABEL_DONE = "HOH-บันทึกแล้ว";
 var MAX_ROOMS_PER_BOOKING = 5;
+var MAX_GUESTS_PER_BOOKING = 20;
+// รุ่นของสคริปต์ — โผล่ในบันทึกทุกรอบสแกนและใน checkSetup() จะได้รู้ว่าโค้ดที่รันอยู่เป็นชุดไหน
+var SCRIPT_VERSION = "v11 (2026-12-08)";
+var TOKEN_PLACEHOLDER = "เปลี่ยนรหัสลับตรงนี้";
+var SITE_URL = "https://houseofhappinessbangkok.com";
+// Apps Script ตัดการทำงานที่ 6 นาที — หยุดอ่านอีเมลที่ 4.5 นาที ที่เหลือรอรอบถัดไป การแจ้งเตือนท้ายรอบจะได้ถูกส่งเสมอ
+var SCAN_BUDGET_MS = 4.5 * 60 * 1000;
+// สถานะที่ถือว่าไม่ใช้ห้องแล้ว (ตรงกับหลังบ้าน)
+var INACTIVE_RE_ = /ยกเลิก|cancel|ไม่มา|no.?show|เก็บถาวร|archiv/i;
 // paid = ยอดที่รับแล้ว (บาท) · pay_status = ค้างชำระ / มัดจำแล้ว / จ่ายครบ / จ่ายผ่าน Booking (v8 — ชีตเก่าจะเติมหัวคอลัมน์ให้เอง)
 var HEADERS = ["id", "source", "name", "checkin", "checkout", "nights", "guests", "rooms", "phone", "amount", "status", "note", "created", "room_no", "paid", "pay_status"];
 var ROOM_HEADERS = ["room", "clean", "note"];
@@ -51,6 +63,32 @@ var SITE_DEFAULTS = [
 var RATES_SHEET = "Rates";
 // คอลัมน์ที่หน้า /admin แก้ไขได้ผ่าน action=update
 var EDITABLE = ["status", "room_no", "note", "checkin", "checkout", "amount", "name", "phone", "guests", "paid", "pay_status"];
+
+/** รหัสลับที่เว็บใช้คุยกับสคริปต์: ใช้ค่าใน Script Properties ชื่อ SHEET_TOKEN ก่อน (ถ้าตั้งไว้) ไม่งั้นใช้ TOKEN ด้านบน
+ *  ตั้งใน Script Properties แล้ว การวางโค้ดรุ่นใหม่ทับจะไม่ทำให้รหัสหาย */
+function token_() {
+  try {
+    var p = PropertiesService.getScriptProperties().getProperty("SHEET_TOKEN");
+    if (p) return String(p);
+  } catch (err) { /* ไม่มีสิทธิ์/ไม่ได้รันใน Apps Script */ }
+  return TOKEN;
+}
+
+/** เขตเวลาของไฟล์ชีต — เซลล์วันที่ที่อ่านขึ้นมาเป็นเที่ยงคืนของเขตเวลานี้ ต้องแปลงกลับด้วยเขตเดียวกัน
+ *  (เดิมใช้ Asia/Bangkok ตายตัว ถ้าไฟล์ชีตตั้งเขตเวลาอื่นไว้ วันที่จะเลื่อนไป 1 วันได้) */
+var SHEET_TZ_ = "";
+function sheetTz_() {
+  if (SHEET_TZ_) return SHEET_TZ_;
+  try { SHEET_TZ_ = SpreadsheetApp.getActiveSpreadsheet().getSpreadsheetTimeZone() || "Asia/Bangkok"; }
+  catch (err) { SHEET_TZ_ = "Asia/Bangkok"; }
+  return SHEET_TZ_;
+}
+
+/** ล็อกกันสคริปต์รอบสแกนสองรอบทำงานซ้อนกัน (กด Run เองตอนที่ตัวตั้งเวลากำลังทำงาน) */
+function scriptLock_() {
+  try { return typeof LockService !== "undefined" ? LockService.getScriptLock() : null; }
+  catch (err) { return null; }
+}
 
 /* ═══════════════ ชีต ═══════════════ */
 
@@ -90,7 +128,12 @@ function readAll_() {
 
 function asText_(v) {
   if (v instanceof Date) {
-    return Utilities.formatDate(v, "Asia/Bangkok", "yyyy-MM-dd");
+    var tz = sheetTz_();
+    var hm = Utilities.formatDate(v, tz, "HH:mm");
+    // เซลล์ที่มีแต่เวลา (เช่น 09:30 ของออเดอร์) ชีตเก็บเป็นวันที่ปี 1899 → คืนเฉพาะเวลา
+    if (Number(Utilities.formatDate(v, tz, "yyyy")) < 1950) return hm;
+    // เซลล์วันที่ล้วน = เที่ยงคืน → คืนเฉพาะวัน · มีเวลาด้วย (คอลัมน์ created) → เก็บเวลาไว้
+    return Utilities.formatDate(v, tz, "yyyy-MM-dd") + (hm !== "00:00" ? " " + hm : "");
   }
   return String(v == null ? "" : v).trim();
 }
@@ -309,7 +352,7 @@ function readRates_() {
 }
 
 function rateDate_(v) {
-  if (v instanceof Date) return Utilities.formatDate(v, "Asia/Bangkok", "yyyy-MM-dd");
+  if (v instanceof Date) return Utilities.formatDate(v, sheetTz_(), "yyyy-MM-dd");
   return parseDate_(v);
 }
 
@@ -348,6 +391,8 @@ function setStatus_(rowIndex, status, extraNote) {
   if (extraNote) {
     var cell = sh.getRange(rowIndex, HEADERS.indexOf("note") + 1);
     var old = asText_(cell.getValue());
+    // เธรดเดิมถูกอ่านซ้ำได้ — ข้อความเดิมต้องไม่ถูกต่อท้ายซ้ำจนโน้ตยาวขึ้นเรื่อย ๆ
+    if (old.indexOf(extraNote) >= 0) return;
     cell.setValue(old ? old + " | " + extraNote : extraNote);
   }
 }
@@ -356,7 +401,7 @@ function setStatus_(rowIndex, status, extraNote) {
 
 function doGet(e) {
   var p = (e && e.parameter) || {};
-  if (p.token !== TOKEN) return json_({ error: "unauthorized" });
+  if (p.token !== token_()) return json_({ error: "unauthorized" });
   if (p.action === "list") {
     var rows = readAll_().map(function (r) { delete r._rowIndex; return r; });
     var rooms = readRooms_().map(function (r) { delete r._rowIndex; return r; });
@@ -378,7 +423,7 @@ function doPost(e) {
   } catch (err) {
     return json_({ error: "bad-json" });
   }
-  if (b.token !== TOKEN) return json_({ error: "unauthorized" });
+  if (b.token !== token_()) return json_({ error: "unauthorized" });
   var out = handlePost_(b);
   // บังคับเขียนลงชีตให้เสร็จก่อนตอบกลับ — หน้า /admin อ่านข้อมูลใหม่ทันทีหลังบันทึก (กันอ่านเจอค่าเก่า)
   SpreadsheetApp.flush();
@@ -451,24 +496,44 @@ function json_(obj) {
  * - อ่านไม่สำเร็จ → บันทึกแถวพร้อมหัวข้ออีเมลไว้ให้ตรวจเอง (ไม่มีอะไรหายเงียบ ๆ)
  */
 function scanBookingEmails() {
+  // กันสองรอบทำงานซ้อนกัน (ตัวตั้งเวลา + กด Run เอง) — รอบที่มาทีหลังข้ามไปเลย อีก 30 นาทีก็มีรอบใหม่
+  var lock = scriptLock_();
+  if (lock && !lock.tryLock(1000)) {
+    console.log("มีรอบสแกนอื่นกำลังทำงานอยู่ — ข้ามรอบนี้");
+    return { skipped: true, newBookings: 0, failures: 0, cancels: 0, mods: 0, leftForNextRun: 0 };
+  }
+  try { return scanBookingEmailsLocked_(); }
+  finally { if (lock) lock.releaseLock(); }
+}
+
+function scanBookingEmailsLocked_() {
+  var started = Date.now();
   var label = GmailApp.getUserLabelByName(LABEL_DONE) || GmailApp.createLabel(LABEL_DONE);
-  var threads = GmailApp.search('from:(booking.com) newer_than:7d -label:"' + LABEL_DONE + '"');
+  var threads = GmailApp.search('from:(booking.com) newer_than:7d -label:"' + LABEL_DONE + '"', 0, 100);
   var news = [];      // การจองใหม่ที่เพิ่งบันทึกรอบนี้ — ใช้ส่งแจ้งเตือนท้ายรอบ
   var failures = [];  // อีเมลที่อ่านไม่ออก — ต้องแจ้งด้วย ไม่งั้นเงียบหาย
   var cancels = [];   // การยกเลิก / อีเมลเรื่องขอยกเลิก — เจ้าของต้องรู้ทันที (ห้องว่างกลับมาขายได้)
+  var mods = [];      // Booking.com แจ้งแก้ไขการจอง — ระบบไม่เปลี่ยนวันให้เอง เจ้าของต้องเปิด Extranet ตรวจ
+  var left = 0;       // เธรดที่ยังไม่ได้อ่านเพราะเวลาใกล้หมด — ยังไม่ติดป้าย รอบถัดไปอ่านต่อ
 
-  threads.forEach(function (thread) {
+  for (var t = 0; t < threads.length; t++) {
+    if (Date.now() - started > SCAN_BUDGET_MS) { left = threads.length - t; break; }
+    var thread = threads[t];
     thread.getMessages().forEach(function (msg) {
       try {
         var res = processMessage_(msg);
         if (res && res.kind === "new") news.push(res);
         if (res && res.kind === "digest" && res.created) news = news.concat(res.created);
         if (res && (res.kind === "cancel" || res.kind === "cancel-request") && !res.repeat) cancels.push(res);
+        if (res && res.kind === "modify") mods.push(res);
         if (res && res.kind === "cancel-unmatched") failures.push({ subject: "อีเมลยกเลิกที่หาเลขจองไม่เจอ: " + (msg.getSubject() || "") });
       }
       catch (err) {
+        // เธรดเดิมถูกอ่านซ้ำได้ — อีเมลที่อ่านไม่ออกฉบับเดิมต้องไม่สร้างแถวซ้ำและไม่แจ้งซ้ำ
+        var errId = "MAIL-" + msg.getId().slice(-8);
+        if (findById_(errId)) return;
         appendBooking_({
-          id: "MAIL-" + msg.getId().slice(-8),
+          id: errId,
           source: "Booking.com (อ่านไม่สำเร็จ)",
           name: "", status: "ตรวจสอบเอง",
           note: "หัวข้อ: " + msg.getSubject() + " | error: " + err,
@@ -477,17 +542,17 @@ function scanBookingEmails() {
       }
     });
     thread.addLabel(label);
-  });
+  }
 
   // แจ้งเตือนเจ้าของทันทีที่เจอจองใหม่ (ไม่ต้องรอสรุปเช้า)
   // ครอบ try ไว้เพราะการแจ้งเตือนพังต้องไม่ทำให้การบันทึกการจองพังตาม
   var sent = false;
-  try { sent = notifyNewBookings_(news, failures, cancels); }
+  try { sent = notifyNewBookings_(news, failures, cancels, mods); }
   catch (err) { console.error("notifyNewBookings_ ล้มเหลว: " + err); }
   // บรรทัดนี้โผล่ในหน้า Executions ของ Apps Script — ไว้ดูย้อนหลังว่ารอบไหนเจออะไร ส่งแจ้งเตือนหรือไม่
-  console.log("สแกน " + threads.length + " เธรด · จองใหม่ " + news.length + " · ยกเลิก " + cancels.length + " · อ่านไม่ออก " + failures.length + " · ส่งแจ้งเตือน: " + (sent ? "ส่งแล้ว" : "ไม่ได้ส่ง"));
+  console.log(SCRIPT_VERSION + " · สแกน " + (threads.length - left) + " เธรด" + (left ? " (เหลือ " + left + " รอรอบถัดไป)" : "") + " · จองใหม่ " + news.length + " · ยกเลิก " + cancels.length + " · แก้ไข " + mods.length + " · อ่านไม่ออก " + failures.length + " · ส่งแจ้งเตือน: " + (sent ? "ส่งแล้ว" : "ไม่ได้ส่ง"));
 
-  return { newBookings: news.length, failures: failures.length, cancels: cancels.length };
+  return { newBookings: news.length, failures: failures.length, cancels: cancels.length, mods: mods.length, leftForNextRun: left };
 }
 
 /** ผู้ส่งต้องเป็นโดเมน booking.com จริง — คำค้น Gmail `from:(booking.com)` จับ "ชื่อผู้ส่ง" ด้วย
@@ -560,10 +625,25 @@ function processMessage_(msg) {
     var filled = backfillBooking_(existing, parsed);
     var resolved = isBookingComplete_(existing);
     var status = resolved && /รอเติม/.test(existing.status) ? "ยืนยันแล้ว" : (existing.status || "ยืนยันแล้ว");
-    if (parsed.type === "modify" || filled.length) {
-      var action = parsed.type === "modify" ? "มีการแก้ไขตามอีเมล " : "เติมข้อมูลจากอีเมลซ้ำ ";
-      var detail = filled.length ? " (เติม: " + filled.join(", ") + ")" : "";
-      setStatus_(existing._rowIndex, status, action + fmtDate_(msg.getDate()) + detail);
+    if (parsed.type === "modify") {
+      var modStamp = "มีการแก้ไขตามอีเมล " + fmtDate_(msg.getDate());
+      // เธรดถูกอ่านซ้ำ → อีเมลแก้ไขฉบับเดิมไม่จดซ้ำ ไม่แจ้งซ้ำ
+      if (String(existing.note || "").indexOf(modStamp) >= 0) return { kind: "update", id: existing.id, repeat: true };
+      // ระบบไม่เปลี่ยนวันให้เอง (กันทับค่าที่พนักงานแก้) แต่ถ้าอีเมลบอกวันที่ไม่ตรงกับที่บันทึกไว้ ให้เขียนวันจากอีเมลลงโน้ต
+      // หัวข้ออีเมลของ Booking.com มีวันที่ในวงเล็บ — ใช้เมื่อเนื้ออีเมลไม่มีป้ายวันเข้า
+      var mailCi = parsed.checkin || findAnyDate_(normalizeEmailText_(subject));
+      var mailCo = parsed.checkout;
+      var diffs = [];
+      if (mailCi && isYMD_(existing.checkin) && mailCi !== existing.checkin) diffs.push("วันเข้า " + mailCi);
+      if (mailCo && isYMD_(existing.checkout) && mailCo !== existing.checkout) diffs.push("วันออก " + mailCo);
+      var mailDates = diffs.length ? "อีเมลระบุ" + diffs.join(" และ") : "";
+      var modDetail = filled.length ? " (เติม: " + filled.join(", ") + ")" : "";
+      // ห้ามมีเครื่องหมาย | ในข้อความนี้ — ฝั่งหลังบ้านแยกโน้ตเป็นท่อนด้วย | แล้วรับท่อนที่ขึ้นต้นว่า "มีการแก้ไขตามอีเมล"
+      setStatus_(existing._rowIndex, status, modStamp + modDetail + (mailDates ? " — " + mailDates + " ตรวจ Extranet แล้วแก้วันในหลังบ้าน" : ""));
+      return { kind: "modify", id: existing.id, name: existing.name || parsed.name, checkin: existing.checkin, checkout: existing.checkout, room_no: existing.room_no, mailDates: mailDates };
+    }
+    if (filled.length) {
+      setStatus_(existing._rowIndex, status, "เติมข้อมูลจากอีเมลซ้ำ " + fmtDate_(msg.getDate()) + " (เติม: " + filled.join(", ") + ")");
     }
     return { kind: "update", id: existing.id };
   }
@@ -627,11 +707,12 @@ function nightsBetween_(checkin, checkout) {
  * คืน null เมื่อไม่มีอะไรต้องแจ้ง (จะได้ไม่ส่งเมลเปล่า)
  * ข้อมูลที่อีเมลไม่ได้บอกจะเขียนว่าไม่ทราบ ไม่เดาแทน
  */
-function buildNewBookingNotice_(news, failures, cancels) {
+function buildNewBookingNotice_(news, failures, cancels, mods) {
   news = news || [];
   failures = failures || [];
   cancels = cancels || [];
-  if (!news.length && !failures.length && !cancels.length) return null;
+  mods = mods || [];
+  if (!news.length && !failures.length && !cancels.length && !mods.length) return null;
   var realCancels = cancels.filter(function (c) { return c.kind !== "cancel-request"; });
   var cancelReqs = cancels.filter(function (c) { return c.kind === "cancel-request"; });
 
@@ -645,6 +726,8 @@ function buildNewBookingNotice_(news, failures, cancels) {
     subject = "[HOH] ยกเลิก " + realCancels.length + " รายการจาก Booking.com";
   } else if (!news.length && cancelReqs.length) {
     subject = "[HOH] แขกขอยกเลิก " + cancelReqs.length + " รายการ — ตรวจ Extranet";
+  } else if (!news.length && mods.length) {
+    subject = "[HOH] Booking.com แจ้งแก้ไข " + mods.length + " รายการ — ตรวจ Extranet";
   } else if (!news.length) {
     subject = "[HOH] อ่านอีเมล Booking.com ไม่สำเร็จ " + failures.length + " ฉบับ";
   } else if (news.length === 1) {
@@ -686,6 +769,11 @@ function buildNewBookingNotice_(news, failures, cancels) {
     L.push("มีอีเมลเรื่องขอยกเลิก " + cancelReqs.length + " รายการ — ระบบยังไม่ได้ยกเลิกให้ เปิด Extranet ตรวจและตอบแขก:");
     cancelReqs.forEach(function (c) { L.push(stayLine(c)); });
   }
+  if (mods.length) {
+    if (L.length) L.push("");
+    L.push("Booking.com แจ้งแก้ไขการจอง " + mods.length + " รายการ — ระบบไม่ได้เปลี่ยนวันหรือห้องให้ เปิด Extranet ตรวจแล้วแก้ในหลังบ้าน:");
+    mods.forEach(function (c) { L.push(stayLine(c) + (c.mailDates ? " · " + c.mailDates : "")); });
+  }
 
   if (failures.length) {
     if (L.length) L.push("");
@@ -701,8 +789,8 @@ function buildNewBookingNotice_(news, failures, cancels) {
 }
 
 /** ส่งแจ้งเตือนเข้าอีเมลเจ้าของ (บัญชีเดียวกับที่ติดตั้งสคริปต์) */
-function notifyNewBookings_(news, failures, cancels) {
-  var notice = buildNewBookingNotice_(news, failures, cancels);
+function notifyNewBookings_(news, failures, cancels, mods) {
+  var notice = buildNewBookingNotice_(news, failures, cancels, mods);
   if (!notice) return false;
   MailApp.sendEmail(Session.getEffectiveUser().getEmail(), notice.subject, notice.body);
   return true;
@@ -727,6 +815,7 @@ function repairIncompleteBookingsFromEmails() {
   threads.forEach(function (thread) {
     thread.getMessages().forEach(function (msg) {
       summary.messages++;
+      if (typeof msg.getFrom === "function" && !isBookingSender_(msg.getFrom())) return;
       var parsed = parseBookingEmail_(msg.getSubject() || "", msg.getPlainBody() || "");
       var row = parsed.reservationNo ? pending[parsed.reservationNo] : null;
       if (!row || parsed.type === "cancel") return;
@@ -815,6 +904,7 @@ function importArrivalRows_(html, created) {
       .replace(/[ \t]+/g, " ").trim();
   };
   var count = 0;
+  var addedNow = {};
   var rowRe = /<tr[\s>][\s\S]*?<\/tr>/gi, trm;
   while ((trm = rowRe.exec(html))) {
     var tds = [], tdRe = /<t[dh][^>]*>([\s\S]*?)<\/t[dh]>/gi, m;
@@ -829,8 +919,11 @@ function importArrivalRows_(html, created) {
     var ci = parseDate_(tds[2]), co = parseDate_(tds[3]);
     if (!name && !ci && !co) continue;
 
+    // การจองหลายห้องอาจถูกเขียนซ้ำหลายแถวในอีเมลฉบับเดียว — แถวที่เพิ่งเพิ่มไปแล้วต้องไม่ถูกเพิ่มซ้ำ
+    if (addedNow[resNo]) continue;
     var row = byDigits[resNo];
     if (!row) {
+      addedNow[resNo] = true;
       appendBooking_({
         id: "BDC-" + resNo, source: "Booking.com", name: name,
         checkin: ci, checkout: co, status: "ยืนยันแล้ว",
@@ -863,6 +956,7 @@ function importArrivalDigests() {
   threads.forEach(function (thread) {
     thread.getMessages().forEach(function (msg) {
       if (!isArrivalsDigest_(msg.getSubject() || "")) return;
+      if (typeof msg.getFrom === "function" && !isBookingSender_(msg.getFrom())) return;
       total += importArrivalRows_(msg.getBody() || msg.getPlainBody() || "") || 0;
     });
   });
@@ -883,43 +977,59 @@ function fmtBaht_(n) {
   return (neg ? "-฿" : "฿") + s;
 }
 
-/** ส่งสรุปงาน + เงินเดือนนี้ เข้าอีเมลเจ้าของ (Trigger เรียกทุกเช้า ~08:00) */
-function dailyDigest() {
-  var tz = "Asia/Bangkok";
-  var today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
-  var isYMD = function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(s); };
-  var rows = readAll_();
-  var act = rows.filter(function (r) {
-    return !/ยกเลิก/.test(r.status) && isYMD(r.checkin) && isYMD(r.checkout);
-  });
-  var notOut = function (r) { return !/เช็คเอาต์แล้ว/.test(r.status); };
-  var tomorrow = Utilities.formatDate(new Date(Date.now() + 86400000), tz, "yyyy-MM-dd");
+/** ดึงข้อมูลจริงจากหลังบ้าน (/api/data) ด้วยรหัสเจ้าของใน Script Properties ชื่อ ADMIN_KEY
+ *  คืน null เมื่อยังไม่ได้ตั้งรหัส หรือดึงไม่สำเร็จ — ผู้เรียกต้องมีทางสำรอง */
+function loadLiveData_() {
+  try {
+    var key = PropertiesService.getScriptProperties().getProperty("ADMIN_KEY");
+    if (!key) return null;
+    var res = UrlFetchApp.fetch(SITE_URL + "/api/data", { headers: { "x-admin-key": key }, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) { console.log("ดึงข้อมูลหลังบ้านไม่ได้ HTTP " + res.getResponseCode()); return null; }
+    var d = JSON.parse(res.getContentText());
+    return d && d.ok && Array.isArray(d.bookings) ? d : null;
+  } catch (err) {
+    console.log("ดึงข้อมูลหลังบ้านไม่ได้: " + err);
+    return null;
+  }
+}
+
+/**
+ * ประกอบอีเมลสรุปเช้า — แยกจากการส่งจริงเพื่อให้เทสต์เรียกได้
+ * fromSheet = true เมื่อใช้ข้อมูลจากชีต (ไม่มี ADMIN_KEY) → เขียนเตือนไว้บนสุดว่าตัวเลขอาจไม่ตรงกับหลังบ้าน
+ */
+function buildDailyDigest_(rows, rooms, expenses, today, tomorrow, title, fromSheet) {
+  var isYMD = function (s) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s == null ? "" : s)); };
+  var off = function (r) { return INACTIVE_RE_.test(String(r.status || "")); };
+  var act = rows.filter(function (r) { return !off(r) && isYMD(r.checkin) && isYMD(r.checkout); });
+  var notOut = function (r) { return !/เช็คเอาต์|checked.?out/i.test(String(r.status || "")); };
   var ci = act.filter(function (r) { return r.checkin === today && notOut(r); });
   var ciTmr = act.filter(function (r) { return r.checkin === tomorrow && notOut(r); });
   var co = act.filter(function (r) { return r.checkout === today && notOut(r); });
   var stay = act.filter(function (r) { return r.checkin <= today && today < r.checkout && notOut(r); });
-  var dirty = readRooms_().filter(function (r) { return r.clean === "รอทำความสะอาด"; });
+  var dirty = rooms.filter(function (r) { return r.clean === "รอทำความสะอาด"; });
 
   // รายการข้อมูลไม่ครบ (ตรงกับแบนเนอร์เหลืองในหลังบ้าน): ขาดชื่อ หรือขาดวันเข้า/ออก
-  var needFix = rows.filter(function (r) {
-    return !/ยกเลิก/.test(r.status) && (!r.name || !isYMD(r.checkin) || !isYMD(r.checkout));
-  });
+  var needFix = rows.filter(function (r) { return !off(r) && (!r.name || !isYMD(r.checkin) || !isYMD(r.checkout)); });
 
-  // เงินเดือนนี้ — รายรับนับตามเดือนที่เช็คอิน (ตรงกับกราฟในหลังบ้าน) หักรายจ่ายจากชีต Expenses
+  // เงินเดือนนี้ — รายรับนับตามเดือนที่เช็คอิน (ตรงกับกราฟในหลังบ้าน) หักรายจ่าย
   var ym = today.slice(0, 7);
   var rev = 0, revCount = 0;
   rows.forEach(function (r) {
-    if (/ยกเลิก/.test(r.status)) return;
+    if (off(r)) return;
     if (String(r.checkin).slice(0, 7) === ym && bahtNum_(r.amount) > 0) { rev += bahtNum_(r.amount); revCount++; }
   });
   var expTotal = 0, expCount = 0;
-  readExpenses_().forEach(function (x) {
+  expenses.forEach(function (x) {
     if (String(x.date).slice(0, 7) === ym) { expTotal += bahtNum_(x.amount); expCount++; }
   });
   var profit = rev - expTotal;
 
   var L = [];
-  L.push("สรุปงาน House of Happiness — " + Utilities.formatDate(new Date(), tz, "d MMM yyyy"));
+  L.push("สรุปงาน House of Happiness — " + title);
+  if (fromSheet) {
+    L.push("หมายเหตุ: ตัวเลขนี้อ่านจากชีต ซึ่งไม่มีการแก้ไขที่ทำในหลังบ้าน (จัดห้อง เช็คอิน เช็คเอาต์ ยกเลิก รวมรายการซ้ำ)");
+    L.push("ให้ตรงกับหลังบ้าน: Apps Script → Project Settings → Script Properties → เพิ่ม ADMIN_KEY = รหัสผ่านเจ้าของ");
+  }
   L.push("");
   // คำขอพิเศษของแขก (จากอีเมลสรุปเช็คอิน) — โชว์ต่อท้ายชื่อให้เตรียมตัวถูก
   var guestReq = function (r) {
@@ -952,13 +1062,31 @@ function dailyDigest() {
     if (needFix.length > 8) L.push("  ...และอีก " + (needFix.length - 8) + " รายการ");
   }
   L.push("");
-  L.push("เปิดหลังบ้าน: https://houseofhappinessbangkok.com/admin/");
+  L.push("เปิดหลังบ้าน: " + SITE_URL + "/admin/");
 
-  MailApp.sendEmail(
-    Session.getEffectiveUser().getEmail(),
-    "[HOH] เช็คอิน " + ci.length + " · เช็คเอาต์ " + co.length + " · พัก " + stay.length + " ห้อง · พรุ่งนี้ " + ciTmr.length + (needFix.length ? " · ค้างเติม " + needFix.length : ""),
-    L.join("\n")
+  return {
+    subject: "[HOH] เช็คอิน " + ci.length + " · เช็คเอาต์ " + co.length + " · พัก " + stay.length + " ห้อง · พรุ่งนี้ " + ciTmr.length + (needFix.length ? " · ค้างเติม " + needFix.length : ""),
+    body: L.join("\n"),
+  };
+}
+
+/** ส่งสรุปงาน + เงินเดือนนี้ เข้าอีเมลเจ้าของ (Trigger เรียกทุกเช้า ~08:00)
+ *  ใช้ข้อมูลจริงจากหลังบ้านเมื่อตั้ง ADMIN_KEY ไว้ — ตั้งแต่ย้ายไปฐานข้อมูล การจัดห้อง/เช็คอิน/ยกเลิกในหลังบ้านไม่ได้เขียนกลับมาที่ชีต
+ *  ถ้าไม่ได้ตั้ง หรือดึงไม่สำเร็จ ใช้ชีตแทนและเขียนเตือนไว้ในอีเมล */
+function dailyDigest() {
+  var tz = "Asia/Bangkok";
+  var today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
+  var tomorrow = Utilities.formatDate(new Date(Date.now() + 86400000), tz, "yyyy-MM-dd");
+  var live = loadLiveData_();
+  var notice = buildDailyDigest_(
+    live ? live.bookings : readAll_(),
+    live ? (live.rooms || []) : readRooms_(),
+    live ? (live.expenses || []) : readExpenses_(),
+    today, tomorrow,
+    Utilities.formatDate(new Date(), tz, "d MMM yyyy"),
+    !live
   );
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), notice.subject, notice.body);
 }
 
 /* ── ตัวช่วยสกัดข้อมูลจากเนื้ออีเมล (รองรับไทย/อังกฤษหลายรูปแบบ) ── */
@@ -975,6 +1103,8 @@ function parseBookingEmail_(subject, body) {
   else if (/new booking|new reservation|reservation confirmed|booking confirmation|การจองใหม่|คุณมีการจองใหม่|ยืนยันการจอง/i.test(cleanSubject)) type = "new";
 
   var dates = extractDates_(text);
+  // วันออกต้องอยู่หลังวันเข้า — ถ้าไม่ใช่ แปลว่าอ่านผิดบรรทัด ทิ้งวันออกให้คนเติมเอง ดีกว่าบันทึกการจอง 0 คืน
+  if (dates.checkin && dates.checkout && dates.checkout <= dates.checkin) dates.checkout = "";
   var fromSubject = false;
   if (type === "new" && !dates.checkin) {
     var subjectDate = findAnyDate_(cleanSubject);
@@ -1014,14 +1144,19 @@ function normalizeEmailText_(text) {
 }
 
 function extractReservationNo_(text) {
-  var m = String(text).match(/(?:reservation(?:\s+(?:number|no\.?))?|booking(?:\s+(?:number|no\.?))?|confirmation(?:\s+(?:number|no\.?))?|หมายเลขการจอง|เลขที่การจอง|รหัสการจอง)\s*[:#：-]?\s*([0-9][0-9\s-]{7,20})/i);
-  if (m) {
+  var s = String(text || "");
+  // เลขจองต้องเป็นเลขติดกัน 9-13 หลัก (หรือแบ่งกลุ่มด้วยช่องว่าง/จุด/ขีด) ในบรรทัดเดียวกับป้าย หรือบรรทัดถัดไปทันที
+  // เดิมยอมให้กินข้ามบรรทัด → "Booking number: 6403247101" ตามด้วยบรรทัด "14 August" ถูกอ่านเป็น 640324710114
+  // เลขจองผิด = อีเมลยกเลิกจับคู่ไม่ได้ และเกิดรายการซ้ำ
+  var re = /(?:reservation(?:\s+(?:number|no\.?))?|booking(?:\s+(?:number|no\.?))?|confirmation(?:\s+(?:number|no\.?))?|หมายเลขการจอง|เลขที่การจอง|รหัสการจอง)[ \t]*[:#：-]?[ \t]*\n?[ \t]*(\d{9,13}(?!\d)|\d{3,4}(?:[ .-]\d{3,4}){2,3}(?!\d))/gi;
+  var m;
+  while ((m = re.exec(s)) !== null) {
     var labeled = m[1].replace(/\D/g, "");
     if (labeled.length >= 9 && labeled.length <= 13) return labeled;
   }
 
   // fallback เฉพาะหัวข้ออีเมล เพื่อลดการหยิบเบอร์โทร/ยอดเงิน 10 หลักจากเนื้อหา
-  var subject = String(text || "").split("\n")[0];
+  var subject = s.split("\n")[0];
   m = subject.match(/(?:^|\D)(\d{9,13})(?:\D|$)/);
   return m ? m[1] : "";
 }
@@ -1029,16 +1164,26 @@ function extractReservationNo_(text) {
 function extractGuestName_(text) {
   var m = String(text).match(/(?:guest name|booker|booked by|ชื่อผู้เข้าพัก|ชื่อผู้จอง|ชื่อลูกค้า)\s*[:：-]?\s*([^\n\r|]{2,100})/i);
   if (!m) return "";
-  return m[1]
+  var name = m[1]
     .replace(/\s+(?:check[\s-]?(?:in|out)|arrival|departure|เช[็๊]กอิน|เช[็๊]กเอา(?:ต์|ท์)).*$/i, "")
     .trim();
+  // ช่องชื่อว่าง แล้วบรรทัดถัดไปเป็นป้ายอื่น ("Check-in: Friday, 14 August") → นั่นไม่ใช่ชื่อแขก
+  if (/[:：]/.test(name)) return "";
+  if (/^(?:check[\s-]?(?:in|out)|arrival|departure)(?:\s|$)/i.test(name)) return "";
+  if (/^(?:เช[็๊]ก(?:อิน|เอา)|วันที่|จำนวน|ราคา|หมายเลข)/.test(name)) return "";
+  return name;
 }
 
 function extractGuests_(text) {
   var s = String(text);
-  var m = s.match(/(?:number of guests|guests?|adults?|จำนวนผู้เข้าพัก|ผู้เข้าพัก|ผู้ใหญ่)[ \t]*[:：-]?[ \t]*(\d+)/i);
+  // เลขที่ตามด้วยชื่อเดือนและปี คือวันที่ ไม่ใช่จำนวนคน ("ผู้เข้าพัก 10 สิงหาคม 2026")
+  var notDate = "(?!\\d)(?![ \\t]*[A-Za-zก-๙.]+[ \\t]+(?:(?:ค|พ)\\.?ศ\\.?[ \\t]*)?\\d{4})";
+  var m = s.match(new RegExp("(?:number of guests|guests?|adults?|จำนวนผู้เข้าพัก|ผู้เข้าพัก|ผู้ใหญ่)[ \\t]*[:：-]?[ \\t]*(\\d+)" + notDate, "i"));
   if (!m) m = s.match(/(\d+)[ \t]*(?:adults?|guests?|ผู้ใหญ่|ผู้เข้าพัก|ท่าน)(?:\b|$)/i);
-  return m ? m[1] : "";
+  if (!m) return "";
+  // เลขเกิน 20 ไม่ใช่จำนวนคนของการจองเดียว (ปี / เลขห้อง) → ถือว่าอ่านไม่ได้
+  var n = Number(m[1]);
+  return n >= 1 && n <= MAX_GUESTS_PER_BOOKING ? String(n) : "";
 }
 
 function extractRooms_(text) {
@@ -1053,14 +1198,15 @@ function extractRooms_(text) {
 }
 
 function extractAmount_(text) {
-  var m = String(text).match(/(?:total(?:\s+price)?|booking total|price|ราคารวม|ยอดรวม|ยอดชำระ)\s*[:：-]?\s*(?:THB|฿)?\s*([\d,]+(?:\.\d{1,2})?)\s*(?:THB|฿)?/i);
+  var m = String(text).match(/(?:total(?:\s+price)?|booking total|price|ราคารวม|ยอดรวม|ยอดชำระ)\s*[:：-]?\s*(?:THB|฿)?\s*(\d[\d,]*(?:\.\d{1,2})?)\s*(?:THB|฿)?/i);
+  // ต้องขึ้นต้นด้วยตัวเลข — เดิม "Total, including taxes" ถูกอ่านเป็นยอดเงิน "," แล้วกันไม่ให้ยอดจริงถูกเติมทีหลัง
   return m ? m[1] : "";
 }
 
 function extractDates_(text) {
   var s = String(text);
-  var ci = matchDate_(s, /(?:check[\s-]?in|arrival(?:\s+date)?|เช็คอิน|เช็กอิน|วันที่เช็คอิน|วันที่เช็กอิน|วันเข้าพัก)\s*[:：-]?\s*([^\n\r]{4,100})/i);
-  var co = matchDate_(s, /(?:check[\s-]?out|departure(?:\s+date)?|เช็คเอาต์|เช็คเอาท์|เช็กเอาต์|เช็กเอาท์|วันที่ออก|วันออก)\s*[:：-]?\s*([^\n\r]{4,100})/i);
+  var ci = matchDate_(s, /(?:check[\s-]?in|arrival(?:\s+date)?|เช็คอิน|เช็กอิน|วันที่เช็คอิน|วันที่เช็กอิน|วันเข้าพัก)\s*[:：-]?\s*([^\n\r]{4,100})/gi);
+  var co = matchDate_(s, /(?:check[\s-]?out|departure(?:\s+date)?|เช็คเอาต์|เช็คเอาท์|เช็กเอาต์|เช็กเอาท์|วันที่ออก|วันออก)\s*[:：-]?\s*([^\n\r]{4,100})/gi);
 
   // รูปแบบบรรทัดเดียว เช่น "Stay: 15 August 2026 - 17 August 2026"
   if (!ci || !co) {
@@ -1074,9 +1220,17 @@ function extractDates_(text) {
   return { checkin: ci, checkout: co };
 }
 
+// ไล่ทุกจุดที่เจอป้าย แล้วใช้จุดแรกที่ตามด้วยวันที่จริง
+// เดิมดูแค่จุดแรก → "Check-in time: from 14:00" ที่อยู่ก่อนบรรทัดวันที่ ทำให้อ่านวันเข้าไม่ได้ทั้งฉบับ
 function matchDate_(text, re) {
-  var m = text.match(re);
-  return m ? parseDate_(m[1]) : "";
+  var m;
+  re.lastIndex = 0;
+  while ((m = re.exec(text)) !== null) {
+    var value = parseDate_(m[1]);
+    if (value) return value;
+    if (m.index === re.lastIndex) re.lastIndex++;
+  }
+  return "";
 }
 
 function findDateTokens_(text) {
@@ -1187,7 +1341,7 @@ function setupTriggers() {
 function monthlyBackup() {
   var key = PropertiesService.getScriptProperties().getProperty("ADMIN_KEY");
   if (!key) { console.log("ยังไม่ได้ตั้ง ADMIN_KEY ใน Script Properties — ข้ามการสำรอง"); return; }
-  var res = UrlFetchApp.fetch("https://houseofhappinessbangkok.com/api/data", { headers: { "x-admin-key": key }, muteHttpExceptions: true });
+  var res = UrlFetchApp.fetch(SITE_URL + "/api/data", { headers: { "x-admin-key": key }, muteHttpExceptions: true });
   if (res.getResponseCode() !== 200) { console.log("ดึงข้อมูลไม่ได้ HTTP " + res.getResponseCode()); return; }
   var d = JSON.parse(res.getContentText());
   if (!d || !d.ok) { console.log("ข้อมูลตอบกลับไม่ถูกต้อง"); return; }
@@ -1215,6 +1369,36 @@ function monthlyBackup() {
     attachments: blobs,
   });
   console.log("สำรองแล้ว " + files.map(function (f) { return f[0]; }).join(", "));
+}
+
+/** ตรวจการติดตั้ง: เลือก checkSetup แล้วกด Run จากนั้นดูผลที่แถบ Execution log ด้านล่าง
+ *  อ่านอย่างเดียว ไม่แก้ชีต ไม่ส่งอีเมล ไม่แตะอีเมลใน Gmail */
+function checkSetup() {
+  var out = ["สคริปต์ " + SCRIPT_VERSION];
+  var line = function (good, text) { out.push((good ? "✓ " : "✗ ") + text); };
+  var handlers = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
+  var has = function (h) { return handlers.indexOf(h) >= 0; };
+  line(has("scanBookingEmails"), "ตัวตั้งเวลาสแกนอีเมล Booking.com ทุก 30 นาที" + (has("scanBookingEmails") ? "" : " — ยังไม่มี ให้รัน setupTriggers 1 ครั้ง"));
+  line(has("dailyDigest"), "ตัวตั้งเวลาอีเมลสรุปตอนเช้า" + (has("dailyDigest") ? "" : " — ยังไม่มี ให้รัน setupTriggers 1 ครั้ง"));
+  line(has("monthlyBackup"), "ตัวตั้งเวลาสำรองข้อมูลรายเดือน" + (has("monthlyBackup") ? "" : " — ยังไม่มี ให้รัน setupTriggers 1 ครั้ง"));
+  var stz = Session.getScriptTimeZone();
+  line(stz === "Asia/Bangkok", "เขตเวลาของโปรเจกต์: " + stz + (stz === "Asia/Bangkok" ? "" : " — อีเมลสรุปจะไม่ออกตอน 8 โมง ให้ตั้งเป็น (GMT+07:00) Bangkok ที่ Project Settings"));
+  out.push("  เขตเวลาของไฟล์ชีต: " + sheetTz_());
+  var tokenSet = token_() !== TOKEN_PLACEHOLDER;
+  line(tokenSet, tokenSet ? "รหัสลับ (TOKEN) ถูกตั้งแล้ว" : "รหัสลับ (TOKEN) ในโค้ดชุดนี้ยังเป็นค่าเริ่มต้น — ยังไม่มีผลกับเว็บจนกว่าจะ Deploy ใหม่ ถ้าจะ Deploy ใหม่ต้องใส่รหัสเดิมที่บรรทัด 15 หรือใน Script Properties ชื่อ SHEET_TOKEN ก่อน");
+  var key = PropertiesService.getScriptProperties().getProperty("ADMIN_KEY");
+  if (!key) {
+    line(false, "ยังไม่ได้ตั้ง ADMIN_KEY ใน Script Properties — อีเมลสรุปเช้าจะอ่านจากชีต (ไม่ตรงกับหลังบ้าน) และไม่มีการสำรองข้อมูลรายเดือน");
+  } else {
+    var live = loadLiveData_();
+    line(!!live, live ? "ADMIN_KEY ใช้ได้ — ดึงข้อมูลหลังบ้านได้ " + live.bookings.length + " การจอง" : "ตั้ง ADMIN_KEY แล้ว แต่ดึงข้อมูลหลังบ้านไม่ได้ — ตรวจว่ารหัสตรงกับรหัสผ่านเจ้าของ");
+  }
+  line(!!GmailApp.getUserLabelByName(LABEL_DONE), "ป้าย Gmail \"" + LABEL_DONE + "\"");
+  var waiting = GmailApp.search('from:(booking.com) newer_than:7d -label:"' + LABEL_DONE + '"', 0, 100).length;
+  out.push("  อีเมล Booking.com 7 วันล่าสุดที่ยังไม่ได้อ่าน: " + waiting + " เธรด" + (waiting >= 100 ? " (หรือมากกว่า)" : ""));
+  out.push("  แถวในชีต Bookings: " + Math.max(0, getSheet_().getLastRow() - 1));
+  console.log(out.join("\n"));
+  return out;
 }
 
 /** ทดสอบการแจ้งเตือน: กด Run แล้วควรได้อีเมล "[HOH] จองใหม่ — ..." ภายในไม่กี่วินาที
@@ -1274,6 +1458,7 @@ function repairMissingDates() {
   var fixed = 0;
   threads.forEach(function (thread) {
     thread.getMessages().forEach(function (msg) {
+      if (typeof msg.getFrom === "function" && !isBookingSender_(msg.getFrom())) return;
       var subject = msg.getSubject() || "";
       var text = subject + "\n" + (msg.getPlainBody() || "");
       var resNo = extractReservationNo_(text);

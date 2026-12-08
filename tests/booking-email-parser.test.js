@@ -460,4 +460,207 @@ assert.equal(sandbox.isArrivalsDigest_("Booking cancelled - 5566778899"), false)
   assert.equal(mails[0].subject, "[HOH] ยกเลิก 1 รายการจาก Booking.com");
 }
 
+/* ═══════════ v11: บั๊กที่เจอตอนตรวจสคริปต์ทั้งไฟล์ (ธ.ค. 2569) ═══════════
+   ใช้ sandbox ใหม่ทุกครั้ง + ชีตจำลอง เพื่อให้ฟังก์ชันจริงทำงานครบ (เทสต์ด้านบนแทนที่ฟังก์ชันหลายตัวไปแล้ว) */
+function fresh(rowsInit) {
+  const HEAD = ["id", "source", "name", "checkin", "checkout", "nights", "guests", "rooms", "phone", "amount", "status", "note", "created", "room_no", "paid", "pay_status"];
+  const grid = [HEAD.slice()].concat((rowsInit || []).map((r) => HEAD.map((h) => (r[h] == null ? "" : r[h]))));
+  const sheet = {
+    getLastColumn: () => HEAD.length, getLastRow: () => grid.length, setFrozenRows() {},
+    getDataRange: () => ({ getValues: () => grid.map((r) => r.slice()) }),
+    getRange: (r, c) => ({ setValue: (v) => { while (grid.length < r) grid.push(HEAD.map(() => "")); grid[r - 1][c - 1] = v; }, getValue: () => grid[r - 1][c - 1], setFontWeight() {} }),
+    appendRow: (row) => { grid.push(row.slice()); },
+  };
+  const bkk = (d) => new Date(d.getTime() + 7 * 3600e3).toISOString();
+  const sb = {
+    console: { log() {}, error() {} }, Date,
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, insertSheet: () => sheet, getSpreadsheetTimeZone: () => "Asia/Bangkok" }), flush() {} },
+    Utilities: { formatDate: (d, tz, fmt) => { const iso = bkk(d); return fmt === "yyyy-MM-dd" ? iso.slice(0, 10) : fmt === "HH:mm" ? iso.slice(11, 16) : fmt === "yyyy" ? iso.slice(0, 4) : fmt === "yyyy-MM-dd HH:mm" ? iso.slice(0, 10) + " " + iso.slice(11, 16) : iso.slice(0, 10); } },
+    Session: { getEffectiveUser: () => ({ getEmail: () => "owner@test" }) },
+    mails: [],
+  };
+  sb.MailApp = { sendEmail: (to, subject, body) => sb.mails.push(typeof to === "object" ? to : { to, subject, body }) };
+  vm.createContext(sb);
+  vm.runInContext(source, sb, { filename: "apps-script.gs" });
+  sb.grid = grid;
+  sb.col = (rowIdx, name) => grid[rowIdx][HEAD.indexOf(name)];
+  return sb;
+}
+const BDC_FROM = "Booking.com <noreply@booking.com>";
+const mail = (subject, body, id, opts) => Object.assign({ getSubject: () => subject, getPlainBody: () => body || "", getBody: () => "", getDate: () => new Date("2026-12-08T03:00:00Z"), getId: () => id || "msg-00000001", getFrom: () => BDC_FROM }, opts || {});
+
+/* ── ตัวอ่านอีเมล: 5 จุดที่อ่านผิด ── */
+{
+  const sb = fresh();
+  const P = (subj, body) => plain(sb.parseBookingEmail_(subj, body));
+  // 1) เลขจองต้องไม่กินตัวเลขของบรรทัดถัดไป — ก่อนแก้ได้ 640324710114
+  assert.equal(P("New booking", "Booking number: 6403247101\n14 August 2026").reservationNo, "6403247101");
+  assert.equal(P("New booking", "Booking number: 6403247101 2 guests").reservationNo, "6403247101", "ก่อนแก้ได้ 64032471012");
+  assert.equal(P("New booking", "Booking number:\n6403247101").reservationNo, "6403247101", "เลขอยู่บรรทัดถัดจากป้ายยังต้องอ่านได้");
+  assert.equal(P("New booking", "Booking number: 6403 247 101").reservationNo, "6403247101", "เลขที่แบ่งกลุ่มด้วยช่องว่าง");
+  assert.equal(P("New booking", "Booking 2026-08-10 confirmed\nReservation number: 6403247101").reservationNo, "6403247101", "ป้ายแรกไม่ใช่เลขจอง ต้องดูป้ายถัดไป");
+  // 2) ช่องชื่อว่าง ต้องไม่หยิบบรรทัดถัดไปมาเป็นชื่อ — ก่อนแก้ได้ "Check-in: Friday, 14 August 2026"
+  assert.equal(P("New booking - 6403247101", "Guest name:\nCheck-in: Friday, 14 August 2026").name, "");
+  assert.equal(P("New booking - 6403247101", "Guest name\nCheck-in\n14 August 2026").name, "");
+  assert.equal(P("New booking - 6403247101", "Guest name: Jane Doe (2 adults)").name, "Jane Doe (2 adults)", "ชื่อจริงต้องไม่ถูกตัดทิ้ง");
+  // 3) ยอดเงินต้องเป็นตัวเลข — ก่อนแก้ได้ ","
+  assert.equal(P("New booking - 6403247101", "Total, including taxes and fees\nTotal price: THB 1,400").amount, "1,400");
+  assert.equal(P("New booking - 6403247101", "Total, including taxes and fees").amount, "");
+  // 4) ป้าย Check-in ตัวแรกไม่ใช่วันที่ ต้องดูตัวถัดไป — ก่อนแก้อ่านวันไม่ได้ทั้งฉบับ
+  const t4 = P("New booking - 6403247101", "Check-in time: from 14:00\nCheck-in: Friday, 14 August 2026\nCheck-out time: until 12:00\nCheck-out: 16 August 2026");
+  assert.deepEqual([t4.checkin, t4.checkout], ["2026-08-14", "2026-08-16"]);
+  // 5) เลขวันของเดือนต้องไม่กลายเป็นจำนวนคน · เลขเกิน 20 ถือว่าอ่านไม่ได้
+  assert.equal(P("New booking - 6403247101", "ผู้เข้าพัก 10 สิงหาคม 2026").guests, "");
+  assert.equal(P("New booking - 6403247101", "Guests: 2026").guests, "");
+  assert.equal(P("New booking - 6403247101", "Guests: 2").guests, "2");
+  assert.equal(P("New booking - 6403247101", "2 adults").guests, "2");
+  // วันออกไม่อยู่หลังวันเข้า = อ่านผิดบรรทัด → ทิ้งวันออก ไม่บันทึกการจอง 0 คืน
+  const t6 = P("New booking - 6403247101", "Check-in: 14 August 2026\nCheck-out: 14 August 2026");
+  assert.deepEqual([t6.checkin, t6.checkout], ["2026-08-14", ""]);
+}
+
+/* ── เซลล์วันที่/เวลาในชีต ── */
+{
+  const sb = fresh();
+  assert.equal(sb.asText_(new Date("2026-08-13T17:00:00Z")), "2026-08-14", "เซลล์วันที่ล้วน (เที่ยงคืนเวลาไทย) → วันเดียว");
+  assert.equal(sb.asText_(new Date("2026-08-14T03:30:00Z")), "2026-08-14 10:30", "คอลัมน์ created ต้องไม่เสียเวลา");
+  assert.equal(sb.asText_(new Date("1899-12-30T02:30:00Z")), "09:30", "เซลล์เวลาอย่างเดียว ต้องไม่กลายเป็น 1899-12-30");
+  assert.equal(sb.asText_("  705 "), "705");
+  // รหัสลับ: ค่าใน Script Properties ชนะค่าในโค้ด (วางโค้ดใหม่ทับแล้วรหัสไม่หาย)
+  assert.equal(sb.token_(), sb.TOKEN_PLACEHOLDER);
+  sb.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k === "SHEET_TOKEN" ? "real-secret" : null) }) };
+  assert.equal(sb.token_(), "real-secret");
+}
+
+/* ── อีเมลแก้ไขการจอง: ไม่เปลี่ยนวันเอง แต่เขียนวันจากอีเมลลงโน้ต แจ้งเจ้าของ และไม่จดซ้ำ ── */
+{
+  const sb = fresh([{ id: "BDC-6403247101", source: "Booking.com", name: "Jane Doe", checkin: "2026-08-14", checkout: "2026-08-16", nights: 2, status: "ยืนยันแล้ว", note: "คำขอแขก: เตียงเสริม", room_no: "705" }]);
+  const subj = "Booking.com - Modified booking! (6403247101, Sunday, 16 August 2026)";
+  let res = sb.processMessage_(mail(subj, "Open the extranet to see details.", "msg-mod00001"));
+  assert.equal(res.kind, "modify");
+  assert.equal(res.mailDates, "อีเมลระบุวันเข้า 2026-08-16");
+  assert.equal(sb.col(1, "checkin"), "2026-08-14", "ระบบต้องไม่เปลี่ยนวันเอง");
+  assert.equal(sb.col(1, "status"), "ยืนยันแล้ว");
+  const note1 = sb.col(1, "note");
+  assert.ok(note1.startsWith("คำขอแขก: เตียงเสริม | มีการแก้ไขตามอีเมล 2026-12-08 10:00"), note1);
+  assert.ok(note1.includes("อีเมลระบุวันเข้า 2026-08-16"));
+  assert.equal(note1.split("|").length, 2, "ท่อนโน้ตใหม่ต้องไม่มี | ข้างใน (หลังบ้านแยกท่อนด้วย |)");
+  // เธรดถูกอ่านซ้ำ → ไม่จดซ้ำ ไม่แจ้งซ้ำ
+  res = sb.processMessage_(mail(subj, "Open the extranet to see details.", "msg-mod00001"));
+  assert.equal(res.kind, "update"); assert.equal(res.repeat, true);
+  assert.equal(sb.col(1, "note"), note1);
+  // วันในอีเมลตรงกับที่บันทึกไว้ → แจ้งว่ามีการแก้ไข แต่ไม่อ้างวันที่
+  const sb2 = fresh([{ id: "BDC-6403247101", name: "Jane Doe", checkin: "2026-08-16", checkout: "2026-08-18", nights: 2, status: "ยืนยันแล้ว", note: "" }]);
+  res = sb2.processMessage_(mail(subj, "", "msg-mod00002"));
+  assert.equal(res.kind, "modify"); assert.equal(res.mailDates, "");
+  assert.equal(sb2.col(1, "note"), "มีการแก้ไขตามอีเมล 2026-12-08 10:00");
+
+  // ทั้งรอบสแกน: อีเมลแก้ไข 1 ฉบับ → แจ้งเจ้าของ 1 ฉบับ (ก่อนแก้ไม่มีการแจ้ง)
+  const sb3 = fresh([{ id: "BDC-6403247101", name: "Jane Doe", checkin: "2026-08-14", checkout: "2026-08-16", status: "ยืนยันแล้ว", note: "", room_no: "705" }]);
+  let labelled = 0;
+  sb3.GmailApp = { getUserLabelByName: () => ({}), createLabel: () => ({}), search: () => [{ getMessages: () => [mail(subj, "", "msg-mod00003")], addLabel: () => { labelled++; } }] };
+  const out = sb3.scanBookingEmails();
+  assert.equal(out.mods, 1); assert.equal(labelled, 1);
+  assert.equal(sb3.mails.length, 1);
+  assert.equal(sb3.mails[0].subject, "[HOH] Booking.com แจ้งแก้ไข 1 รายการ — ตรวจ Extranet");
+  assert.ok(sb3.mails[0].body.includes("Jane Doe · #BDC-6403247101") && sb3.mails[0].body.includes("ห้อง 705") && sb3.mails[0].body.includes("อีเมลระบุวันเข้า 2026-08-16") && sb3.mails[0].body.includes("ระบบไม่ได้เปลี่ยนวัน"));
+  // อ่านเธรดเดิมอีกรอบ → ไม่มีอีเมลเพิ่ม
+  assert.equal(sb3.scanBookingEmails().mods, 0); assert.equal(sb3.mails.length, 1);
+}
+
+/* ── รอบสแกน: ไม่ทำงานซ้อนกัน · หยุดก่อนหมดเวลา · อีเมลที่อ่านไม่ออกไม่สร้างแถวซ้ำ ── */
+{
+  // มีรอบอื่นทำงานอยู่ → ข้าม ไม่แตะ Gmail
+  const sb = fresh();
+  let searched = 0;
+  sb.GmailApp = { getUserLabelByName: () => ({}), createLabel: () => ({}), search: () => { searched++; return []; } };
+  sb.LockService = { getScriptLock: () => ({ tryLock: () => false, releaseLock() {} }) };
+  assert.equal(sb.scanBookingEmails().skipped, true); assert.equal(searched, 0);
+  let released = 0;
+  sb.LockService = { getScriptLock: () => ({ tryLock: () => true, releaseLock: () => { released++; } }) };
+  assert.equal(sb.scanBookingEmails().newBookings, 0); assert.equal(searched, 1); assert.equal(released, 1, "ต้องปล่อยล็อกเมื่อจบ");
+
+  // เวลาใกล้หมด → เธรดที่ยังไม่ได้อ่านไม่ถูกติดป้าย (รอบถัดไปอ่านต่อ) และรายงานจำนวนที่เหลือ
+  const sbT = fresh();
+  let lab = 0;
+  const th = (id) => ({ getMessages: () => [mail("Booking.com - New booking! (640324710" + id + ", Friday, 14 August 2026)", "", "msg-t000000" + id)], addLabel: () => { lab++; } });
+  sbT.GmailApp = { getUserLabelByName: () => ({}), createLabel: () => ({}), search: () => [th(1), th(2), th(3)] };
+  sbT.SCAN_BUDGET_MS = -1;
+  let o = sbT.scanBookingEmails();
+  assert.equal(o.leftForNextRun, 3); assert.equal(lab, 0); assert.equal(o.newBookings, 0);
+  sbT.SCAN_BUDGET_MS = 60000;
+  o = sbT.scanBookingEmails();
+  assert.equal(o.leftForNextRun, 0); assert.equal(lab, 3); assert.equal(o.newBookings, 3); assert.equal(sbT.mails.length, 1);
+
+  // อีเมลที่อ่านแล้วพัง: จดแถวให้ตรวจเอง 1 แถว แจ้ง 1 ครั้ง · เธรดถูกอ่านซ้ำ ต้องไม่จดและไม่แจ้งซ้ำ
+  const sbE = fresh();
+  const bad = mail("Booking.com - New booking! (6403247199, Friday, 14 August 2026)", "", "msg-bad00001", { getPlainBody: () => { throw new Error("boom"); } });
+  sbE.GmailApp = { getUserLabelByName: () => ({}), createLabel: () => ({}), search: () => [{ getMessages: () => [bad], addLabel() {} }] };
+  assert.equal(sbE.scanBookingEmails().failures, 1);
+  assert.equal(sbE.scanBookingEmails().failures, 0, "อ่านซ้ำต้องไม่นับเป็นความล้มเหลวใหม่");
+  assert.equal(sbE.grid.length, 2, "ต้องมีแถว MAIL- แถวเดียว — ก่อนแก้เพิ่มทุกครั้งที่เธรดถูกอ่านซ้ำ");
+  assert.equal(sbE.mails.length, 1);
+}
+
+/* ── โน้ตเดิมไม่ถูกต่อท้ายซ้ำ · อีเมลสรุปเช็คอินที่เขียนเลขจองเดียวกันสองแถว ── */
+{
+  const sb = fresh([{ id: "BDC-6403247101", name: "A", status: "ยืนยันแล้ว", note: "x" }]);
+  sb.setStatus_(2, "ยืนยันแล้ว", "เติมจากอีเมล");
+  sb.setStatus_(2, "ยืนยันแล้ว", "เติมจากอีเมล");
+  assert.equal(sb.col(1, "note"), "x | เติมจากอีเมล");
+
+  const sbD = fresh();
+  const html = `<table><tr><td>6403247167</td><td>Jane Doe</td><td>25 Sep 2026</td><td>27 Sep 2026</td></tr>
+    <tr><td>6403247167</td><td>Jane Doe</td><td>25 Sep 2026</td><td>27 Sep 2026</td></tr></table>`;
+  const created = [];
+  sbD.importArrivalRows_(html, created);
+  assert.equal(sbD.grid.length, 2, "เลขจองเดียวกันสองแถวในอีเมลเดียว ต้องได้รายการเดียว — ก่อนแก้ได้สองรายการ id ซ้ำกัน");
+  assert.equal(created.length, 1);
+}
+
+/* ── อีเมลสรุปเช้า: ใช้ข้อมูลจริงจากหลังบ้านเมื่อมี ADMIN_KEY · ไม่มีก็ใช้ชีตและเขียนเตือน ── */
+{
+  const sb = fresh([{ id: "BDC-1", source: "Booking.com", name: "Sheet Guest", checkin: "2026-12-08", checkout: "2026-12-10", status: "ยืนยันแล้ว", note: "" }]);
+  const realNow = Date.now;
+  const today = new Date(realNow() + 7 * 3600e3).toISOString().slice(0, 10);
+  const plus = (n) => new Date(Date.parse(today) + n * 86400000).toISOString().slice(0, 10);
+  const live = { ok: true, bookings: [
+    { id: "L1", source: "Booking.com", name: "In Today", checkin: today, checkout: plus(2), status: "ยืนยันแล้ว", room_no: "704", amount: "1,400", note: "" },
+    { id: "L2", source: "จองตรง", name: "No Show", checkin: today, checkout: plus(1), status: "ไม่มา", amount: "900", note: "" },
+    { id: "L3", source: "Booking.com", name: "Archived", checkin: today, checkout: plus(1), status: "เก็บถาวร", amount: "900", note: "" },
+    { id: "L4", source: "Booking.com", name: "Staying", checkin: plus(-2), checkout: plus(1), status: "เข้าพักอยู่", room_no: "701", amount: "2,100", note: "" },
+    { id: "L5", source: "Booking.com", name: "Left Early", checkin: plus(-2), checkout: plus(1), status: "เช็คเอาต์แล้ว", room_no: "702", amount: "", note: "" },
+    { id: "L6", source: "Booking.com", name: "Dup Cancelled", checkin: today, checkout: plus(2), status: "ยกเลิก", amount: "1,400", note: "รายการซ้ำของ #L1 (รวมแล้ว)" },
+  ], rooms: [{ room: "713", clean: "รอทำความสะอาด", note: "" }], expenses: [] };
+  // ไม่มี ADMIN_KEY → ใช้ชีต และบอกในอีเมลว่าตัวเลขอาจไม่ตรง
+  sb.dailyDigest();
+  assert.equal(sb.mails.length, 1);
+  assert.ok(sb.mails[0].body.includes("หมายเหตุ: ตัวเลขนี้อ่านจากชีต") && sb.mails[0].body.includes("ADMIN_KEY"));
+  // มี ADMIN_KEY → ใช้ข้อมูลหลังบ้าน: ไม่มา / เก็บถาวร / ยกเลิก ไม่ถูกนับ · เช็คเอาต์แล้วไม่นับว่ายังพัก
+  let asked = null;
+  sb.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k === "ADMIN_KEY" ? "owner-pass" : null) }) };
+  sb.UrlFetchApp = { fetch: (url, opt) => { asked = { url, key: opt.headers["x-admin-key"] }; return { getResponseCode: () => 200, getContentText: () => JSON.stringify(live) }; } };
+  sb.dailyDigest();
+  assert.deepEqual(asked, { url: "https://houseofhappinessbangkok.com/api/data", key: "owner-pass" });
+  const m = sb.mails[1];
+  assert.ok(!m.body.includes("อ่านจากชีต"), "ใช้ข้อมูลหลังบ้านแล้ว ต้องไม่มีคำเตือนเรื่องชีต");
+  assert.ok(m.subject.startsWith("[HOH] เช็คอิน 1 · เช็คเอาต์ 0 · พัก 2 ห้อง"), m.subject);
+  assert.ok(m.body.includes("In Today | ห้อง 704") && !m.body.includes("No Show") && !m.body.includes("Archived") && !m.body.includes("Dup Cancelled") && !m.body.includes("Sheet Guest"));
+  assert.ok(m.body.includes("ห้องรอทำความสะอาด: 713"));
+  assert.ok(m.body.includes("รายรับตามยอดจอง: ฿3,500 (2 การจอง)"), "รายรับต้องไม่นับรายการที่ยกเลิก ไม่มา หรือเก็บถาวร");
+  // หลังบ้านตอบผิดพลาด → กลับไปใช้ชีต ไม่ใช่ไม่ส่งอีเมล
+  sb.UrlFetchApp = { fetch: () => ({ getResponseCode: () => 401, getContentText: () => "{}" }) };
+  sb.dailyDigest();
+  assert.ok(sb.mails[2].body.includes("อ่านจากชีต") && sb.mails[2].body.includes("Sheet Guest"));
+}
+
+/* ── ข้อความแจ้งเตือน: หัวข้อเดิมไม่เปลี่ยนเมื่อไม่มีรายการแก้ไข ── */
+{
+  const sb = fresh();
+  assert.equal(sb.buildNewBookingNotice_([], [], [], []), null);
+  const n = sb.buildNewBookingNotice_([{ id: "BDC-1234567890", name: "Jane Doe", checkin: "2026-11-14", checkout: "2026-11-16" }], [], [], [{ id: "BDC-2", name: "Mod Guest", checkin: "2026-11-20", checkout: "2026-11-22" }]);
+  assert.equal(n.subject, "[HOH] จองใหม่ — เข้า ส. 14 พ.ย. 2569", "มีจองใหม่ด้วย หัวข้อยังนำด้วยจองใหม่");
+  assert.ok(n.body.includes("Booking.com แจ้งแก้ไขการจอง 1 รายการ") && n.body.includes("Mod Guest · #BDC-2"));
+}
+
 console.log("Booking email parser tests passed");
