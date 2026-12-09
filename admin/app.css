@@ -1148,3 +1148,70 @@ body.hk-mode .tabbar{grid-template-columns:repeat(3,1fr)}
 .acct-note{font-size:var(--fs-sm);line-height:1.6;margin:0 0 12px;color:var(--ink-2);overflow-wrap:anywhere}
 .acct-note b{color:var(--ink)}
 
+/* ══ หน้าแม่บ้าน: ป้ายห้องเป็นตารางกว้างเท่ากัน + รายการห้องที่ต้องทำ (ธ.ค. 2569) ══
+   งานของหน้านี้: แม่บ้านมองแวบเดียวบนมือถือแล้วรู้ว่าต้องทำห้องไหนก่อน และวันถัดไปมีห้องอะไร */
+.tg{display:inline-flex;align-items:center;font-style:normal;font-size:11.5px;font-weight:600;line-height:1.55;white-space:nowrap}
+.tg.first{color:var(--arr-ink)}
+.tg.deep{padding:0 6px;border-radius:6px;background:var(--occ-bg);color:var(--occ-ink);border:1px solid var(--occ-line)}
+.plan-line .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px}
+.plan-chip{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:2px;min-width:0;min-height:44px;padding:7px 10px 8px;border-radius:10px}
+.plan-chip b{font-size:16px;line-height:1.25}
+.plan-chip .tags{display:flex;flex-wrap:wrap;gap:2px 4px}
+.plan-chip .meta{line-height:1.35;overflow-wrap:anywhere}
+.plan-chip.done{opacity:1}
+.plan-chip.many{grid-column:span 2}
+.plan-beds span{color:var(--ink-3)}
+.plan-rushnote{display:flex;align-items:flex-start;gap:6px;font-size:12.5px;font-weight:600;line-height:1.45;color:var(--arr-ink)}
+.plan-rushnote .ic{flex:none;width:15px;height:15px;margin-top:2px}
+.plan-acts{display:flex;gap:8px;margin-top:14px}
+.plan-acts .btn{flex:1;height:44px}
+.hk-main{min-width:0}
+.hk-sub{display:flex;flex-wrap:wrap;align-items:center;gap:2px 6px}
+.hk-req{margin-top:3px;font-size:var(--fs-sm);font-weight:600;line-height:1.4;color:var(--arr-ink);overflow-wrap:anywhere}
+.hk-done{flex:none}
+@media (max-width:900px){
+  /* ป้าย "ออก / เข้า" ขึ้นเป็นหัวข้อเหนือตารางเลขห้อง ไม่กินคอลัมน์ซ้าย */
+  .plan-line{grid-template-columns:minmax(0,1fr);gap:5px}
+  .plan-line + .plan-line{margin-top:4px}
+  .plan-line .lbl{display:flex;align-items:center;gap:6px;padding-top:0;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+  .plan-line .lbl::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--dep)}
+  .plan-line.in .lbl::before{background:var(--arr)}
+  .plan-chip{min-height:44px;padding:7px 10px 8px}
+}
+@media (max-width:600px){
+  /* ปุ่ม "สะอาดแล้ว" อยู่ขวาของแถวเสมอ (เดิมตกลงไปอยู่ใต้เลขห้อง) */
+  .hk-card{grid-template-columns:auto minmax(0,1fr) auto;gap:12px}
+}
+@media print{
+  .plan-line .chips{display:flex;flex-wrap:wrap;gap:4px}
+  .plan-chip{flex-direction:row!important;align-items:baseline!important;gap:5px;min-height:0!important;padding:2px 6px!important}
+  .tg{padding:0 4px;border:1px solid #000!important;border-radius:4px;background:none!important;color:#000!important}
+  .plan-acts,.plan-rushnote .ic{display:none!important}
+  .plan-rushnote{color:#000}
+}
+/* ── โหมดแม่บ้าน: หน้าแรก ── */
+body.hk-mode #g-dirty .card-h{display:none}
+body.hk-mode #g-dirty .hk-card{padding:12px 16px;gap:12px}
+body.hk-mode #g-dirty .hk-no{width:58px;height:52px;font-size:18px}
+body.hk-mode #g-dirty .hk-title{font-size:var(--fs-md);line-height:1.35}
+body.hk-mode .hk-done{height:44px;padding:0 12px;font-size:var(--fs);border-radius:10px}
+body.hk-mode #hkFlag{border-top:1px solid var(--line-soft)}
+.hk-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:14px 6px 12px;border-bottom:1px solid var(--line-soft)}
+.hk-sum>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:0 8px;text-align:center}
+.hk-sum>div + div{border-left:1px solid var(--line-soft)}
+.hk-sum b{font-size:26px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}
+.hk-sum span{font-size:12.5px;line-height:1.4;color:var(--ink-2)}
+.hk-sum .todo b{color:var(--dirty-ink)}
+.hk-sum .ok b{color:var(--free-ink)}
+.hk-sec{display:flex;align-items:center;gap:8px;padding:12px 16px 2px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.hk-sec i{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;border-radius:10px;font-style:normal;font-size:12px;background:var(--surface-3);color:var(--ink-2)}
+.hk-sec.first{color:var(--dirty-ink)}
+.hk-sec.first i{background:var(--dirty-bg);color:var(--dirty-ink)}
+.hk-later{padding:12px 16px;border-bottom:1px solid var(--line-soft)}
+.hk-later span{display:block;margin-bottom:6px;font-size:12.5px;line-height:1.4;color:var(--ink-2)}
+.hk-later div{display:flex;flex-wrap:wrap;gap:6px}
+.hk-later b{display:inline-grid;place-items:center;min-width:52px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--dep-line);background:var(--dep-bg);color:var(--dep-ink);font-size:var(--fs);font-weight:600;font-variant-numeric:tabular-nums}
+.hk-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:0 16px;font-size:var(--fs);font-weight:500;color:var(--ink-2)}
+.hk-add:hover{background:var(--surface-2);color:var(--ink)}
+.hk-add:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.hk-add .ic{width:18px;height:18px}
