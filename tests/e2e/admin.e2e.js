@@ -725,7 +725,7 @@ const server = http.createServer((req, res) => {
       return { en5, th5, en4, chip };
     });
     check("แขกพัก 5 คืนขึ้นไป: ข้อความ LINE มีบรรทัด Deep check พร้อมเลขห้อง (ไทยด้วย) · พัก 4 คืนไม่ขึ้น", /^Deep check \(stayed 5\+ nights\): [^\n]*705/m.test(deep.en5) && /^ตรวจละเอียด \(พัก 5 คืนขึ้นไป\): [^\n]*705/m.test(deep.th5) && !/Deep check/.test(deep.en4));
-    check("แขกพัก 5 คืนขึ้นไป: ห้องออกบนหน้าแผนมีป้ายบอกจำนวนคืนและให้ตรวจละเอียด", /Deep check 5 nights|ตรวจละเอียด พัก 5 คืน/.test(deep.chip));
+    check("แขกพัก 5 คืนขึ้นไป: ห้องออกบนหน้าแผนมีป้ายให้ตรวจละเอียด (ป้ายสูงไม่เกิน 2 บรรทัด ไม่มีจำนวนคืน)", /^705 (Deep check|ตรวจละเอียด)$/.test(deep.chip.trim()));
     check("EN: ข้อความส่ง LINE เป็นอังกฤษ รูปแบบรายงานประจำวัน", etxt.startsWith("Daily Report · ") && /^Plan for /m.test(etxt) && /^Check-outs: \d+ rooms? \([^\n]*703/m.test(etxt) && /^Occupied rooms: \d+ rooms?$/m.test(etxt) && !/[\u0E00-\u0E7F]/.test(etxt));
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
