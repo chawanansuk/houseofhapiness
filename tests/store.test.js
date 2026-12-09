@@ -338,10 +338,11 @@ const { createStore, parseDbUrl } = require("../api/_store.js");
     await query(`GRANT ALL ON ALL TABLES IN SCHEMA public TO ${role}`);
     await query(`GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO ${role}`);
   }
-  for (const t of ["bookings", "rooms", "expenses", "orders", "site_settings", "rates", "audit_log"]) await query(`ALTER TABLE public.${t} DISABLE ROW LEVEL SECURITY`);
+  for (const t of ["bookings", "rooms", "expenses", "orders", "site_settings", "rates", "audit_log", "staff_users", "staff_sessions"]) await query(`ALTER TABLE public.${t} DISABLE ROW LEVEL SECURITY`);
   const { securityStatus } = require("../api/_store.js");
   let sec = await securityStatus(query);
-  assert.equal(sec.rlsOff.length, 7, "ก่อนแก้: RLS ปิดทั้ง 7 ตาราง (สภาพเดียวกับที่ Supabase แจ้ง)");
+  assert.equal(sec.rlsOff.length, 9, "ก่อนแก้: RLS ปิดทั้ง 9 ตาราง (สภาพเดียวกับที่ Supabase แจ้ง)");
+  assert.ok(sec.exposed.includes("staff_users"), "ก่อนแก้: anon มีสิทธิ์อ่านตารางบัญชีพนักงาน (มี hash รหัสผ่าน)");
   assert.ok(sec.exposed.includes("bookings"), "ก่อนแก้: anon มีสิทธิ์อ่านตารางการจอง");
   const bookingsBefore = (await store.listAll()).bookings.length;
   const fresh = createStore(query);
@@ -354,17 +355,50 @@ const { createStore, parseDbUrl } = require("../api/_store.js");
   try { await query("SELECT id FROM bookings LIMIT 1"); } catch (e) { denied = /permission denied/i.test(String(e.message)); }
   await query("RESET ROLE");
   assert.ok(denied, "anon อ่านตารางการจองต้องโดนปฏิเสธ");
+  // ตารางบัญชีพนักงานมี hash รหัสผ่าน และตารางเซสชัน — ต้องถูกปิดเหมือนตารางอื่น
+  for (const t of ["staff_users", "staff_sessions"]) {
+    await query("SET ROLE anon");
+    let no = false;
+    try { await query(`SELECT * FROM ${t} LIMIT 1`); } catch (e) { no = /permission denied/i.test(String(e.message)); }
+    await query("RESET ROLE");
+    assert.ok(no, "anon อ่านตาราง " + t + " ต้องโดนปฏิเสธ");
+  }
   assert.equal((await fresh.listAll()).bookings.length, bookingsBefore, "แอปยังอ่านการจองได้ครบเท่าเดิม (เจ้าของตารางไม่โดน RLS)");
   const idSec = await fresh.addBooking({ name: "หลังเปิด RLS", checkin: "2026-11-01", checkout: "2026-11-02" }, "web");
   assert.equal((await fresh.updateBooking(idSec, { status: "ยืนยันแล้ว" }, "admin")).ok, true, "แอปยังเขียนได้หลังเปิด RLS");
   const st2 = await fresh.securityStatus();
-  assert.equal(st2.tables, 7); assert.deepEqual(st2.rlsOff, []); assert.deepEqual(st2.exposed, []);
+  assert.equal(st2.tables, 9); assert.deepEqual(st2.rlsOff, []); assert.deepEqual(st2.exposed, []);
 
   // 16) cold start ต้องไม่ยิงคำสั่งสร้างตารางซ้ำ (ฐานข้อมูลอยู่คนละที่กับฟังก์ชัน ทุกคำสั่ง = 1 รอบวิ่ง)
   let counted = 0;
   const countingQuery = async (sql, params) => { counted++; return query(sql, params); };
   await createStore(countingQuery).ensureSchema();
   assert.ok(counted <= 2, `อินสแตนซ์ใหม่ที่ตารางครบและปิดประตูแล้วต้องเช็คไม่เกิน 2 คำสั่ง (ใช้ ${counted})`);
+
+  // 17) ฐานข้อมูลจริงที่ใช้งานอยู่ (ยังไม่มีตารางบัญชีพนักงาน และ audit_log ยังไม่มีคอลัมน์ who) ต้องอัปเกรดเองโดยข้อมูลเดิมอยู่ครบ
+  {
+    const fsx = require("fs"), pathx = require("path");
+    const old = new PGlite();
+    const q2 = async (sql, params) => { const r = await old.query(sql, params); return { rows: r.rows, rowCount: r.affectedRows != null ? r.affectedRows : r.rows.length }; };
+    const full = fsx.readFileSync(pathx.join(__dirname, "..", "db", "schema.sql"), "utf8").split("\n").filter((l) => !l.trim().startsWith("--")).join("\n");
+    const cut = full.indexOf("ALTER TABLE audit_log ADD COLUMN");
+    assert.ok(cut > 0, "schema.sql ต้องมีคำสั่งเพิ่มคอลัมน์ who");
+    for (const stmt of full.slice(0, cut).split(/;\s*\n/).map((x) => x.trim()).filter(Boolean)) await q2(stmt);
+    await q2("INSERT INTO bookings (id, name, checkin, checkout, status) VALUES ('BDC-OLD-1', 'Old Guest', '2027-01-01', '2027-01-03', 'ยืนยันแล้ว')");
+    await q2("INSERT INTO rooms (room) VALUES ('701')");
+    await q2("INSERT INTO audit_log (actor, action, target) VALUES ('staff', 'update', 'BDC-OLD-1')");
+    assert.equal((await q2("SELECT to_regclass('public.staff_users') AS t")).rows[0].t, null, "จำลองฐานข้อมูลรุ่นก่อน: ยังไม่มีตารางบัญชี");
+    const up = createStore(q2);
+    await up.ensureSchema();
+    assert.deepEqual(await up.listUsers(), [], "อัปเกรดแล้วมีตารางบัญชีพนักงาน");
+    assert.equal((await up.listAll()).bookings.length, 1, "ข้อมูลการจองเดิมอยู่ครบ");
+    assert.equal((await up.listAll()).rooms.length, 1, "ห้องเดิมไม่ถูกเติมซ้ำ");
+    assert.equal((await up.updateBooking("BDC-OLD-1", { note: "หลังอัปเกรด" }, { role: "staff", who: "Mew" })).ok, true);
+    const logs = await up.listAudit(10);
+    assert.deepEqual(logs.map((a) => [a.actor, a.who]), [["staff", "Mew"], ["staff", ""]], "ประวัติใหม่มีชื่อคนกด · ประวัติเดิมยังอยู่และชื่อว่าง");
+    const sec2 = await up.securityStatus();
+    assert.deepEqual(sec2.rlsOff, [], "ตารางใหม่ต้องเปิด RLS ทันทีหลังอัปเกรด");
+  }
 
   console.log("STORE TESTS PASSED");
 })().catch((e) => { console.error(e); process.exit(1); });

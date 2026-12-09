@@ -60,13 +60,71 @@ function apply(j){
   if (j.action === "expadd") DB.expenses.push({ ...j, id: "EXP-E2E-1" });
   if (j.action === "orderupdate") { const o = DB.orders.find((x) => x.id === j.id); if (o && j.fields) Object.assign(o, j.fields); }
 }
+// บัญชีพนักงานรายคน (จำลอง /api/auth): รหัสเก็บตรง ๆ ในหน่วยความจำของเทสต์เท่านั้น
+const ACC = { users: [], sessions: {}, sharedOff: false, nextId: 1, calls: [], teamRows: null };
+const accUser = (key) => { const id = ACC.sessions[key]; const u = ACC.users.find((x) => x.id === id); return u && u.active ? u : null; };
+const accPublic = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, active: u.active, must_change: u.must_change, created_at: today + "T01:00:00.000Z", last_login: u.last_login || "" });
+function handleAuth(key, j) {
+  ACC.calls.push({ ...j, password: j.password ? "***" : undefined, current: j.current ? "***" : undefined, _raw: j });
+  const no = (code, error) => ({ code, body: { ok: false, error } });
+  if (j.action === "login") {
+    const u = ACC.users.find((x) => x.email === String(j.email || "").trim().toLowerCase());
+    if (!u || !u.active || u.password !== j.password) return no(401, "bad-credentials");
+    const token = "s_tok" + Math.random().toString(36).slice(2); ACC.sessions[token] = u.id; u.last_login = today + "T02:00:00.000Z";
+    return { code: 200, body: { ok: true, token, role: u.role, name: u.name, must_change: u.must_change } };
+  }
+  const me = accUser(key), role = key === "x" ? "admin" : (key === "staffpass" && !ACC.sharedOff) ? "staff" : me ? me.role : null;
+  if (!role) return no(401, "unauthorized");
+  if (j.action === "logout") { delete ACC.sessions[key]; return { code: 200, body: { ok: true } }; }
+  if (j.action === "password") {
+    if (!me) return no(400, "no-personal-account");
+    if (String(j.password || "").length < 8) return no(400, "password-too-short");
+    if (j.current !== me.password) return no(401, "bad-credentials");
+    if (j.password === me.password) return no(400, "password-same");
+    me.password = j.password; me.must_change = false; return { code: 200, body: { ok: true } };
+  }
+  if (role !== "admin") return no(403, "owner-only");
+  const temp = () => "tmp" + ACC.nextId + "-" + Math.random().toString(36).slice(2, 6);
+  if (j.action === "users") return { code: 200, body: { ok: true, users: ACC.users.map(accPublic), sharedStaff: { configured: true, off: ACC.sharedOff } } };
+  if (j.action === "useradd") {
+    const email = String(j.email || "").toLowerCase();
+    if (ACC.users.some((x) => x.email === email)) return no(409, "email-exists");
+    const u = { id: ACC.nextId++, email, name: j.name, role: j.role || "staff", active: true, must_change: true, password: temp() }; ACC.users.push(u);
+    return { code: 200, body: { ok: true, id: u.id, email, tempPassword: u.password } };
+  }
+  const u = ACC.users.find((x) => x.id === Number(j.id));
+  if (j.action === "sharedstaff") { ACC.sharedOff = !!j.off; return { code: 200, body: { ok: true, off: ACC.sharedOff } }; }
+  if (!u) return no(404, "not-found");
+  const kick = () => Object.keys(ACC.sessions).forEach((t) => { if (ACC.sessions[t] === u.id) delete ACC.sessions[t]; });
+  if (j.action === "userset") { Object.assign(u, j.fields || {}); if (j.fields && (j.fields.active === false || "role" in j.fields)) kick(); return { code: 200, body: { ok: true } }; }
+  if (j.action === "userreset") { u.password = temp() + "r"; u.must_change = true; kick(); return { code: 200, body: { ok: true, tempPassword: u.password } }; }
+  if (j.action === "userdel") { ACC.users = ACC.users.filter((x) => x !== u); kick(); return { code: 200, body: { ok: true } }; }
+  return no(400, "unknown-action");
+}
 const server = http.createServer((req, res) => {
   const url = req.url.split("?")[0];
+  if (url === "/api/auth") {
+    let body = ""; req.on("data", (c) => body += c);
+    req.on("end", () => {
+      let j = {}; try { j = JSON.parse(body); } catch {}
+      const out = handleAuth(String(req.headers["x-admin-key"] || ""), j);
+      res.statusCode = out.code; res.setHeader("Content-Type", "application/json"); res.end(JSON.stringify(out.body));
+    });
+    return;
+  }
   if (url === "/api/data") {
     const key = String(req.headers["x-admin-key"] || "");
     res.setHeader("Content-Type", "application/json");
-    if (key !== "x" && key !== "staffpass") { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "unauthorized", demo: false })); }
-    const role = key === "staffpass" ? "staff" : "admin";
+    const acct = accUser(key);
+    if (key !== "x" && !(key === "staffpass" && !ACC.sharedOff) && !acct) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "unauthorized", demo: false })); }
+    const role = acct ? acct.role : key === "staffpass" ? "staff" : "admin";
+    if (acct) {
+      // บัญชีรายคน: ตอบแบบเดียวกับเซิร์ฟเวอร์จริง (พนักงานไม่เห็นเงิน · แม่บ้านไม่เห็นข้อมูลแขก)
+      const hkReq = (n) => { const m = String(n || "").match(/คำขอแขก:[^|]*/); return m ? m[0].trim() : ""; };
+      const rows = role === "housekeeper" ? DB.bookings.map((b) => ({ id: b.id, source: "", name: "", checkin: b.checkin, checkout: b.checkout, nights: b.nights, guests: b.guests, rooms: b.rooms, phone: "", amount: "", status: b.status, note: hkReq(b.note), created: "", room_no: b.room_no, paid: "", pay_status: "" }))
+        : DB.bookings.map((b) => ({ ...b, amount: "", paid: "", pay_status: "" }));
+      return res.end(JSON.stringify({ ok: true, demo: false, today, role, me: { name: acct.name, email: acct.email, role, must_change: acct.must_change }, bookings: rows, rooms: DB.rooms, ical: [], expenses: [], orders: role === "housekeeper" ? [] : DB.orders, audit: [], sources: { db: true, sheet: true, ical: false } }));
+    }
     let bookings = DB.bookings.map((b) => role === "staff" ? { ...b, amount: "", paid: "", pay_status: "" } : b);
     if (staleNext) { bookings = bookings.map((b) => b.id === staleNext.id ? { ...b, room_no: staleNext.room_no } : b); staleNext = null; }
     return res.end(JSON.stringify({ ok: true, demo: false, today, role, bookings, rooms: DB.rooms, ical: [], expenses: role === "staff" ? [] : DB.expenses, orders: DB.orders, audit: role === "admin" ? [{ at: today + "T07:30:00.000Z", actor: "staff", action: "update", target: "BDC-2001", fields: { room_no: "716" } }, { at: today + "T01:00:00.000Z", actor: "script", action: "add", target: "BDC-2001", fields: { source: "Booking.com" } }] : [], sources: { sheet: true, ical: false }, ...(role === "admin" ? { activity: DB.activity } : {}) }));
@@ -1147,6 +1205,127 @@ const server = http.createServer((req, res) => {
   check("รายการซ้ำ (พนักงาน): รวมแล้วเหลือ 1 คู่ และไม่มี JavaScript error", await ds.locator("#sheetBody .dup-card").count() === 1 && dsErr.length === 0);
   if (dsErr.length) console.log(dsErr.join("\n"));
   await ds.close();
+
+  /* ── บัญชีทีมงาน: เจ้าของสร้างบัญชี → พนักงานเข้าด้วยอีเมล → ตั้งรหัสของตัวเอง → เจ้าของปิดรหัสรวม / ออกรหัสใหม่ / ปิด / ลบ ── */
+  resetDB(); staleNext = null;
+  DB.activity.rows.push({ day: d(0), actor: "staff", who: "Mew", kind: "checkin", n: 2, last: d(0) + "T03:00:00.000Z" }, { day: d(0), actor: "housekeeper", who: "Thunym", kind: "clean", n: 4, last: d(0) + "T04:00:00.000Z" });
+  const ow = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "th-TH" })).newPage();
+  const owErr = []; ow.on("pageerror", (e) => owErr.push(String(e)));
+  await login(ow, "x");
+  check("บัญชีทีมงาน: หน้าเข้าระบบเดิมยังใช้ได้ (เจ้าของเว้นอีเมลว่าง) และเมนูซ้ายมีปุ่มบัญชีทีมงาน", await ow.locator('.sidebar [data-act="accounts"]:visible').count() === 1 && await ow.locator('.sidebar [data-act="change-pw"]:visible').count() === 0);
+  await ow.locator('.sidebar [data-act="accounts"]').click();
+  await ow.waitForSelector("#sheetBody #acName");
+  let acTxt = await ow.locator("#sheetBody").innerText();
+  check("บัญชีทีมงาน: ยังไม่มีบัญชี → บอกให้เพิ่มคนแรก · รหัสรวมยังใช้ได้และยังปิดไม่ได้", acTxt.includes("ยังไม่มีบัญชีพนักงาน") && acTxt.includes("รหัสรวมของพนักงาน: ยังใช้ได้") && await ow.locator('#sheetBody [data-act="acct-shared"]').isDisabled());
+  // ตรวจข้อมูลก่อนส่ง
+  const acC0 = ACC.calls.length;
+  await ow.locator('#sheetBody [data-act="acct-add"]').click(); await ow.waitForTimeout(200);
+  await ow.fill("#acName", "Mew"); await ow.fill("#acEmail", "not-an-email");
+  await ow.locator('#sheetBody [data-act="acct-add"]').click(); await ow.waitForTimeout(200);
+  check("บัญชีทีมงาน: ชื่อว่างหรืออีเมลผิดรูป ไม่ส่งไปเซิร์ฟเวอร์ และบอกเหตุผล", ACC.calls.slice(acC0).every((c) => c.action !== "useradd") && (await ow.locator("#toast").innerText()).includes("อีเมลไม่ถูกต้อง"));
+  await ow.fill("#acEmail", "MEW@Example.com");
+  await ow.locator('#sheetBody [data-act="acct-add"]').click();
+  await ow.waitForSelector("#sheetBody #acctMsg");
+  const mewTemp = ACC.users[0].password;
+  const acMsg = await ow.inputValue("#acctMsg");
+  acTxt = await ow.locator("#sheetBody").innerText();
+  check("บัญชีทีมงาน: สร้างแล้วได้ข้อความพร้อมส่ง มีลิงก์ อีเมลตัวเล็ก และรหัสชั่วคราว", acMsg.includes("/admin/") && acMsg.includes("อีเมล: mew@example.com") && acMsg.includes("รหัสชั่วคราว: " + mewTemp) && acTxt.includes("แสดงครั้งเดียว"));
+  check("บัญชีทีมงาน: รายชื่อแสดง Mew · เจ้าหน้าที่ · ยังไม่ได้ตั้งรหัสของตัวเอง · ยังไม่เคยเข้า", acTxt.includes("Mew") && acTxt.includes("mew@example.com · เจ้าหน้าที่") && acTxt.includes("ยังไม่ได้ตั้งรหัสของตัวเอง") && acTxt.includes("ยังไม่เคยเข้า"));
+  await ow.fill("#acName", "Mew สอง"); await ow.fill("#acEmail", "mew@example.com");
+  await ow.locator('#sheetBody [data-act="acct-add"]').click(); await ow.waitForTimeout(300);
+  check("บัญชีทีมงาน: อีเมลซ้ำ → บอกว่ามีบัญชีอยู่แล้ว ไม่สร้างซ้ำ", (await ow.locator("#toast").innerText()).includes("อีเมลนี้มีบัญชีอยู่แล้ว") && ACC.users.length === 1);
+
+  // พนักงาน (มือถือ): เข้าด้วยอีเมล + รหัสชั่วคราว → ต้องตั้งรหัสของตัวเองก่อน
+  const mw = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH", hasTouch: true })).newPage();
+  const mwErr = []; mw.on("pageerror", (e) => mwErr.push(String(e)));
+  await mw.goto("http://127.0.0.1:8899/admin/");
+  await mw.waitForSelector("#emailInput", { state: "visible" });
+  check("เข้าด้วยอีเมล: หน้าเข้าระบบมีช่องอีเมลพร้อมป้ายและคำอธิบายสำหรับเจ้าของ · ไม่มีเลื่อนแนวนอน", (await mw.locator('label[for="emailInput"]').innerText()) === "อีเมล" && (await mw.locator("#emailHelp").innerText()).includes("เจ้าของ") && await mw.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.activeElement.id === "emailInput"));
+  await mw.fill("#emailInput", "Mew@example.com"); await mw.fill("#passInput", "wrong-password");
+  await mw.click("#loginBtn"); await mw.waitForTimeout(400);
+  check("เข้าด้วยอีเมล: รหัสผิด → บอกว่าอีเมลหรือรหัสผ่านไม่ถูกต้อง และยังอยู่หน้าเข้าระบบ", (await mw.locator("#loginErr").innerText()) === "อีเมลหรือรหัสผ่านไม่ถูกต้อง" && await mw.locator("#appView:visible").count() === 0);
+  await mw.fill("#passInput", mewTemp);
+  await mw.click("#loginBtn");
+  await mw.waitForSelector("#pwView", { state: "visible" });
+  const pwS1 = await mw.evaluate(() => ({ app: getComputedStyle(document.getElementById("appView")).display, tab: getComputedStyle(document.getElementById("tabbar")).display, title: document.getElementById("pwTitle").innerText, sub: document.getElementById("pwSub").innerText, cur: document.getElementById("pwCur").value, cancel: document.getElementById("pwCancel").innerText, key: localStorage.getItem("hoh-admin-key") || "", noScroll: document.documentElement.scrollWidth <= innerWidth }));
+  check("ตั้งรหัสครั้งแรก: เข้าแอปยังไม่ได้ ต้องตั้งรหัสก่อน · รหัสชั่วคราวเติมให้แล้ว · ปุ่มรองคือออกจากระบบ", pwS1.app === "none" && pwS1.tab === "none" && pwS1.title === "ตั้งรหัสผ่านของคุณ" && pwS1.sub.includes("Mew") && pwS1.cur === mewTemp && pwS1.cancel === "ออกจากระบบ" && pwS1.noScroll);
+  check("ตั้งรหัสครั้งแรก: เครื่องเก็บโทเค็นเซสชัน ไม่ได้เก็บรหัสผ่าน", /^s_/.test(pwS1.key) && pwS1.key !== mewTemp);
+  await mw.fill("#pwNew", "short"); await mw.fill("#pwNew2", "short"); await mw.click("#pwBtn"); await mw.waitForTimeout(200);
+  const pwE1 = await mw.locator("#pwErr").innerText();
+  await mw.fill("#pwNew", "my-own-pass-1"); await mw.fill("#pwNew2", "my-own-pass-2"); await mw.click("#pwBtn"); await mw.waitForTimeout(200);
+  const pwE2 = await mw.locator("#pwErr").innerText();
+  check("ตั้งรหัสครั้งแรก: รหัสสั้นเกิน / สองช่องไม่ตรงกัน → บอกเหตุผล ไม่ส่งไปเซิร์ฟเวอร์", pwE1.includes("อย่างน้อย 8 ตัว") && pwE2.includes("ไม่ตรงกัน") && !ACC.calls.some((c) => c.action === "password"));
+  await mw.fill("#pwNew2", "my-own-pass-1"); await mw.click("#pwBtn");
+  await mw.waitForSelector("#appView", { state: "visible" }); await mw.waitForTimeout(400);
+  check("ตั้งรหัสครั้งแรก: บันทึกแล้วเข้าแอปได้ทันที และรหัสบนเซิร์ฟเวอร์เปลี่ยนจริง", ACC.users[0].password === "my-own-pass-1" && ACC.users[0].must_change === false && await mw.locator("#pwView:visible").count() === 0 && (await mw.locator("#toast").innerText()).includes("ตั้งรหัสผ่านใหม่แล้ว"));
+  check("บัญชีรายคน: มุมจอแสดงชื่อคนที่เข้าอยู่ (Mew · เจ้าหน้าที่) และไม่เห็นเมนูการเงิน", (await mw.locator("#userRole").textContent()) === "Mew · เจ้าหน้าที่" && (await mw.locator("#userAvatar").textContent()) === "M" && await mw.locator('.nav a[data-view="money"].hide').count() === 1);
+  await mw.locator('#tabbar button[data-view="more"]').click(); await mw.waitForTimeout(300);
+  check("บัญชีรายคน: เมนูเพิ่มเติมมีเปลี่ยนรหัสผ่าน แต่ไม่มีบัญชีทีมงาน", await mw.locator('#sheetBody [data-act="change-pw"]').count() === 1 && await mw.locator('#sheetBody [data-act="accounts"]').count() === 0);
+  await mw.locator('#sheetBody [data-act="change-pw"]').click();
+  await mw.waitForSelector("#pwView", { state: "visible" });
+  const pwS2 = await mw.evaluate(() => ({ title: document.getElementById("pwTitle").innerText, cur: document.getElementById("pwCur").value, cancel: document.getElementById("pwCancel").innerText }));
+  await mw.click("#pwCancel"); await mw.waitForSelector("#appView", { state: "visible" });
+  check("เปลี่ยนรหัสเอง: ช่องรหัสปัจจุบันว่าง (ไม่จำรหัสไว้) และกดยกเลิกกลับเข้าแอปได้", pwS2.title === "เปลี่ยนรหัสผ่าน" && pwS2.cur === "" && pwS2.cancel === "ยกเลิก" && await mw.locator("#appView:visible").count() === 1);
+  await mw.reload(); await mw.waitForSelector("#appView", { state: "visible" }); await mw.waitForTimeout(300);
+  check("บัญชีรายคน: เปิดหน้าใหม่ยังอยู่ในระบบ ไม่ถามรหัสอีก", await mw.locator("#pwView:visible").count() === 0 && (await mw.locator("#userRole").textContent()) === "Mew · เจ้าหน้าที่");
+
+  // เครื่องที่เข้าด้วยรหัสรวม (ยังใช้ได้อยู่)
+  const shd = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH" })).newPage();
+  await login(shd, "staffpass");
+  check("รหัสรวม: ยังเข้าได้ และป้ายเขียนว่า เจ้าหน้าที่ (ไม่มีชื่อ) · ไม่มีปุ่มเปลี่ยนรหัสผ่าน", (await shd.locator("#userRole").textContent()) === "เจ้าหน้าที่" && await shd.evaluate(() => !me()));
+
+  // เจ้าของ: Mew ตั้งรหัสแล้ว → ปิดรหัสรวมได้ (กดสองครั้ง)
+  await ow.locator("#sheetClose").click(); await ow.waitForTimeout(200);
+  await ow.locator('.sidebar [data-act="accounts"]').click(); await ow.waitForSelector("#sheetBody .acct");
+  acTxt = await ow.locator("#sheetBody").innerText();
+  check("บัญชีทีมงาน: Mew ตั้งรหัสแล้ว → สถานะใช้งานอยู่ มีเวลาเข้าล่าสุด และไม่แสดงรหัสชั่วคราวอีก", acTxt.includes("ใช้งานอยู่") && acTxt.includes("เข้าล่าสุด") && await ow.locator("#acctMsg").count() === 0 && !acTxt.includes(mewTemp));
+  const shBtn = ow.locator('#sheetBody [data-act="acct-shared"]');
+  await shBtn.click(); await ow.waitForTimeout(150);
+  check("ปิดรหัสรวม: กดครั้งแรกยังไม่ปิด (ต้องยืนยัน)", ACC.sharedOff === false && (await shBtn.innerText()).includes("แตะอีกครั้ง"));
+  await shBtn.click(); await ow.waitForTimeout(500);
+  check("ปิดรหัสรวม: ยืนยันแล้วปิดจริง และหน้าจอบอกว่าปิดแล้ว", ACC.sharedOff === true && (await ow.locator("#sheetBody").innerText()).includes("รหัสรวมของพนักงาน: ปิดแล้ว"));
+  await shd.evaluate(() => doRefresh()); await shd.waitForSelector("#loginView", { state: "visible" });
+  check("ปิดรหัสรวม: เครื่องที่เข้าด้วยรหัสรวมหลุดกลับหน้าเข้าระบบ · บัญชีรายคนยังใช้ได้", await shd.locator("#appView:visible").count() === 0 && (await mw.evaluate(() => reload())) === "ok");
+  await shd.fill("#passInput", "staffpass"); await shd.click("#loginBtn"); await shd.waitForTimeout(400);
+  check("ปิดรหัสรวม: รหัสรวมเข้าไม่ได้ และคำแนะนำบอกให้ใส่อีเมล", (await shd.locator("#loginErr").innerText()).includes("ใส่อีเมลด้วย") && await shd.locator("#appView:visible").count() === 0);
+  await shd.close();
+
+  // ประวัติและสรุปการใช้งานบอกชื่อคน
+  await ow.locator("#sheetClose").click(); await ow.waitForTimeout(200);
+  await ow.evaluate(() => openTeam()); await ow.waitForTimeout(300);
+  const teamTxt = await ow.locator("#sheetBody").innerText();
+  check("การใช้งานของทีม: มีตารางรายคน (Mew · Thunym) และแถวรหัสรวมสำหรับงานที่ไม่รู้ว่าใครกด", teamTxt.includes("รายคน") && /Mew\s+2\s+2/.test(teamTxt) && /Thunym\s+4\s+4/.test(teamTxt) && teamTxt.includes("รหัสรวม (ไม่รู้ว่าใคร)"));
+  const audName = await ow.evaluate(() => [actorName({ actor: "staff", who: "Mew" }), actorName({ actor: "staff", who: "" }), actorName({ actor: "housekeeper" })].join("|"));
+  check("ประวัติการแก้: มีชื่อคนกดเมื่อมาจากบัญชีรายคน ไม่มีชื่อก็บอกบทบาท", audName === "Mew|พนักงาน|แม่บ้าน");
+
+  // ออกรหัสใหม่ → เครื่องของ Mew หลุด ต้องเข้าด้วยรหัสชั่วคราวใหม่
+  await ow.locator("#sheetClose").click(); await ow.waitForTimeout(200);
+  await ow.locator('.sidebar [data-act="accounts"]').click(); await ow.waitForSelector("#sheetBody .acct");
+  const rsBtn = ow.locator('#sheetBody [data-act="acct-reset"]');
+  await rsBtn.click(); await ow.waitForTimeout(150);
+  check("ออกรหัสใหม่: กดครั้งแรกยังไม่เปลี่ยน (ต้องยืนยัน)", ACC.users[0].password === "my-own-pass-1");
+  await rsBtn.click(); await ow.waitForSelector("#sheetBody #acctMsg");
+  const mewTemp2 = ACC.users[0].password;
+  check("ออกรหัสใหม่: ได้รหัสชั่วคราวใหม่ในข้อความพร้อมส่ง และสถานะกลับเป็นยังไม่ได้ตั้งรหัส", mewTemp2 !== "my-own-pass-1" && (await ow.inputValue("#acctMsg")).includes(mewTemp2) && (await ow.locator("#sheetBody .acct").innerText()).includes("ยังไม่ได้ตั้งรหัสของตัวเอง"));
+  await mw.evaluate(() => doRefresh()); await mw.waitForSelector("#loginView", { state: "visible" });
+  check("ออกรหัสใหม่: เครื่องเดิมของ Mew หลุดออก · หน้าเข้าระบบจำอีเมลไว้ให้ ไม่จำรหัส", (await mw.inputValue("#emailInput")) === "mew@example.com" && (await mw.inputValue("#passInput")) === "" && await mw.evaluate(() => !localStorage.getItem("hoh-admin-key")));
+
+  // ปิดบัญชี → เข้าไม่ได้ · ลบได้เฉพาะบัญชีที่ปิดแล้ว (กดสองครั้ง)
+  check("ปิดบัญชี: บัญชีที่ยังเปิดอยู่ไม่มีปุ่มลบ", await ow.locator('#sheetBody [data-act="acct-del"]').count() === 0);
+  await ow.locator('#sheetBody [data-act="acct-toggle"]').click(); await ow.waitForTimeout(500);
+  check("ปิดบัญชี: สถานะเป็นปิดอยู่ และมีปุ่มเปิดบัญชีกับลบ", ACC.users[0].active === false && (await ow.locator("#sheetBody .acct").innerText()).includes("ปิดอยู่") && (await ow.locator('#sheetBody [data-act="acct-toggle"]').innerText()) === "เปิดบัญชี" && await ow.locator('#sheetBody [data-act="acct-del"]').count() === 1);
+  await mw.fill("#passInput", mewTemp2); await mw.click("#loginBtn"); await mw.waitForTimeout(400);
+  check("ปิดบัญชี: เข้าด้วยอีเมลและรหัสที่ถูกต้องก็เข้าไม่ได้", (await mw.locator("#loginErr").innerText()) === "อีเมลหรือรหัสผ่านไม่ถูกต้อง");
+  const delBtn = ow.locator('#sheetBody [data-act="acct-del"]');
+  await delBtn.click(); await ow.waitForTimeout(150);
+  check("ลบบัญชี: กดครั้งแรกยังไม่ลบ", ACC.users.length === 1);
+  await delBtn.click(); await ow.waitForTimeout(500);
+  check("ลบบัญชี: ยืนยันแล้วบัญชีหายจากรายชื่อ", ACC.users.length === 0 && (await ow.locator("#sheetBody").innerText()).includes("ยังไม่มีบัญชีพนักงาน"));
+  check("บัญชีทีมงาน: รหัสผ่านไม่ถูกเก็บในเครื่องหรือแคชข้อมูล", await ow.evaluate((t) => !JSON.stringify(Object.assign({}, localStorage, sessionStorage)).includes(t), mewTemp2));
+  check("ไม่มี JavaScript error ในระบบบัญชีทีมงาน", owErr.length === 0 && mwErr.length === 0);
+  if (owErr.length || mwErr.length) console.log(owErr.concat(mwErr).join("\n"));
+  ACC.sharedOff = false;
+  await mw.close(); await ow.close();
 
   await dt.close();
   await browser.close();

@@ -86,3 +86,29 @@ CREATE TABLE IF NOT EXISTS audit_log (
   target text NOT NULL DEFAULT '',
   fields jsonb
 );
+-- ใครเป็นคนกด (ชื่อพนักงานจากบัญชีส่วนตัว) — actor ยังเก็บบทบาทเหมือนเดิม
+ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS who text NOT NULL DEFAULT '';
+
+-- บัญชีพนักงานรายคน (เข้าด้วยอีเมล + รหัสผ่าน) — เจ้าของยังเข้าด้วย ADMIN_PASSWORD ไม่มีบัญชีเจ้าของในตารางนี้
+-- รหัสผ่านเก็บเป็น scrypt + salt รายคน อ่านกลับเป็นรหัสไม่ได้
+CREATE TABLE IF NOT EXISTS staff_users (
+  id          serial PRIMARY KEY,
+  email       text NOT NULL UNIQUE,            -- ตัวพิมพ์เล็กเสมอ
+  name        text NOT NULL DEFAULT '',
+  role        text NOT NULL DEFAULT 'staff',   -- staff / housekeeper
+  pass_hash   text NOT NULL DEFAULT '',
+  pass_salt   text NOT NULL DEFAULT '',
+  must_change boolean NOT NULL DEFAULT true,   -- รหัสชั่วคราวที่เจ้าของออกให้ ต้องตั้งใหม่เมื่อเข้าครั้งแรก
+  active      boolean NOT NULL DEFAULT true,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  last_login  timestamptz
+);
+
+-- เซสชันที่ล็อกอินอยู่: เก็บเฉพาะ sha256 ของโทเค็น (ฐานข้อมูลหลุดก็เอาไปล็อกอินไม่ได้)
+-- ⚠ ตารางนี้ต้องอยู่ท้ายไฟล์เสมอ — api/_store.js ใช้ชื่อตารางสุดท้ายเช็คว่าสร้างครบแล้ว
+CREATE TABLE IF NOT EXISTS staff_sessions (
+  token_hash text PRIMARY KEY,
+  user_id    integer NOT NULL REFERENCES staff_users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL
+);

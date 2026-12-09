@@ -25,6 +25,8 @@ const site = require("../api/site.js");
 const availability = require("../api/availability.js");
 const health = require("../api/health.js");
 const migrate = require("../api/migrate.js");
+const authApi = require("../api/auth.js");
+const authLib = require("../api/_auth.js");
 
 function call(handler, { method = "GET", query = {}, headers = {}, body = {} } = {}) {
   return new Promise((resolve, reject) => {
@@ -146,6 +148,150 @@ const d = (off) => new Date(Date.now() + off * 86400000).toISOString().slice(0, 
   assert.equal(r.code, 200);
   r = await call(data, { headers: admin });
   assert.equal(r.body.bookings.find((x) => x.id === "BDC-8300000002").paid, "", "ห้ามดึงยอดเงินจากรายการซ้ำของคนอื่น");
+
+  // 11.7) บัญชีพนักงานรายคน: เข้าด้วยอีเมล + รหัสผ่าน · เจ้าของจัดการบัญชี · ประวัติบอกชื่อคนกด · แม่บ้านเห็นเท่าที่จำเป็น
+  {
+    const post = (headers, body) => call(authApi, { method: "POST", headers: { "user-agent": "t", ...headers }, body });
+    // เจ้าของเท่านั้นที่จัดการบัญชีได้
+    r = await post(staff, { action: "users" }); assert.equal(r.code, 403);
+    r = await post({}, { action: "users" }); assert.equal(r.code, 401);
+    r = await post(admin, { action: "users" });
+    assert.equal(r.code, 200); assert.deepEqual(r.body.users, []); assert.deepEqual(r.body.sharedStaff, { configured: true, off: false });
+    // ข้อมูลไม่ครบ/บทบาทแปลก → ปฏิเสธ
+    r = await post(admin, { action: "useradd", name: "Mew", email: "not-an-email", role: "staff" }); assert.equal(r.code, 400);
+    r = await post(admin, { action: "useradd", name: "Mew", email: "mew@example.com", role: "admin" }); assert.equal(r.code, 400, "สร้างบัญชีระดับเจ้าของผ่านหน้านี้ไม่ได้");
+    // สร้างบัญชี → ได้รหัสชั่วคราวครั้งเดียว
+    r = await post(admin, { action: "useradd", name: "Mew", email: "Mew@Example.com", role: "staff" });
+    assert.equal(r.code, 200); assert.match(r.body.tempPassword, /^[a-z2-9]{4}-[a-z2-9]{4}$/); assert.equal(r.body.email, "mew@example.com");
+    const mewId = r.body.id, mewTemp = r.body.tempPassword;
+    r = await post(admin, { action: "useradd", name: "Mew 2", email: "mew@example.com", role: "staff" }); assert.equal(r.code, 409, "อีเมลซ้ำ");
+    r = await post(admin, { action: "useradd", name: "Thunym", email: "thunym@example.com", role: "housekeeper" });
+    const hkId = r.body.id, hkTemp = r.body.tempPassword;
+    r = await post(admin, { action: "users" });
+    assert.equal(r.body.users.length, 2);
+    assert.ok(!JSON.stringify(r.body).includes("pass_hash") && !JSON.stringify(r.body).includes(mewTemp), "รายชื่อบัญชีต้องไม่มี hash หรือรหัสผ่าน");
+    const stored = (await db.query("SELECT pass_hash, pass_salt FROM staff_users WHERE id = $1", [mewId])).rows[0];
+    assert.ok(stored.pass_hash.length === 64 && stored.pass_hash !== mewTemp && stored.pass_salt.length === 32, "ฐานข้อมูลเก็บ hash + salt ไม่ใช่รหัสผ่าน");
+
+    // เข้าสู่ระบบ: รหัสผิด / ไม่มีอีเมลนี้ ได้คำตอบเดียวกัน · รหัสถูกได้โทเค็น
+    r = await post({}, { action: "login", email: "mew@example.com", password: "wrong-pass" }); assert.equal(r.code, 401); assert.equal(r.body.error, "bad-credentials");
+    r = await post({}, { action: "login", email: "nobody@example.com", password: "wrong-pass" }); assert.equal(r.code, 401); assert.equal(r.body.error, "bad-credentials");
+    r = await post({}, { action: "login", email: " MEW@example.com ", password: mewTemp });
+    assert.equal(r.code, 200); assert.equal(r.body.role, "staff"); assert.equal(r.body.name, "Mew"); assert.equal(r.body.must_change, true); assert.match(r.body.token, /^s_/);
+    const mew = { "x-admin-key": r.body.token };
+    const sess = (await db.query("SELECT token_hash FROM staff_sessions")).rows;
+    assert.ok(sess.length === 1 && sess[0].token_hash !== r.body.token && sess[0].token_hash.length === 64, "ฐานข้อมูลเก็บ sha256 ของโทเค็น ไม่ใช่โทเค็น");
+
+    // โทเค็นใช้กับ /api/data และ /api/update ได้ในบทบาทพนักงาน · ไม่เห็นเงิน · รู้ชื่อตัวเอง
+    r = await call(data, { headers: mew });
+    assert.equal(r.code, 200); assert.equal(r.body.role, "staff"); assert.deepEqual(r.body.me, { name: "Mew", email: "mew@example.com", role: "staff", must_change: true });
+    assert.equal(r.body.bookings.find((x) => x.id === webId).paid, "", "บัญชีพนักงานต้องไม่เห็นยอดเงิน");
+    assert.equal(r.body.audit.length, 0);
+    r = await call(update, { method: "POST", headers: mew, body: { action: "update", id: webId, fields: { note: "Mew แก้โน้ต", paid: "1" } } });
+    assert.equal(r.code, 200);
+    r = await call(update, { method: "POST", headers: mew, body: { action: "expadd", date: d(0), amount: "1" } }); assert.equal(r.code, 403);
+    r = await post(mew, { action: "users" }); assert.equal(r.code, 403, "พนักงานดูรายชื่อบัญชีไม่ได้");
+    // ประวัติและสรุปการใช้งานบอกชื่อคนกด
+    r = await call(data, { headers: admin });
+    const hit = r.body.audit.find((a) => a.target === webId && a.fields && a.fields.note === "Mew แก้โน้ต");
+    assert.ok(hit && hit.actor === "staff" && hit.who === "Mew", "ประวัติการแก้ต้องบอกว่า Mew เป็นคนกด");
+    assert.ok(!("paid" in hit.fields), "ช่องเงินที่พนักงานส่งมาต้องถูกตัดก่อนบันทึก");
+    assert.ok(r.body.activity.rows.some((x) => x.who === "Mew" && x.actor === "staff"), "สรุปการใช้งานแยกรายคนได้");
+    assert.ok(!r.body.activity.rows.some((x) => /^user/.test(x.kind)), "การจัดการบัญชีไม่นับเป็นงานหน้าร้าน");
+    assert.equal(r.body.me, null, "เข้าด้วยรหัสเจ้าของไม่มีบัญชีรายคน");
+
+    // เปลี่ยนรหัสผ่านของตัวเอง
+    r = await post(mew, { action: "password", current: "nope", password: "new-pass-123" }); assert.equal(r.code, 401);
+    r = await post(mew, { action: "password", current: mewTemp, password: "short" }); assert.equal(r.code, 400); assert.equal(r.body.error, "password-too-short");
+    r = await post(mew, { action: "password", current: mewTemp, password: mewTemp }); assert.equal(r.code, 400); assert.equal(r.body.error, "password-same");
+    r = await post(admin, { action: "password", current: "x", password: "new-pass-123" }); assert.equal(r.code, 400, "รหัสเจ้าของเปลี่ยนจากหน้านี้ไม่ได้");
+    r = await post(mew, { action: "password", current: mewTemp, password: "new-pass-123" }); assert.equal(r.code, 200);
+    r = await call(data, { headers: mew }); assert.equal(r.code, 200, "เครื่องที่เพิ่งเปลี่ยนรหัสยังอยู่ในระบบ"); assert.equal(r.body.me.must_change, false);
+    r = await post({}, { action: "login", email: "mew@example.com", password: mewTemp }); assert.equal(r.code, 401, "รหัสชั่วคราวเดิมใช้ไม่ได้แล้ว");
+    r = await post({}, { action: "login", email: "mew@example.com", password: "new-pass-123" }); assert.equal(r.code, 200);
+    const mew2 = { "x-admin-key": r.body.token };
+
+    // แม่บ้าน: เห็นวัน เลขห้อง จำนวนคน สถานะ และคำขอแขก — ไม่มีชื่อ เบอร์ ช่องทาง ยอดเงิน โน้ตอื่น ออเดอร์ รายจ่าย
+    await call(update, { method: "POST", headers: admin, body: { action: "update", id: webId, fields: { note: "คำขอแขก: เตียงเสริม | โทรมาต่อราคา", phone: "0812345678" } } });
+    r = await post({}, { action: "login", email: "thunym@example.com", password: hkTemp }); assert.equal(r.code, 200); assert.equal(r.body.role, "housekeeper");
+    const hk = { "x-admin-key": r.body.token };
+    r = await call(data, { headers: hk });
+    assert.equal(r.code, 200); assert.equal(r.body.role, "housekeeper");
+    const seen = r.body.bookings.find((x) => x.id === webId);
+    assert.deepEqual([seen.name, seen.phone, seen.source, seen.amount, seen.paid, seen.created], ["", "", "", "", "", ""], "แม่บ้านต้องไม่ได้รับชื่อ เบอร์โทร ช่องทางจอง หรือยอดเงิน");
+    assert.equal(seen.note, "คำขอแขก: เตียงเสริม", "โน้ตเหลือเฉพาะคำขอของแขก");
+    assert.ok(seen.checkin && seen.room_no && seen.status, "แม่บ้านยังเห็นวันเข้า เลขห้อง และสถานะ");
+    assert.ok(!JSON.stringify(r.body.bookings).includes("Somchai") && !JSON.stringify(r.body.bookings).includes("0812345678"));
+    assert.deepEqual(r.body.orders, []); assert.deepEqual(r.body.expenses, []); assert.equal(r.body.audit.length, 0); assert.equal(r.body.activity, undefined);
+    r = await call(update, { method: "POST", headers: hk, body: { action: "roomclean", room: "709", clean: "รอทำความสะอาด" } }); assert.equal(r.code, 200, "แม่บ้านเปลี่ยนสถานะห้องได้");
+    for (const body of [{ action: "update", id: webId, fields: { status: "ยกเลิก" } }, { action: "add", name: "x", checkin: d(60), checkout: d(61) }, { action: "orderupdate", id: rsId, fields: { status: "ยกเลิก" } }]) {
+      r = await call(update, { method: "POST", headers: hk, body }); assert.equal(r.code, 403, "แม่บ้านทำได้อย่างเดียวคือสถานะห้อง: " + body.action);
+    }
+    r = await call(data, { headers: admin });
+    assert.ok(r.body.audit.some((a) => a.action === "roomclean" && a.target === "709" && a.actor === "housekeeper" && a.who === "Thunym"));
+    await call(update, { method: "POST", headers: admin, body: { action: "roomclean", room: "709", clean: "สะอาด" } });
+
+    // รีเซ็ตรหัส → เซสชันเดิมหลุดทุกเครื่อง ต้องเข้าด้วยรหัสชั่วคราวใหม่
+    r = await post(admin, { action: "userreset", id: mewId }); assert.equal(r.code, 200);
+    const mewTemp2 = r.body.tempPassword; assert.notEqual(mewTemp2, mewTemp);
+    r = await call(data, { headers: mew }); assert.equal(r.code, 401); r = await call(data, { headers: mew2 }); assert.equal(r.code, 401);
+    r = await post({}, { action: "login", email: "mew@example.com", password: "new-pass-123" }); assert.equal(r.code, 401);
+    r = await post({}, { action: "login", email: "mew@example.com", password: mewTemp2 }); assert.equal(r.code, 200); assert.equal(r.body.must_change, true);
+    const mew3 = { "x-admin-key": r.body.token };
+
+    // ปิดบัญชี → หลุดทันที เข้าใหม่ไม่ได้ · เปิดคืน → เข้าได้
+    r = await post(admin, { action: "userset", id: mewId, fields: { active: false } }); assert.equal(r.code, 200);
+    r = await call(data, { headers: mew3 }); assert.equal(r.code, 401, "ปิดบัญชีแล้วเซสชันเดิมต้องใช้ไม่ได้");
+    r = await post({}, { action: "login", email: "mew@example.com", password: mewTemp2 }); assert.equal(r.code, 401, "บัญชีที่ถูกปิดเข้าไม่ได้");
+    r = await post(admin, { action: "userset", id: mewId, fields: { active: true, name: "Mew M." } }); assert.equal(r.code, 200);
+    r = await post({}, { action: "login", email: "mew@example.com", password: mewTemp2 }); assert.equal(r.code, 200); assert.equal(r.body.name, "Mew M.");
+    const mew4 = { "x-admin-key": r.body.token };
+
+    // ออกจากระบบ → โทเค็นนั้นใช้ไม่ได้อีก
+    r = await post(mew4, { action: "logout" }); assert.equal(r.code, 200);
+    r = await call(data, { headers: mew4 }); assert.equal(r.code, 401);
+
+    // โทเค็นที่ใช้ไม่ได้ ไม่นับเป็นการเดารหัส (เครื่องที่เซสชันหมดอายุต้องล็อกอินใหม่ได้)
+    for (let i = 0; i < authLib.MAX_FAILS + 3; i++) await call(data, { headers: { "x-admin-key": "s_expired-token", "user-agent": "phone-1" } });
+    r = await post({ "user-agent": "phone-1" }, { action: "login", email: "thunym@example.com", password: hkTemp });
+    assert.equal(r.code, 200, "เซสชันหมดอายุแล้วยังต้องล็อกอินใหม่ได้ ไม่ถูกบล็อก");
+    // แต่การเดารหัสผ่านด้วยอีเมลถูกนับและบล็อก
+    for (let i = 0; i < authLib.MAX_FAILS; i++) r = await post({ "user-agent": "guesser" }, { action: "login", email: "thunym@example.com", password: "guess-" + i });
+    assert.equal(r.code, 429, "เดารหัสผิดซ้ำต้องถูกบล็อก");
+    r = await post({ "user-agent": "guesser" }, { action: "login", email: "thunym@example.com", password: hkTemp }); assert.equal(r.code, 429);
+    authLib.__reset();
+
+    // ปิดรหัสรวมของพนักงาน → รหัสรวมเข้าไม่ได้ · บัญชีรายคนและเจ้าของยังเข้าได้ · เปิดคืนได้
+    r = await call(data, { headers: staff }); assert.equal(r.code, 200);
+    r = await post(admin, { action: "sharedstaff", off: true }); assert.equal(r.code, 200);
+    r = await call(data, { headers: staff }); assert.equal(r.code, 401, "ปิดรหัสรวมแล้วต้องเข้าไม่ได้");
+    r = await call(data, { headers: hk }); assert.equal(r.code, 200);
+    r = await call(data, { headers: admin }); assert.equal(r.code, 200);
+    r = await post(admin, { action: "users" }); assert.equal(r.body.sharedStaff.off, true);
+    r = await call(site, {}); assert.ok(!JSON.stringify(r.body).includes("_shared_staff_off"), "ค่าตั้งค่าภายในต้องไม่หลุดไปที่ /api/site");
+    r = await post(admin, { action: "sharedstaff", off: false }); assert.equal(r.code, 200);
+    authLib.__reset();
+    r = await call(data, { headers: staff }); assert.equal(r.code, 200, "เปิดรหัสรวมคืนแล้วเข้าได้");
+
+    // ฐานข้อมูลสะดุด: โทเค็นตรวจไม่ได้ → 503 ไม่ใช่ 401 (หน้าเว็บจะไม่เตะพนักงานออก)
+    authLib.__reset();
+    const real = store.getStore();
+    store.__setStore({ ...real, sessionUser: async () => { throw new Error("connection terminated"); } });
+    r = await call(data, { headers: hk }); assert.equal(r.code, 503, "ตรวจเซสชันไม่ได้ต้องตอบ 503"); assert.equal(r.body.error, "db-unavailable");
+    r = await call(update, { method: "POST", headers: hk, body: { action: "roomclean", room: "709", clean: "สะอาด" } }); assert.equal(r.code, 503);
+    store.__setStore(real); authLib.__reset();
+    r = await call(data, { headers: hk }); assert.equal(r.code, 200);
+
+    // ลบบัญชี → เซสชันหายตาม
+    r = await post(admin, { action: "userdel", id: hkId }); assert.equal(r.code, 200);
+    authLib.__reset();
+    r = await call(data, { headers: hk }); assert.equal(r.code, 401);
+    r = await post(admin, { action: "users" }); assert.equal(r.body.users.length, 1);
+    // ไม่มีรหัสผ่านหรือโทเค็นหลุดลงประวัติ
+    const logs = JSON.stringify((await db.query("SELECT actor, who, action, target, fields FROM audit_log WHERE action LIKE 'user%'")).rows);
+    assert.ok(logs.includes("useradd") && logs.includes("userreset") && logs.includes("userdel"));
+    assert.ok(![mewTemp, mewTemp2, hkTemp, "new-pass-123"].some((p) => logs.includes(p)), "ประวัติต้องไม่มีรหัสผ่าน");
+  }
 
   // 12) ชีตช้า/ค้าง ต้องไม่หน่วง /api/data (ซิงก์ทำเบื้องหลัง)
   process.env.SHEET_WEBAPP_URL = "https://sheet.slow/exec";

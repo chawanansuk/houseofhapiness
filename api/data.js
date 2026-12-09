@@ -46,16 +46,25 @@ module.exports = async (req, res) => {
     return res.status(405).json({ ok: false, error: "method-not-allowed" });
   }
 
-  const { role, demoMode, blocked } = await resolveRole(req);
+  const { role, demoMode, blocked, unavailable, user } = await resolveRole(req);
   if (!role) {
     if (blocked) return res.status(429).json({ ok: false, error: "too-many-attempts", demo: demoMode });
+    // ตรวจเซสชันไม่ได้ชั่วคราว (ฐานข้อมูลสะดุด) — ไม่ใช่ 401 หน้าเว็บจะได้ไม่เตะพนักงานออก
+    if (unavailable) return res.status(503).json({ ok: false, error: "db-unavailable" });
     // demo: true บอกหน้า login ว่ายังไม่ได้ตั้งรหัสจริง จะได้แสดงคำใบ้โหมดตัวอย่าง
     return res.status(401).json({ ok: false, error: "unauthorized", demo: demoMode });
   }
 
   const today = bangkokToday();
   // พนักงานไม่เห็นยอดเงิน — ตัดออกตั้งแต่ฝั่งเซิร์ฟเวอร์ ไม่ใช่แค่ซ่อนใน UI
-  const forRole = (rows) => role === "staff" ? rows.map((b) => ({ ...b, amount: "", paid: "", pay_status: "" })) : rows;
+  // แม่บ้านเห็นแค่ที่ใช้ทำห้อง: วันเข้า-ออก เลขห้อง จำนวนคน สถานะ และคำขอของแขก — ไม่มีชื่อ เบอร์โทร ช่องทางจอง ยอดเงิน หรือโน้ตอื่น
+  const guestReq = (note) => { const m = String(note || "").match(/คำขอแขก:[^|]*/); return m ? m[0].trim() : ""; };
+  const forRole = (rows) => role === "admin" ? rows
+    : role === "housekeeper" ? rows.map((b) => ({ id: b.id, source: "", name: "", checkin: b.checkin, checkout: b.checkout, nights: b.nights, guests: b.guests, rooms: b.rooms, phone: "", amount: "", status: b.status, note: guestReq(b.note), created: "", room_no: b.room_no, paid: "", pay_status: "" }))
+    : rows.map((b) => ({ ...b, amount: "", paid: "", pay_status: "" }));
+  const notOwner = role !== "admin";
+  // บัญชีรายคน: ชื่อไว้แสดงมุมจอ · must_change ให้หน้าเว็บบังคับตั้งรหัสใหม่เมื่อยังใช้รหัสชั่วคราว
+  const me = user ? { name: user.name, email: user.email, role: user.role, must_change: !!user.must_change } : null;
 
   if (demoMode) {
     return res.status(200).json({
@@ -63,7 +72,7 @@ module.exports = async (req, res) => {
       bookings: forRole(demoBookings(today)),
       rooms: demoRooms(),
       ical: demoIcal(today),
-      expenses: role === "staff" ? [] : demoExpenses(today),
+      expenses: notOwner ? [] : demoExpenses(today),
       orders: demoOrders(today),
       sources: { sheet: false, ical: false },
     });
@@ -82,12 +91,13 @@ module.exports = async (req, res) => {
         role === "admin" ? getStore().teamActivity(30).catch(() => null) : Promise.resolve(null),
       ]);
       return res.status(200).json({
-        ok: true, demo: false, today, role,
+        ok: true, demo: false, today, role, me,
         bookings: forRole(d.bookings.map((b) => ({ ...b, room_no: roomName(b.room_no) }))),
         rooms: normalizeRooms(d.rooms),
         ical: [],
-        expenses: role === "staff" ? [] : d.expenses,
-        orders: d.orders,
+        expenses: notOwner ? [] : d.expenses,
+        // แม่บ้านไม่เกี่ยวกับรูมเซอร์วิส (มีชื่อแขกและรายการที่สั่ง)
+        orders: role === "housekeeper" ? [] : d.orders,
         // ประวัติการแก้ (ใครทำอะไรเมื่อไหร่) — เจ้าของเท่านั้น
         audit,
         // การใช้งานของทีมรายวัน (จำนวนครั้งต่อประเภทงาน) — เจ้าของเท่านั้น
@@ -103,15 +113,15 @@ module.exports = async (req, res) => {
   }
   const [sheet, ical] = await Promise.all([fetchSheet(), fetchIcal()]);
   return res.status(200).json({
-    ok: true, demo: false, today, role,
+    ok: true, demo: false, today, role, me,
     // ชื่อห้องในการจองเก่าแปลงเป็นชื่อใหม่ด้วย จะได้ไม่หายจากตารางไทม์ไลน์
     bookings: forRole(sheet.rows.map((b) => ({ ...b, room_no: roomName(b.room_no) }))),
     rooms: normalizeRooms(sheet.rooms),
     ical: ical.events,
     // รายจ่ายเป็นเรื่องเงินล้วน ๆ — พนักงานไม่ได้รับข้อมูลเลย
-    expenses: role === "staff" ? [] : sheet.expenses,
+    expenses: notOwner ? [] : sheet.expenses,
     // ออเดอร์รูมเซอร์วิส (ยอดอาหารเป็นราคาหน้าเมนู ไม่ใช่ความลับ — พนักงานต้องเห็นเพื่อส่งของ/รับเงินสด)
-    orders: sheet.orders,
+    orders: role === "housekeeper" ? [] : sheet.orders,
     sources: { sheet: sheet.ok, ical: ical.ok, sheetError: sheet.error, icalError: ical.error, ...(dbDown ? { dbDown: true } : {}) },
   });
 };
