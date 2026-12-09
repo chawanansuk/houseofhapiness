@@ -629,6 +629,20 @@ const server = http.createServer((req, res) => {
       return { en, txtEn: /^Check-outs: \d+ rooms? \([^\n]*Niu3/m.test(txtEn) && !/[\u0E00-\u0E7F]/.test(txtEn), txtTh: /^เช็คเอาต์: \d+ ห้อง \([^\n]*งิ้ว3/m.test(txtTh) };
     });
     check("EN: ห้องตึกงิ้วเขียนเป็น Niu3 / Niu2 ในข้อความอังกฤษ (ไม่เหลืออักษรไทย) · ข้อความไทยยังเป็น งิ้ว3", niu.en === "Niu3,Niu2,705" && niu.txtEn && niu.txtTh);
+    // แขกพัก 5 คืนขึ้นไปที่ออกวันถัดไป → มีบรรทัด Deep check และป้ายบนหน้าแผน · 4 คืนไม่ขึ้น
+    const deep = await pl.evaluate(() => {
+      const b = BOOKINGS.find((x) => x.id === "BDC-2003"), old = { checkin: b.checkin, checkout: b.checkout, status: b.status, room_no: b.room_no };
+      const tmr = addDays(TODAY, 1);
+      Object.assign(b, { checkin: addDays(TODAY, -4), checkout: tmr, status: "เข้าพักอยู่", room_no: "705" });
+      const en5 = buildPlanText("en"), th5 = buildPlanText("th"); state.planOpen = {}; renderPlan();
+      const chip = [...document.querySelectorAll(`#planPage .plan-day[data-d="${tmr}"] .plan-chip`)].map((c) => c.innerText.replace(/\s+/g, " ")).find((t) => t.includes("705")) || "";
+      b.checkin = addDays(TODAY, -3);
+      const en4 = buildPlanText("en");
+      Object.assign(b, old); renderPlan();
+      return { en5, th5, en4, chip };
+    });
+    check("แขกพัก 5 คืนขึ้นไป: ข้อความ LINE มีบรรทัด Deep check พร้อมเลขห้อง (ไทยด้วย) · พัก 4 คืนไม่ขึ้น", /^Deep check \(stayed 5\+ nights\): [^\n]*705/m.test(deep.en5) && /^ตรวจละเอียด \(พัก 5 คืนขึ้นไป\): [^\n]*705/m.test(deep.th5) && !/Deep check/.test(deep.en4));
+    check("แขกพัก 5 คืนขึ้นไป: ห้องออกบนหน้าแผนมีป้ายบอกจำนวนคืนและให้ตรวจละเอียด", /5 nights, deep check|พัก 5 คืน ตรวจละเอียด/.test(deep.chip));
     check("EN: ข้อความส่ง LINE เป็นอังกฤษ รูปแบบรายงานประจำวัน", etxt.startsWith("Daily Report · ") && /^Plan for /m.test(etxt) && /^Check-outs: \d+ rooms? \([^\n]*703/m.test(etxt) && /^Occupied rooms: \d+ rooms?$/m.test(etxt) && !/[\u0E00-\u0E7F]/.test(etxt));
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
