@@ -1210,7 +1210,13 @@ body.hk-mode #hkFlag{border-top:1px solid var(--line-soft)}
 .hk-later{padding:12px 16px;border-bottom:1px solid var(--line-soft)}
 .hk-later span{display:block;margin-bottom:6px;font-size:12.5px;line-height:1.4;color:var(--ink-2)}
 .hk-later div{display:flex;flex-wrap:wrap;gap:6px}
-.hk-later b{display:inline-grid;place-items:center;min-width:52px;height:32px;padding:0 10px;border-radius:8px;border:1px solid var(--dep-line);background:var(--dep-bg);color:var(--dep-ink);font-size:var(--fs);font-weight:600;font-variant-numeric:tabular-nums}
+.hk-later button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:56px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid var(--dep-line);background:var(--dep-bg);color:var(--dep-ink);font-size:var(--fs-md);font-variant-numeric:tabular-nums}
+.hk-later button b{font-weight:600}
+.hk-later button i{font-style:normal;font-size:12px;font-weight:600}
+.hk-later button.rush{border-color:var(--arr);background:var(--arr-bg);color:var(--arr-ink)}
+.hk-later button:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+body.hk-mode #hkList .q-empty{padding:16px;border-bottom:1px solid var(--line-soft);font-size:var(--fs)}
+body.hk-mode #view-today .grid-2{margin-top:0!important}
 .hk-add{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:0 16px;font-size:var(--fs);font-weight:500;color:var(--ink-2)}
 .hk-add:hover{background:var(--surface-2);color:var(--ink)}
 .hk-add:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}

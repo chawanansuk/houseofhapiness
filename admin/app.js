@@ -50,6 +50,7 @@ const ICONS = {
   moon2:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
   alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>',
   note:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M9 13h6M9 17h4"/></svg>',
+  globe:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg>',
   clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   download:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M6 11l6 6 6-6"/><path d="M4 21h16"/></svg>',
   upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17V5M6 9l6-6 6 6"/><path d="M4 21h16"/></svg>',
@@ -443,10 +444,10 @@ function renderHK(){
   if (hkUi) {
     // แม่บ้าน: ตัวเลขของวันนี้ → ห้องที่ต้องทำก่อน → ห้องอื่น → ห้องที่จะตามมา (แขกยังไม่ออก) → ปุ่มแจ้งห้องเพิ่ม
     const T = planDay(TODAY), first = dirty.filter(x => x.rs.arriving), rest = dirty.filter(x => !x.rs.arriving);
-    const later = T.outs.filter(u => u.no && !u.done).map(u => u.label);
+    const later = T.outs.filter(u => u.no && !u.done).sort((a, b) => (b.rush ? 1 : 0) - (a.rush ? 1 : 0));
     list.innerHTML = `<div class="hk-sum"><div class="${dirty.length ? 'todo' : 'ok'}"><b>${dirty.length}</b><span>${hk('sumClean')}</span></div><div><b>${T.outs.length}</b><span>${hk('sumOut')}</span></div><div><b>${T.ins.length}</b><span>${hk('sumIn')}</span></div></div>`
       + (dirty.length ? (first.length ? `<div class="hk-sec first">${hk('secFirst')}<i>${first.length}</i></div>${first.map(card).join('')}` : '') + (rest.length ? `${first.length ? `<div class="hk-sec">${hk('secRest')}<i>${rest.length}</i></div>` : ''}${rest.map(card).join('')}` : '') : empty)
-      + (later.length ? `<div class="hk-later"><span>${hk('stillIn')}</span><div>${later.map(l => `<b>${esc(l)}</b>`).join('')}</div></div>` : '')
+      + (later.length ? `<div class="hk-later"><span>${hk('stillIn')}</span><div>${later.map(u => `<button class="${u.rush ? 'rush' : ''}" data-act="open-room" data-no="${esc(u.no)}"><b>${esc(u.label)}</b>${u.rush ? `<i>${hk('firstBadge')}</i>` : ''}</button>`).join('')}</div></div>` : '')
       + `<button class="hk-add" data-act="hk-toggle" aria-expanded="${!!state.hkFlag}">${ic('broom')}${hk('flagMore')}</button>`;
   } else {
     list.innerHTML = dirty.length ? dirty.map(card).join('') : empty;
@@ -1649,7 +1650,7 @@ async function deleteExpense(id){
 }
 function openMore(){
   if (isHK()) {
-    openSheet({ title: hk('more'), sub:`<span class="faint" id="moreWho">${esc(me() ? (me().name || me().email) : '')}</span>`, body:`<div class="more-menu" style="display:block">${me() ? `<button class="item" data-act="change-pw">${ic('lock')}${hk('changePw')}</button>` : ''}<button class="item" data-act="hk-lang" data-l="${hkLang === 'en' ? 'th' : 'en'}">${ic('list')}${hkLang === 'en' ? 'ภาษาไทย' : 'English'}</button><button class="item" data-act="theme">${ic('moon')}${hk('theme')}</button><button class="item" data-act="refresh">${ic('refresh')}${hk('refresh')}</button><button class="item" data-act="logout">${ic('logout')}${hk('logout')}</button></div>`, foot:`<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
+    openSheet({ title: hk('more'), sub:`<span class="faint" id="moreWho">${esc(me() ? (me().name || me().email) : '')}</span>`, body:`<div class="more-menu" style="display:block">${me() ? `<button class="item" data-act="change-pw">${ic('lock')}${hk('changePw')}</button>` : ''}<button class="item" data-act="hk-lang" data-l="${hkLang === 'en' ? 'th' : 'en'}">${ic('globe')}${hkLang === 'en' ? 'ภาษาไทย' : 'English'}</button><button class="item" data-act="theme">${ic('moon')}${hk('theme')}</button><button class="item" data-act="refresh">${ic('refresh')}${hk('refresh')}</button><button class="item" data-act="logout">${ic('logout')}${hk('logout')}</button></div>`, foot:`<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
     return;
   }
   // แถบล่างของมือถือ: วันนี้ · ไทม์ไลน์ · แผนแม่บ้าน · รายการจอง — ที่เหลืออยู่ในเมนูนี้ (รูมเซอร์วิสและผังห้องย้ายมาตามที่เจ้าของขอ ธ.ค. 2569)
@@ -1682,7 +1683,7 @@ const HK_TXT = {
     rptRush:r => `ทำก่อน: ${r} (มีแขกเข้าต่อวันเดียวกัน)`, rptDeep:r => `ตรวจละเอียด (พัก ${DEEP_NIGHTS} คืนขึ้นไป): ${r}`, rptNote:d => `รายการวัน ${d} อาจเปลี่ยนถ้ามีการจองใหม่`,
     sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
     hkHome:'ห้องที่ต้องทำวันนี้', hkTab:'ห้อง', more:'เพิ่มเติม', changePw:'เปลี่ยนรหัสผ่าน', theme:'สลับโหมดสว่าง/มืด', refresh:'รีเฟรชข้อมูล', logout:'ออกจากระบบ', save:'บันทึก',
-    urgentAnon:'มีแขกเช็คอินวันนี้', secFirst:'ทำก่อน', secRest:'ห้องอื่น', sumClean:'รอทำ', sumOut:'ออกวันนี้', sumIn:'เข้าวันนี้', stillIn:'ออกวันนี้ แขกยังอยู่ในห้อง', flagMore:'แจ้งห้องที่ต้องทำเพิ่ม',
+    urgentAnon:'มีแขกเช็คอินวันนี้', secFirst:'ทำก่อน', secRest:'ห้องอื่น', sumClean:'รอทำ', sumOut:'ออกวันนี้', sumIn:'เข้าวันนี้', stillIn:'ออกวันนี้ · ยังไม่ได้เช็คเอาต์', flagMore:'แจ้งห้องที่ต้องทำเพิ่ม',
     planSubHk:'ห้องออกและห้องเข้า', footHk:'นับจากการจองในระบบ ณ ตอนนี้ · ตัวเลขเปลี่ยนได้ เปิดดูซ้ำทุกเช้า', roomWord:'ห้อง', needsClean:'รอทำความสะอาด', isClean:'สะอาด', roomNote:'บันทึกของห้อง', roomNotePh:'เช่น แอร์เสียงดัง / ก๊อกน้ำรั่ว',
     hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
     urgent:nm => `ด่วน — ${nm} เช็คอินวันนี้`, nextGuest:w => `แขกถัดไป ${w}`, noNext:'ยังไม่มีแขกถัดไป', cleanDone:'สะอาดแล้ว', flagClean:'แจ้งทำความสะอาด',
@@ -1706,7 +1707,7 @@ const HK_TXT = {
     rptRush:r => `Clean first: ${r} (new guest the same day)`, rptDeep:r => `Deep check (stayed ${DEEP_NIGHTS}+ nights): ${r}`, rptNote:d => `${d} may change if new bookings come in.`,
     sheetTitle:'Housekeeping plan', sheetSub:'Copy and paste into the housekeeping LINE group. You can edit the text first.',
     hkHome:'Rooms to clean today', hkTab:'Rooms', more:'More', changePw:'Change password', theme:'Light / dark mode', refresh:'Refresh', logout:'Sign out', save:'Save',
-    urgentAnon:'Guest arrives today', secFirst:'Clean first', secRest:'Other rooms', sumClean:'To clean', sumOut:'Out today', sumIn:'In today', stillIn:'Checking out today, guest still in room', flagMore:'Add a room to clean',
+    urgentAnon:'Guest arrives today', secFirst:'Clean first', secRest:'Other rooms', sumClean:'To clean', sumOut:'Out today', sumIn:'In today', stillIn:'Checking out today · not checked out yet', flagMore:'Add a room to clean',
     planSubHk:'Check-outs and arrivals', footHk:'Based on bookings in the system right now · Numbers can change, so check again every morning', roomWord:'Room', needsClean:'Needs cleaning', isClean:'Clean', roomNote:'Room note', roomNotePh:'e.g. noisy air-con / leaking tap',
     hk:'Housekeeping', planAhead:'Plan ahead', flagRoom:'Flag room', dirtyN:n => `${n} ${n === 1 ? 'room' : 'rooms'} to clean`, allClean:'All rooms clean', noDirty:'No rooms waiting to be cleaned',
     urgent:nm => `Urgent — ${nm} checks in today`, nextGuest:w => `Next guest ${w}`, noNext:'No next guest yet', cleanDone:'Cleaned', flagClean:'Needs cleaning',

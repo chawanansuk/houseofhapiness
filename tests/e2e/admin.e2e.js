@@ -1434,6 +1434,22 @@ const server = http.createServer((req, res) => {
     return { five, four };
   });
   check("แม่บ้าน: ห้องที่แขกเพิ่งออกพัก 5 คืนขึ้นไปมีป้าย Deep check พร้อมจำนวนคืน · พัก 4 คืนไม่ขึ้น", /Deep check 5 nights/.test(hkDeep.five) && !/Deep check/.test(hkDeep.four));
+  // ห้องออกวันนี้ที่ยังไม่ได้กดเช็คเอาต์: ห้องที่มีแขกใหม่เข้าวันเดียวกันขึ้นก่อนพร้อมป้าย Clean first · แตะแล้วเปิดแผ่นห้อง (ไม่ใช่ข้อมูลการจอง)
+  const hkLater = await hp.evaluate(() => {
+    const mk = (id, no, ci, co, st) => ({ id, source: "", name: "", checkin: addDays(TODAY, ci), checkout: addDays(TODAY, co), nights: String(co - ci), guests: "", rooms: 1, phone: "", amount: "", status: st, note: "", created: "", room_no: no, paid: "", pay_status: "" });
+    const free = ROOMS.map((r) => r.no).filter((no) => !roomBookings(no).length && CLEAN[no] !== "dirty");
+    const add = [mk("T-L1", free[0], -2, 0, "เข้าพักอยู่"), mk("T-L2", free[1], -1, 0, "เข้าพักอยู่"), mk("T-L3", free[1], 0, 2, "ยืนยันแล้ว")];
+    add.forEach((b) => BOOKINGS.push(b)); renderHK();
+    const btns = [...document.querySelectorAll("#hkList .hk-later button")].map((b) => ({ no: b.dataset.no, rush: b.classList.contains("rush"), txt: b.innerText.replace(/\s+/g, " "), h: Math.round(b.getBoundingClientRect().height) }));
+    return { free: free.slice(0, 2), btns, label: (document.querySelector("#hkList .hk-later span") || { innerText: "" }).innerText, ids: add.map((b) => b.id) };
+  });
+  const lFirst = hkLater.btns[0] || {}, lPlain = hkLater.btns.find((b) => b.no === hkLater.free[0]) || {};
+  check("แม่บ้าน: ห้องออกวันนี้ที่ยังไม่เช็คเอาต์ แสดงเป็นรายการ · ห้องที่มีแขกใหม่เข้าวันเดียวกันขึ้นก่อนพร้อมป้าย Clean first", hkLater.label === "Checking out today · not checked out yet" && lFirst.no === hkLater.free[1] && lFirst.rush && /Clean first/.test(lFirst.txt) && lPlain.rush === false && !/Clean first/.test(lPlain.txt) && hkLater.btns.every((b) => b.h >= 44));
+  await hp.locator("#hkList .hk-later button").first().click(); await hp.waitForTimeout(300);
+  const laterSheet = await hp.evaluate(() => ({ on: document.getElementById("sheet").classList.contains("on"), acts: [...document.querySelectorAll("#sheetBody [data-act], #sheetFoot [data-act]")].map((b) => b.dataset.act).join(",") }));
+  check("แม่บ้าน: แตะเลขห้องในรายการนั้น → เปิดแผ่นห้อง (แจ้งรอทำความสะอาด · บันทึกของห้อง) ไม่เปิดข้อมูลการจอง", laterSheet.on && laterSheet.acts === "clean-flag,save-room-note,close-sheet");
+  await hp.locator("#sheetClose").click(); await hp.waitForTimeout(200);
+  await hp.evaluate((ids) => { for (const id of ids) { const i = BOOKINGS.findIndex((b) => b.id === id); if (i >= 0) BOOKINGS.splice(i, 1); } renderHK(); }, hkLater.ids);
   const hkBefore = await hp.locator("#hkList .hk-card").count();
   await hp.locator('#hkList .hk-card[data-no="705"]').click(); await hp.waitForTimeout(300);
   const roomSheet = await hp.evaluate(() => ({ title: document.getElementById("sheetTitle").innerText, acts: [...document.querySelectorAll("#sheetBody [data-act], #sheetFoot [data-act]")].map((b) => b.dataset.act).join(","), txt: document.getElementById("sheet").innerText }));
