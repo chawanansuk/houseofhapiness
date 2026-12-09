@@ -1325,7 +1325,93 @@ const server = http.createServer((req, res) => {
   check("ไม่มี JavaScript error ในระบบบัญชีทีมงาน", owErr.length === 0 && mwErr.length === 0);
   if (owErr.length || mwErr.length) console.log(owErr.concat(mwErr).join("\n"));
   ACC.sharedOff = false;
-  await mw.close(); await ow.close();
+  await mw.close();
+
+  /* ── บทบาทแม่บ้าน: เจ้าของสร้างบัญชีแม่บ้าน → แม่บ้านเห็นเฉพาะห้องที่ต้องทำกับแผนแม่บ้าน ไม่มีชื่อแขก · หน้าเข้าระบบสองภาษา ── */
+  resetDB(); staleNext = null;
+  DB.rooms.find((r) => r.room === "705").clean = "รอทำความสะอาด";
+  await ow.locator("#sheetClose").click().catch(() => {}); await ow.waitForTimeout(200);
+  await ow.locator('.sidebar [data-act="accounts"]').click(); await ow.waitForSelector("#sheetBody #acRole");
+  check("บัญชีทีมงาน: เลือกบทบาทได้ 2 แบบ (เจ้าหน้าที่ · แม่บ้าน) พร้อมคำอธิบายว่าเห็นอะไร", (await ow.locator("#acRole option").allInnerTexts()).join("|") === "เจ้าหน้าที่ · ทุกเมนูยกเว้นการเงิน|แม่บ้าน · เห็นเฉพาะห้องที่ต้องทำและแผนแม่บ้าน ไม่เห็นชื่อแขก");
+  await ow.fill("#acName", "Thunym"); await ow.fill("#acEmail", "thunym@example.com"); await ow.selectOption("#acRole", "housekeeper");
+  await ow.locator('#sheetBody [data-act="acct-add"]').click(); await ow.waitForSelector("#sheetBody #acctMsg");
+  const hkUser = ACC.users.find((u) => u.email === "thunym@example.com"), hkTemp = hkUser.password;
+  check("บัญชีทีมงาน: สร้างบัญชีแม่บ้านแล้วรายชื่อบอกบทบาท และมีปุ่มเปลี่ยนเป็นเจ้าหน้าที่", hkUser.role === "housekeeper" && (await ow.locator("#sheetBody .acct").innerText()).includes("thunym@example.com · แม่บ้าน") && (await ow.locator('#sheetBody [data-act="acct-role"]').innerText()) === "เปลี่ยนเป็นเจ้าหน้าที่");
+
+  // เครื่องของแม่บ้านตั้งภาษาอังกฤษ → หน้าเข้าระบบเป็นอังกฤษเอง และสลับเป็นไทยได้
+  const hkc = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "en-US", hasTouch: true });
+  const hp = await hkc.newPage();
+  const hpErr = []; hp.on("pageerror", (e) => hpErr.push(String(e)));
+  await hp.goto("http://127.0.0.1:8899/admin/");
+  await hp.waitForSelector("#emailInput", { state: "visible" }); await hp.waitForTimeout(200);
+  const en1 = await hp.evaluate(() => ({ t: document.getElementById("loginTitle").innerText, e: document.getElementById("emailLbl").innerText, b: document.getElementById("loginBtn").innerText, ph: document.getElementById("passInput").placeholder, sw: document.querySelector("#loginView [data-auth-lang]").innerText, thai: /[฀-๿]/.test(document.querySelector("#loginView .login-card").innerText.replace("ภาษาไทย", "")), w: document.documentElement.scrollWidth <= innerWidth }));
+  check("หน้าเข้าระบบ: เครื่องภาษาอังกฤษได้หน้าอังกฤษทั้งหน้า และมีปุ่มสลับเป็นภาษาไทย", en1.t === "Back office sign in" && en1.e === "Email" && en1.b === "Sign in" && en1.ph === "Password" && en1.sw === "ภาษาไทย" && !en1.thai && en1.w);
+  await hp.locator("#loginView [data-auth-lang]").click(); await hp.waitForTimeout(150);
+  const th1 = await hp.evaluate(() => document.getElementById("loginBtn").innerText + "|" + document.querySelector("#loginView [data-auth-lang]").innerText);
+  await hp.locator("#loginView [data-auth-lang]").click(); await hp.waitForTimeout(150);
+  check("หน้าเข้าระบบ: กดสลับเป็นไทยและกลับเป็นอังกฤษได้", th1 === "เข้าสู่ระบบ|English" && (await hp.locator("#loginBtn").innerText()) === "Sign in");
+  await hp.fill("#emailInput", "thunym@example.com"); await hp.fill("#passInput", "bad-guess"); await hp.click("#loginBtn"); await hp.waitForTimeout(400);
+  check("หน้าเข้าระบบ (อังกฤษ): รหัสผิดบอกเป็นอังกฤษ", (await hp.locator("#loginErr").innerText()) === "Wrong email or password");
+  await hp.fill("#passInput", hkTemp); await hp.click("#loginBtn");
+  await hp.waitForSelector("#pwView", { state: "visible" }); await hp.waitForTimeout(200);
+  const pwEn = await hp.evaluate(() => ({ t: document.getElementById("pwTitle").innerText, cur: document.getElementById("pwCurLbl").innerText, btn: document.getElementById("pwBtn").innerText, out: document.getElementById("pwCancel").innerText, thai: /[฀-๿]/.test(document.querySelector("#pwView .login-card").innerText.replace("ภาษาไทย", "")) }));
+  await hp.fill("#pwNew", "abc"); await hp.fill("#pwNew2", "abc"); await hp.click("#pwBtn"); await hp.waitForTimeout(150);
+  const pwEnErr = await hp.locator("#pwErr").innerText();
+  check("ตั้งรหัสครั้งแรก (อังกฤษ): หน้า ป้าย ปุ่ม และข้อความผิดพลาดเป็นอังกฤษ", pwEn.t === "Set your password" && pwEn.cur === "Temporary password you received" && pwEn.btn === "Save new password" && pwEn.out === "Sign out" && !pwEn.thai && pwEnErr.includes("at least 8 characters"));
+  await hp.fill("#pwNew", "hk-own-pass-9"); await hp.fill("#pwNew2", "hk-own-pass-9"); await hp.click("#pwBtn");
+  await hp.waitForSelector("#appView", { state: "visible" }); await hp.waitForTimeout(500);
+  const hk1 = await hp.evaluate(() => {
+    const vis = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden");
+    return {
+      mode: document.body.classList.contains("hk-mode"), title: document.getElementById("vTitle").innerText, role: document.getElementById("userRole").textContent,
+      tabs: vis("#tabbar button").map((b) => b.dataset.view).join(","), tabTxt: vis("#tabbar button").map((b) => b.innerText.replace(/\d+/g, "").trim()).join("|"),
+      tiles: vis("#tiles .tile").length, queue: vis("#queue").length, orders: vis("#ordersCard").length, search: vis(".vhead .search").length, add: vis("#newBtn").length,
+      hkCard: vis("#g-dirty").length, hkRooms: vis("#hkList .hk-card").map((c) => c.innerText.replace(/\s+/g, " ")).join(" / "), hkN: vis("#hkList .hk-card").length, badge: document.getElementById("tabTodayB").textContent,
+      names: /Okafor|Lee|Chao|Somchai|Watanabe/.test(document.body.innerText), data: /Okafor|Lee|Chao|Somchai|Watanabe|08\d{8}/.test(JSON.stringify(BOOKINGS)),
+      lang: hkLang, w: document.documentElement.scrollWidth <= innerWidth,
+    };
+  });
+  check("แม่บ้าน: เข้าแล้วเป็นโหมดแม่บ้าน หัวข้อและป้ายเป็นอังกฤษตามเครื่อง ชื่อมุมจอบอกบทบาท", hk1.mode && hk1.title === "Rooms to clean today" && hk1.role === "Thunym · แม่บ้าน" && hk1.lang === "en" && hk1.w);
+  check("แม่บ้าน: แถบล่างเหลือ 3 ปุ่ม (ห้อง · แผนแม่บ้าน · เพิ่มเติม)", hk1.tabs === "today,plan,more" && hk1.tabTxt === "Rooms|Housekeeping|More");
+  check("แม่บ้าน: หน้าแรกมีแต่การ์ดแม่บ้าน — ไม่มีตัวเลขสรุป คิวงาน รูมเซอร์วิส ช่องค้นหา หรือปุ่มจองใหม่", hk1.hkCard === 1 && hk1.tiles === 0 && hk1.queue === 0 && hk1.orders === 0 && hk1.search === 0 && hk1.add === 0);
+  check("แม่บ้าน: เห็นห้อง 705 รอทำความสะอาด และป้ายแดงนับเฉพาะห้องที่ต้องทำ", hk1.hkRooms.includes("705") && hk1.hkN >= 1 && hk1.badge === String(hk1.hkN));
+  check("แม่บ้าน: ไม่มีชื่อแขกหรือเบอร์โทรทั้งบนจอและในข้อมูลที่เครื่องได้รับ", !hk1.names && !hk1.data);
+  // เปิดหน้าอื่นไม่ได้ (พิมพ์ลิงก์เอง / คีย์ลัด)
+  const guard = await hp.evaluate(() => { const out = []; for (const v of ["bookings", "timeline", "rooms", "orders", "calendar", "money"]) { go(v); out.push(state.view); } go("plan"); out.push(state.view); go("today"); return out.join(","); });
+  await hp.keyboard.press("n"); await hp.waitForTimeout(200);
+  check("แม่บ้าน: เปิดหน้ารายการจอง ไทม์ไลน์ ผังห้อง รูมเซอร์วิส ปฏิทิน การเงินไม่ได้ · กด N ไม่เปิดฟอร์มจอง", guard === "today,today,today,today,today,today,plan" && await hp.locator("#sheet.on").count() === 0);
+  // แผ่นห้อง: มีแค่ปุ่มสะอาดแล้ว + บันทึกของห้อง
+  const hkBefore = await hp.locator("#hkList .hk-card").count();
+  await hp.locator('#hkList .hk-card[data-no="705"]').click(); await hp.waitForTimeout(300);
+  const roomSheet = await hp.evaluate(() => ({ title: document.getElementById("sheetTitle").innerText, acts: [...document.querySelectorAll("#sheetBody [data-act], #sheetFoot [data-act]")].map((b) => b.dataset.act).join(","), txt: document.getElementById("sheet").innerText }));
+  check("แม่บ้าน: แผ่นห้องมีแค่สะอาดแล้ว บันทึกของห้อง และปิด — ไม่มีเช็คอิน เช็คเอาต์ หรือจองห้อง", roomSheet.title.includes("Room 705") && roomSheet.acts === "clean-done,save-room-note,close-sheet" && roomSheet.txt.includes("Needs cleaning") && !/เช็คอิน|เช็คเอาต์|จองห้องนี้/.test(roomSheet.txt));
+  const hu0 = updates.length;
+  await hp.locator('#sheetBody [data-act="clean-done"]').click(); await hp.waitForTimeout(900);
+  const hu = updates.slice(hu0);
+  check("แม่บ้าน: กดสะอาดแล้ว → บันทึกสถานะห้อง 705 เป็นสะอาด และห้องหายจากรายการ", hu.length === 1 && hu[0].action === "roomclean" && hu[0].room === "705" && hu[0].clean === "สะอาด" && await hp.locator('#hkList .hk-card[data-no="705"]').count() === 0 && await hp.locator("#hkList .hk-card").count() === hkBefore - 1);
+  // แผนแม่บ้าน: ดูได้ คัดลอกข้อความได้ แตะเลขห้องไม่เปิดการจอง
+  await hp.locator("#sheetClose").click().catch(() => {}); await hp.waitForTimeout(200);
+  await hp.locator('#tabbar button[data-view="plan"]').click(); await hp.waitForTimeout(400);
+  const chipN = await hp.locator("#planPage .plan-chip").count();
+  if (chipN) { await hp.locator("#planPage .plan-chip").first().click(); await hp.waitForTimeout(250); }
+  check("แม่บ้าน: หน้าแผนแม่บ้านใช้ได้ มีเลขห้อง และแตะเลขห้องแล้วไม่เปิดข้อมูลการจอง", (await hp.locator("#vTitle").innerText()) === "Housekeeping plan" && chipN > 0 && await hp.locator("#sheet.on").count() === 0);
+  await hp.locator('#planPage [data-act="plan-copy"]').click(); await hp.waitForTimeout(300);
+  check("แม่บ้าน: คัดลอกรายงานส่ง LINE ได้ และไม่มีชื่อแขก", (await hp.inputValue("#sumBox")).startsWith("Daily Report · ") && !/Okafor|Lee|Chao/.test(await hp.inputValue("#sumBox")));
+  await hp.locator("#sheetClose").click(); await hp.waitForTimeout(200);
+  await hp.locator('#tabbar button[data-view="more"]').click(); await hp.waitForTimeout(300);
+  const moreHk = await hp.evaluate(() => [...document.querySelectorAll("#sheetBody .item")].map((b) => b.dataset.act + ":" + b.innerText.trim()).join("|"));
+  check("แม่บ้าน: เมนูเพิ่มเติมมีแค่เปลี่ยนรหัส ภาษา ธีม รีเฟรช ออกจากระบบ (เป็นอังกฤษ)", moreHk === "change-pw:Change password|hk-lang:ภาษาไทย|theme:Light / dark mode|refresh:Refresh|logout:Sign out");
+  await hp.locator('#sheetBody [data-act="hk-lang"]').click(); await hp.waitForTimeout(300);
+  check("แม่บ้าน: สลับเป็นภาษาไทยได้จากเมนูเพิ่มเติม", (await hp.locator("#tabTodayLbl").innerText()) === "ห้อง" && (await hp.locator("#tabMoreLbl").innerText()) === "เพิ่มเติม");
+  await hp.goto("http://127.0.0.1:8899/admin/#bookings"); await hp.waitForSelector("#appView", { state: "visible" }); await hp.waitForTimeout(300);
+  check("แม่บ้าน: เปิดลิงก์ตรงไปหน้ารายการจองก็ได้หน้าห้องที่ต้องทำแทน", await hp.evaluate(() => state.view === "today" && document.body.classList.contains("hk-mode")));
+  // เจ้าของเปลี่ยนบทบาทเป็นเจ้าหน้าที่ → เครื่องของคนนี้ต้องเข้าใหม่
+  await ow.locator('#sheetBody [data-act="acct-role"]').click(); await ow.waitForTimeout(500);
+  check("เปลี่ยนบทบาท: บัญชีกลายเป็นเจ้าหน้าที่ และเครื่องเดิมถูกให้เข้าระบบใหม่", hkUser.role === "staff" && (await ow.locator("#sheetBody .acct").innerText()).includes("thunym@example.com · เจ้าหน้าที่") && (await hp.evaluate(() => reload())) === "auth");
+  check("ไม่มี JavaScript error ในบทบาทแม่บ้าน", hpErr.length === 0 && owErr.length === 0);
+  if (hpErr.length || owErr.length) console.log(hpErr.concat(owErr).join("\n"));
+  ACC.users = []; ACC.sessions = {};
+  await hp.close(); await ow.close();
 
   await dt.close();
   await browser.close();

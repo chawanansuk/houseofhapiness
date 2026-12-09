@@ -1120,3 +1120,25 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 .team-people td:first-child{overflow-wrap:anywhere}
 
 .acct-temp .btn{text-decoration:none}
+
+/* ── หน้าเข้าระบบสองภาษา: ปุ่มสลับภาษาใต้การ์ด ── */
+.auth-lang{align-self:center;min-height:40px;padding:8px 14px;border-radius:9px;color:var(--ink-2);font-size:var(--fs-sm);text-decoration:underline;text-underline-offset:3px;background:transparent;border:0;cursor:pointer}
+.auth-lang:hover{color:var(--ink)}
+.auth-lang:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+
+/* ── บทบาทแม่บ้าน: เห็นเฉพาะห้องที่ต้องทำ (การ์ดแม่บ้านในหน้าวันนี้) กับแผนแม่บ้าน ── */
+body.hk-mode .vhead .search,
+body.hk-mode #newBtn,
+body.hk-mode #shortcutsBtn,
+body.hk-mode .nav a:not([data-view="today"]):not([data-view="plan"]),
+body.hk-mode .nav .nav-label,
+body.hk-mode .tabbar button[data-view="timeline"],
+body.hk-mode .tabbar button[data-view="bookings"],
+body.hk-mode #view-today .tiles,
+body.hk-mode #todayNotes,
+body.hk-mode #view-today .grid-2 > .stack:first-child,
+body.hk-mode #view-today .grid-2 > .stack:last-child > .card:not(#g-dirty){display:none}
+body.hk-mode #view-today .grid-2{display:block;margin-top:0}
+body.hk-mode .plan-chip{cursor:default}
+
+body.hk-mode .tabbar{grid-template-columns:repeat(3,1fr)}

@@ -427,7 +427,7 @@ function renderHK(){
   paintHkLabels();
   const dirty = ROOMS.filter(r => CLEAN[r.no]==='dirty').map(r => ({r, rs: roomState(r.no)})).sort((a,b) => (b.rs.arriving?2:b.rs.next?1:0) - (a.rs.arriving?2:a.rs.next?1:0));
   $('hkSub').textContent = dirty.length ? hk('dirtyN', dirty.length) : hk('allClean');
-  list.innerHTML = dirty.length ? dirty.map(({r, rs}) => `<div class="hk-card ${rs.arriving?'urgent':''}" data-act="open-room" data-no="${esc(r.no)}"><div class="hk-no">${esc(hkRoom(roomLabel(r.no)))}</div><div><div class="hk-title">${rs.arriving ? esc(hk('urgent', displayName(rs.arriving))) : (rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext'))}</div><div class="hk-sub">${r.twin ? hk('tTwin') : hk('tDouble')}${guestReqOf(rs.arriving||{})?` · <b>⚠ ${esc(guestReqOf(rs.arriving))}</b>`:''}</div></div><button class="btn good sm" data-act="clean-done" data-no="${esc(r.no)}">${ic('check')}${hk('cleanDone')}</button></div>`).join('')
+  list.innerHTML = dirty.length ? dirty.map(({r, rs}) => `<div class="hk-card ${rs.arriving?'urgent':''}" data-act="open-room" data-no="${esc(r.no)}"><div class="hk-no">${esc(hkRoom(roomLabel(r.no)))}</div><div><div class="hk-title">${rs.arriving ? esc(isHK() ? hk('urgentAnon') : hk('urgent', displayName(rs.arriving))) : (rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext'))}</div><div class="hk-sub">${r.twin ? hk('tTwin') : hk('tDouble')}${guestReqOf(rs.arriving||{})?` · <b>⚠ ${esc(guestReqOf(rs.arriving))}</b>`:''}</div></div><button class="btn good sm" data-act="clean-done" data-no="${esc(r.no)}">${ic('check')}${hk('cleanDone')}</button></div>`).join('')
     : `<div class="q-empty">${ic('checkCircle')}${hk('noDirty')}</div>`;
   $('hkFlag').innerHTML = `<div class="faint" style="font-size:12px;margin-bottom:8px">${hk('flagHint')}</div><div class="hk-clean">${ROOMS.filter(r => CLEAN[r.no]!=='dirty').map(r => { const rs = roomState(r.no); return `<button class="${rs.inHouse?'occ-now':''}" data-act="clean-flag" data-no="${esc(r.no)}">${esc(hkRoom(roomLabel(r.no)))}<small>${rs.inHouse ? hk('occupied') : (rs.arriving ? hk('arrToday') : hk('vacant'))}</small></button>`; }).join('')}</div>`;
   $('hkFlag').classList.toggle('hide', !state.hkFlag);
@@ -445,6 +445,9 @@ const state = {
 const role = () => (DATA && DATA.role) || 'admin';
 // "ไม่ใช่เจ้าของ" — พนักงานและแม่บ้านไม่เห็นเรื่องเงินและเครื่องมือของเจ้าของเหมือนกัน
 const isStaff = () => role() !== 'admin';
+// แม่บ้าน: เห็นเฉพาะห้องที่ต้องทำกับแผนแม่บ้าน — เซิร์ฟเวอร์ไม่ส่งชื่อแขก เบอร์โทร หรือยอดเงินมาให้บทบาทนี้อยู่แล้ว
+const isHK = () => role() === 'housekeeper';
+const HK_VIEWS = ['today', 'plan'];
 // บัญชีรายคนที่ล็อกอินอยู่ (null เมื่อเข้าด้วยรหัสเจ้าของหรือรหัสรวม)
 const me = () => (DATA && DATA.me) || null;
 const ROLE_LABEL = { admin:'เจ้าของ', staff:'เจ้าหน้าที่', housekeeper:'แม่บ้าน' };
@@ -597,7 +600,7 @@ async function afterAction(localMutate, msg, warn){
 
 /* ---------- navigation ---------- */
 const VIEWS = { today:['วันนี้',''], orders:['รูมเซอร์วิส','ออเดอร์จากเว็บ · จ่ายเงินสดตอนส่ง'], timeline:['ไทม์ไลน์','ผังการเข้าพักรายห้อง'], rooms:['ผังห้อง','สถานะห้องตอนนี้ · แตะห้องเพื่อจัดการ'], calendar:['ปฏิทิน','ความหนาแน่นผู้เข้าพักรายเดือน'], bookings:['รายการจอง',''], money:['รายรับ-รายจ่าย','เฉพาะเจ้าของ'], plan:['แผนแม่บ้าน','ห้องเข้า-ออกล่วงหน้า · ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู'] };
-function go(v){ if(v==='money' && isStaff()) v='today'; if(v==='clean') v='today'; /* หน้าแม่บ้านยุบเข้าหน้าวันนี้แล้ว */ state.view = v; try { if(location.hash !== '#'+v) history.replaceState(null,'','#'+v); } catch(e){} render(); window.scrollTo({top:0}); }
+function go(v){ if(v==='money' && isStaff()) v='today'; if(isHK() && HK_VIEWS.indexOf(v) < 0) v='today'; if(v==='clean') v='today'; /* หน้าแม่บ้านยุบเข้าหน้าวันนี้แล้ว */ state.view = v; try { if(location.hash !== '#'+v) history.replaceState(null,'','#'+v); } catch(e){} render(); window.scrollTo({top:0}); }
 function renderNav(){
   const q = todayQueue();
   document.querySelectorAll('.nav a, .tabbar button').forEach(a => a.classList.toggle('on', a.dataset.view===state.view));
@@ -606,11 +609,13 @@ function renderNav(){
   if (moreTab) moreTab.classList.toggle('on', !document.querySelector(`.tabbar button[data-view="${state.view}"]`));
   paintHkLabels();
   document.body.classList.toggle('staff-mode', isStaff());
+  document.body.classList.toggle('hk-mode', isHK());
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hide', isStaff()));
   document.querySelectorAll('.me-only').forEach(el => el.classList.toggle('hide', !me()));
   // ป้ายแดงของ "วันนี้" = งานที่ทำจบได้วันนี้ ไม่รวม "รอเติมข้อมูล" (มีป้ายของตัวเองที่แท็บรายการจอง)
   // เดิมรวมกัน ป้ายเลยค้างที่ 30 กว่าทุกวันจนไม่มีใครมอง
-  const tasks = q.arrivals.length + q.departures.length + q.pending.length + q.dirty.length + q.overdue.length + q.late.length;
+  // แม่บ้าน: ป้ายแดงนับเฉพาะห้องที่รอทำความสะอาด (งานอื่นไม่ใช่ของบทบาทนี้)
+  const tasks = isHK() ? q.dirty.length : q.arrivals.length + q.departures.length + q.pending.length + q.dirty.length + q.overdue.length + q.late.length;
   const set = (id, n, hot) => { const el = $(id); if(!el) return; el.textContent = n||''; el.classList.toggle('hot', !!hot && !!n); };
   set('navTodayCnt', tasks, true);
   set('navBookCnt', q.pending.length + q.needsInfoRecent.length, false);
@@ -637,9 +642,10 @@ function lastImportLabel(){
 }
 function renderHead(){
   const [t, c] = VIEWS[state.view];
-  $('vTitle').textContent = t;
+  $('vTitle').textContent = isHK() && state.view==='today' ? hk('hkHome') : t;
   let ctx = c;
-  if(state.view==='today') ctx = `${fmtLong(TODAY)}<span class="sync"> · <i></i>ซิงก์ล่าสุด ${esc(SYNC_AT)} · ${esc(lastImportLabel())}</span>`;
+  if(state.view==='today' && isHK()) ctx = esc(hkDate(TODAY));
+  else if(state.view==='today') ctx = `${fmtLong(TODAY)}<span class="sync"> · <i></i>ซิงก์ล่าสุด ${esc(SYNC_AT)} · ${esc(lastImportLabel())}</span>`;
   if(state.view==='plan'){ $('vTitle').textContent = hk('plan'); ctx = hk('planSub'); }
   if(state.view==='bookings') ctx = `${BOOKINGS.filter(active).length} รายการที่ไม่ยกเลิก · ${BOOKINGS.filter(b=>!active(b)).length} ยกเลิก · ไม่มา · เก็บถาวร`;
   $('vCtx').innerHTML = ctx;
@@ -1273,7 +1279,23 @@ function openBooking(id){
       <div class="timeline-log">${log.join('')}</div>`,
   });
 }
+// แผ่นห้องของแม่บ้าน: สถานะห้อง ปุ่มสะอาดแล้ว/แจ้งทำความสะอาด และบันทึกของห้อง — ไม่มีชื่อแขก ไม่มีปุ่มเช็คอิน/เช็คเอาต์/จอง
+function openRoomHK(no){
+  const r = roomOf(no); if(!r) return; const rs = roomState(no);
+  const who = rs.inHouse ? hk('occupied') : rs.arriving ? hk('arrToday') : hk('vacant');
+  const next = rs.arriving ? '' : rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext');
+  const req = guestReqOf(rs.arriving || rs.inHouse || {});
+  openSheet({
+    title: `${hk('roomWord')} ${esc(hkRoom(roomLabel(no)))} <small class="faint" style="font-size:13px;font-weight:400">${r.twin ? hk('tTwin') : hk('tDouble')}</small>`,
+    sub: `<span class="pill ${rs.dirty ? 'dirty' : 'occ plain'}">${rs.dirty ? hk('needsClean') : hk('isClean')}</span> <span class="faint">${esc([who, next].filter(Boolean).join(' · '))}</span>`,
+    body: `${req ? `<div class="notebox" style="border-color:var(--arr-line);background:var(--arr-bg);color:var(--arr-ink);margin-bottom:12px">⚠ ${esc(req)}</div>` : ''}
+      <div class="acts-grid" style="margin-top:0">${rs.dirty ? `<button class="btn good" data-act="clean-done" data-no="${esc(no)}">${ic('check')}${hk('cleanDone')}</button>` : `<button class="btn" data-act="clean-flag" data-no="${esc(no)}">${ic('broom')}${hk('flagClean')}</button>`}</div>
+      <div class="f" style="margin-top:18px"><label for="roomNote">${hk('roomNote')}</label><textarea id="roomNote" placeholder="${hk('roomNotePh')}">${esc(ROOM_NOTES[no]||'')}</textarea></div>`,
+    foot: `<button class="btn primary" data-act="save-room-note" data-no="${esc(no)}">${hk('save')}</button><button class="btn" data-act="close-sheet">${hk('close')}</button>`,
+  });
+}
 function openRoom(no){
+  if (isHK()) return openRoomHK(no);
   const r = roomOf(no); if(!r) return; const rs = roomState(no);
   const upcoming = roomBookings(no).filter(b => !isCheckedOut(b) && !isInhouse(b) && effCheckout(b) > TODAY).sort((a,b)=>String(a.checkin)<String(b.checkin)?-1:1).slice(0,4);
   const acts = [];
@@ -1602,6 +1624,10 @@ async function deleteExpense(id){
   await afterAction(() => { DATA.expenses = (DATA.expenses||[]).filter(x => x.id !== id); }, 'ลบรายจ่ายแล้ว');
 }
 function openMore(){
+  if (isHK()) {
+    openSheet({ title: hk('more'), body:`<div class="more-menu" style="display:block">${me() ? `<button class="item" data-act="change-pw">${ic('lock')}${hk('changePw')}</button>` : ''}<button class="item" data-act="hk-lang" data-l="${hkLang === 'en' ? 'th' : 'en'}">${ic('list')}${hkLang === 'en' ? 'ภาษาไทย' : 'English'}</button><button class="item" data-act="theme">${ic('moon')}${hk('theme')}</button><button class="item" data-act="refresh">${ic('refresh')}${hk('refresh')}</button><button class="item" data-act="logout">${ic('logout')}${hk('logout')}</button></div>`, foot:`<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
+    return;
+  }
   // แถบล่างของมือถือ: วันนี้ · ไทม์ไลน์ · แผนแม่บ้าน · รายการจอง — ที่เหลืออยู่ในเมนูนี้ (รูมเซอร์วิสและผังห้องย้ายมาตามที่เจ้าของขอ ธ.ค. 2569)
   const todo = ordersTodo().length, late = ordersTodo().some(orderLate);
   const freeN = sellableRooms() - Math.min(sellableRooms(), occupiedOn(TODAY));
@@ -1629,6 +1655,8 @@ const HK_TXT = {
     txtNone:n => `ยังไม่จัดห้อง ${n}`, rptTitle:d => `รายงานประจำวัน · ${d}`, rptPlan:d => `แผนวัน ${d}`, rptIn:'เช็คอิน', rptOut:'เช็คเอาต์', rptOcc:'ห้องที่มีแขกพัก', rptRooms:n => `${n} ห้อง`,
     rptRush:r => `ทำก่อน: ${r} (มีแขกเข้าต่อวันเดียวกัน)`, rptDeep:r => `ตรวจละเอียด (พัก ${DEEP_NIGHTS} คืนขึ้นไป): ${r}`, rptNote:d => `รายการวัน ${d} อาจเปลี่ยนถ้ามีการจองใหม่`,
     sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
+    hkHome:'ห้องที่ต้องทำวันนี้', hkTab:'ห้อง', more:'เพิ่มเติม', changePw:'เปลี่ยนรหัสผ่าน', theme:'สลับโหมดสว่าง/มืด', refresh:'รีเฟรชข้อมูล', logout:'ออกจากระบบ', save:'บันทึก',
+    urgentAnon:'ด่วน — มีแขกเช็คอินวันนี้', roomWord:'ห้อง', needsClean:'รอทำความสะอาด', isClean:'สะอาด', roomNote:'บันทึกของห้อง', roomNotePh:'เช่น แอร์เสียงดัง / ก๊อกน้ำรั่ว',
     hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
     urgent:nm => `ด่วน — ${nm} เช็คอินวันนี้`, nextGuest:w => `แขกถัดไป ${w}`, noNext:'ยังไม่มีแขกถัดไป', cleanDone:'สะอาดแล้ว', flagClean:'แจ้งทำความสะอาด',
     flagHint:'แตะห้องเพื่อแจ้ง "รอทำความสะอาด" (แตะสองครั้ง)', occupied:'มีแขกพัก', arrToday:'เช็คอินวันนี้', vacant:'ว่าง', tapAgain:'แตะอีกครั้งเพื่อยืนยัน',
@@ -1650,6 +1678,8 @@ const HK_TXT = {
     txtNone:n => `no room yet ${n}`, rptTitle:d => `Daily Report · ${d}`, rptPlan:d => `Plan for ${d}`, rptIn:'Check-ins', rptOut:'Check-outs', rptOcc:'Occupied rooms', rptRooms:n => `${n} ${n === 1 ? 'room' : 'rooms'}`,
     rptRush:r => `Clean first: ${r} (new guest the same day)`, rptDeep:r => `Deep check (stayed ${DEEP_NIGHTS}+ nights): ${r}`, rptNote:d => `${d} may change if new bookings come in.`,
     sheetTitle:'Housekeeping plan', sheetSub:'Copy and paste into the housekeeping LINE group. You can edit the text first.',
+    hkHome:'Rooms to clean today', hkTab:'Rooms', more:'More', changePw:'Change password', theme:'Light / dark mode', refresh:'Refresh', logout:'Sign out', save:'Save',
+    urgentAnon:'Urgent — a guest checks in today', roomWord:'Room', needsClean:'Needs cleaning', isClean:'Clean', roomNote:'Room note', roomNotePh:'e.g. noisy air-con / leaking tap',
     hk:'Housekeeping', planAhead:'Plan ahead', flagRoom:'Flag room', dirtyN:n => `${n} ${n === 1 ? 'room' : 'rooms'} to clean`, allClean:'All rooms clean', noDirty:'No rooms waiting to be cleaned',
     urgent:nm => `Urgent — ${nm} checks in today`, nextGuest:w => `Next guest ${w}`, noNext:'No next guest yet', cleanDone:'Cleaned', flagClean:'Needs cleaning',
     flagHint:'Tap a room twice to mark it "needs cleaning"', occupied:'Occupied', arrToday:'Arrives today', vacant:'Vacant', tapAgain:'Tap again to confirm',
@@ -1673,7 +1703,10 @@ function setHkLang(l){
 // ป้ายคงที่ใน index.html ที่เป็นของงานแม่บ้าน (เมนู · หัวการ์ด) เปลี่ยนตามภาษาที่เลือก
 function paintHkLabels(){
   const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
-  set('navPlanLbl', hk('plan')); set('tabPlanLbl', hk('planTab')); set('hkTitle', hk('hk')); set('hkPlanLbl', hk('planAhead')); set('hkFlagLbl', hk('flagRoom'));
+  set('navPlanLbl', hk('plan')); set('tabPlanLbl', hk('planTab'));
+  // แม่บ้าน: ป้ายเมนูที่เหลืออยู่เปลี่ยนตามภาษาด้วย (บทบาทอื่นคงภาษาไทยตามเดิม)
+  const hkUi = isHK();
+  set('navTodayLbl', hkUi ? hk('hkTab') : 'วันนี้'); set('tabTodayLbl', hkUi ? hk('hkTab') : 'วันนี้'); set('tabMoreLbl', hkUi ? hk('more') : 'เพิ่มเติม'); set('hkTitle', hk('hk')); set('hkPlanLbl', hk('planAhead')); set('hkFlagLbl', hk('flagRoom'));
   const sw = $('hkLangBtn'); if (sw) { sw.textContent = hkLang === 'en' ? 'ไทย' : 'EN'; sw.dataset.l = hkLang === 'en' ? 'th' : 'en'; sw.setAttribute('aria-label', hkLang === 'en' ? 'เปลี่ยนเป็นภาษาไทย' : 'Switch to English'); }
 }
 
@@ -1943,7 +1976,7 @@ async function doDupMergeAll(){
 /* ---------- บัญชีทีมงาน (เจ้าของเท่านั้น): พนักงานแต่ละคนเข้าด้วยอีเมลและรหัสของตัวเอง ----------
    ทำไม: รหัสรวมตัวเดียวทั้งร้าน ทำให้ไม่รู้ว่าใครกด และคนลาออกต้องเปลี่ยนรหัสแล้วแจ้งทุกคนใหม่
    รหัสชั่วคราวแสดงครั้งเดียวตอนสร้าง/รีเซ็ต — ระบบไม่เก็บรหัสแบบอ่านกลับได้ จึงดูย้อนหลังไม่ได้ */
-const ACCT_ROLES = [['staff', 'เจ้าหน้าที่', 'ทุกเมนูยกเว้นการเงิน']];
+const ACCT_ROLES = [['staff', 'เจ้าหน้าที่', 'ทุกเมนูยกเว้นการเงิน'], ['housekeeper', 'แม่บ้าน', 'เห็นเฉพาะห้องที่ต้องทำและแผนแม่บ้าน ไม่เห็นชื่อแขก']];
 let ACCT = null, ACCT_TEMP = null;
 async function openAccounts(){
   if (isStaff()) return;
@@ -1964,7 +1997,7 @@ function renderAccounts(){
     return `<div class="acct ${u.active ? '' : 'off'}" data-id="${u.id}">
       <div class="acct-h"><b>${esc(u.name)}</b><span class="pill plain ${state[1] === 'on' ? 'occ' : state[1] === 'wait' ? 'pend' : ''}">${state[0]}</span></div>
       <div class="acct-m">${esc(u.email)} · ${ROLE_LABEL[u.role] || esc(u.role)} · ${u.last_login ? 'เข้าล่าสุด ' + esc(fmtAt(u.last_login)) : 'ยังไม่เคยเข้า'}</div>
-      <div class="acct-a"><button class="btn sm" data-act="acct-reset" data-id="${u.id}">ออกรหัสใหม่</button><button class="btn sm" data-act="acct-toggle" data-id="${u.id}" data-on="${u.active ? 1 : 0}">${u.active ? 'ปิดบัญชี' : 'เปิดบัญชี'}</button>${u.active ? '' : `<button class="btn sm ghost danger" data-act="acct-del" data-id="${u.id}">ลบ</button>`}</div>
+      <div class="acct-a"><button class="btn sm" data-act="acct-reset" data-id="${u.id}">ออกรหัสใหม่</button><button class="btn sm" data-act="acct-role" data-id="${u.id}" data-role="${u.role === 'housekeeper' ? 'staff' : 'housekeeper'}">เปลี่ยนเป็น${u.role === 'housekeeper' ? 'เจ้าหน้าที่' : 'แม่บ้าน'}</button><button class="btn sm" data-act="acct-toggle" data-id="${u.id}" data-on="${u.active ? 1 : 0}">${u.active ? 'ปิดบัญชี' : 'เปิดบัญชี'}</button>${u.active ? '' : `<button class="btn sm ghost danger" data-act="acct-del" data-id="${u.id}">ลบ</button>`}</div>
     </div>`;
   };
   const temp = ACCT_TEMP ? `<div class="notebox2 acct-temp" role="status"><b>รหัสชั่วคราวของ ${esc(ACCT_TEMP.name)}</b> แสดงครั้งเดียว ปิดหน้านี้แล้วดูย้อนหลังไม่ได้
@@ -2006,7 +2039,7 @@ async function setAccount(id, fields){
   const r = await apiAuth({ action: 'userset', id, fields });
   if (!r.ok) { toast(authErr(r), true); return; }
   ACCT_TEMP = null;
-  await refreshAccounts('active' in fields ? (fields.active ? 'เปิดบัญชีแล้ว' : 'ปิดบัญชีแล้ว — เครื่องของคนนี้จะหลุดออกภายในครึ่งนาที') : 'บันทึกแล้ว');
+  await refreshAccounts('active' in fields ? (fields.active ? 'เปิดบัญชีแล้ว' : 'ปิดบัญชีแล้ว — เครื่องของคนนี้จะหลุดออกภายในครึ่งนาที') : 'role' in fields ? `เปลี่ยนบทบาทเป็น${ROLE_LABEL[fields.role]}แล้ว — คนนี้ต้องเข้าระบบใหม่` : 'บันทึกแล้ว');
 }
 async function resetAccount(id){
   const u = ((ACCT && ACCT.users) || []).find(x => x.id === id);
@@ -2417,7 +2450,7 @@ function initTlDrag(){
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if(!el) return;
   const act = el.dataset.act, id = el.dataset.id, no = el.dataset.no;
-  if(act==='open-booking'){ if(suppressTlClick) return; e.stopPropagation(); openBooking(id); }
+  if(act==='open-booking'){ if(suppressTlClick || isHK()) return; e.stopPropagation(); openBooking(id); }
   else if(act==='open-room'){ e.stopPropagation(); openRoom(no); }
   else if(act==='checkin') doCheckIn(id);
   else if(act==='clean-checkin'){ e.stopPropagation(); if(el.disabled) return; el.disabled = true; doCleanCheckIn(id).finally(() => { if(el.isConnected) el.disabled = false; }); }
@@ -2517,8 +2550,10 @@ $('backdrop').addEventListener('click', closeSheet);
 document.addEventListener('keydown', e => {
   if(e.key==='Escape'){ if($('sheet').classList.contains('on')) closeSheet(); else if(state.assign) cancelAssign(); }
   const typing = /input|textarea|select/i.test(document.activeElement.tagName);
-  if(e.key==='/' && DATA && !typing){ e.preventDefault(); $('q').focus(); }
+  if(e.key==='/' && DATA && !typing && !isHK()){ e.preventDefault(); $('q').focus(); }
   if(!DATA || typing || e.metaKey || e.ctrlKey || e.altKey) return;
+  // แม่บ้านไม่มีคีย์ลัดสร้างการจอง/ค้นหา
+  if(isHK() && e.key.toLowerCase()!=='r' && e.key.toLowerCase()!=='t') return;
   if($('sheet').classList.contains('on') && e.key!=='?') return;
   const k = e.key.toLowerCase();
   if(k==='n'){ e.preventDefault(); openNew('', TODAY); }
@@ -2606,20 +2641,69 @@ function showApp(){
   const v = location.hash.slice(1);
   state.view = VIEWS[v] ? v : 'today';
   if (state.view==='money' && isStaff()) state.view = 'today';
+  if (isHK() && HK_VIEWS.indexOf(state.view) < 0) state.view = 'today';
+  // แม่บ้านที่ยังไม่เคยเลือกภาษาในเครื่องนี้: ใช้ภาษาเดียวกับหน้าเข้าระบบ (อังกฤษเมื่อเครื่องไม่ได้ตั้งเป็นภาษาไทย)
+  if (isHK()) { let saved = null; try { saved = localStorage.getItem(HK_LANG_KEY); } catch(_){} if (!saved) hkLang = authLang; }
   render();
 }
 const EMAIL_STORE = 'hoh-login-email';
+/* หน้าเข้าระบบและหน้าตั้งรหัส สองภาษา — พนักงานบางคนอ่านไทยไม่ได้ และยังไม่ได้เข้าแอปจึงยังไม่มีปุ่มสลับภาษาในแอปให้ใช้
+   ค่าเริ่มต้น: ภาษาที่เคยเลือกในเครื่องนี้ → ภาษาของงานแม่บ้านที่เคยเลือก → ภาษาของเครื่อง (ไม่ใช่ไทย = อังกฤษ) */
+const AUTH_LANG_KEY = 'hoh-auth-lang';
+let authLang = (() => {
+  try { const s = localStorage.getItem(AUTH_LANG_KEY); if (s === 'th' || s === 'en') return s; if (localStorage.getItem(HK_LANG_KEY) === 'en') return 'en'; } catch(_){}
+  return /^th\b/i.test(String(navigator.language || 'th')) ? 'th' : 'en';
+})();
+const AUTH_TXT = {
+  th: { title:'เข้าสู่ระบบหลังบ้าน', sub:'ผังห้อง · เช็คอิน-เช็คเอาต์ · การจอง', email:'อีเมล', emailHelp:'เจ้าของ: เว้นช่องนี้ว่าง แล้วใส่รหัสเจ้าของ', pass:'รหัสผ่าน', showPass:'แสดงรหัสผ่าน', remember:'จำเครื่องนี้ไว้ — ไม่ต้องใส่รหัสทุกครั้งที่เปิด', signIn:'เข้าสู่ระบบ', signingIn:'กำลังเข้าสู่ระบบ…',
+    foot:'เฉพาะทีมงาน · ข้อมูลแขกเป็นความลับ · ติดตั้งเป็นแอปได้จากเมนูเบราว์เซอร์', other:'English', needPass:'ใส่รหัสผ่านก่อน', badPass:'รหัสผ่านไม่ถูกต้อง (ถ้ามีบัญชีของตัวเอง ให้ใส่อีเมลด้วย)', tryAgain:'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง', offline:'เชื่อมต่อไม่ได้ — ลองรีเฟรชหน้า',
+    pwFirst:'ตั้งรหัสผ่านของคุณ', pwChange:'เปลี่ยนรหัสผ่าน', pwFirstSub:n => `${n} · รหัสที่เจ้าของให้มาเป็นรหัสชั่วคราว ตั้งรหัสของคุณเองก่อนเริ่มใช้งาน`, curTemp:'รหัสชั่วคราวที่ได้รับ', cur:'รหัสผ่านปัจจุบัน', next:'รหัสผ่านใหม่', nextHelp:'อย่างน้อย 8 ตัว ตั้งเองและอย่าบอกใคร', again:'พิมพ์รหัสผ่านใหม่อีกครั้ง',
+    savePw:'บันทึกรหัสผ่านใหม่', saving:'กำลังบันทึก…', cancel:'ยกเลิก', signOut:'ออกจากระบบ', needCur:'ใส่รหัสผ่านปัจจุบันก่อน', mismatch:'รหัสผ่านใหม่สองช่องไม่ตรงกัน', badCur:'รหัสผ่านปัจจุบันไม่ถูกต้อง', saved:'ตั้งรหัสผ่านใหม่แล้ว', noNet:'เชื่อมต่อไม่ได้ — ตรวจอินเทอร์เน็ตแล้วลองใหม่', failed:'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง' },
+  en: { title:'Back office sign in', sub:'Rooms · Check-in and check-out · Bookings', email:'Email', emailHelp:'Owner: leave this empty and enter the owner password', pass:'Password', showPass:'Show password', remember:'Remember this device', signIn:'Sign in', signingIn:'Signing in…',
+    foot:'Staff only · Guest data is confidential', other:'ภาษาไทย', needPass:'Enter your password', badPass:'Wrong password. If you have your own account, enter your email too', tryAgain:'Something went wrong. Please try again', offline:'Cannot connect. Refresh the page',
+    pwFirst:'Set your password', pwChange:'Change password', pwFirstSub:n => `${n} · The password you received is temporary. Set your own before you start`, curTemp:'Temporary password you received', cur:'Current password', next:'New password', nextHelp:'At least 8 characters. Choose your own and do not share it', again:'Type the new password again',
+    savePw:'Save new password', saving:'Saving…', cancel:'Cancel', signOut:'Sign out', needCur:'Enter your current password', mismatch:'The two new passwords do not match', badCur:'The current password is wrong', saved:'New password saved', noNet:'Cannot connect. Check the internet and try again', failed:'That did not work. Please try again' },
+};
+const AUTH_ERR_EN = { 'bad-credentials':'Wrong email or password', 'too-many-attempts':'Too many wrong tries. Wait 10 minutes and try again', 'accounts-need-database':'Personal accounts are not ready yet. Ask the owner', 'password-too-short':'The new password must be at least 8 characters', 'password-same':'The new password must be different from the old one', 'db-unavailable':'The system is busy. Please try again' };
+const at = (k, ...a) => { const v = (AUTH_TXT[authLang] || AUTH_TXT.th)[k]; return typeof v === 'function' ? v(...a) : v; };
+function paintAuth(){
+  const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
+  document.querySelectorAll('#loginView, #pwView').forEach(el => el.setAttribute('lang', authLang));
+  set('loginTitle', at('title')); set('loginSub', at('sub')); set('emailLbl', at('email')); set('emailHelp', at('emailHelp')); set('rememberLbl', at('remember')); set('loginBtn', at('signIn')); set('loginFoot', at('foot'));
+  const p = $('passInput'); if (p) p.placeholder = at('pass');
+  set('passLbl', at('pass'));
+  const eye = $('pwEye'); if (eye && !/ซ่อน|Hide/.test(eye.getAttribute('aria-label') || '')) eye.setAttribute('aria-label', at('showPass'));
+  set('pwNewLbl', at('next')); set('pwHelp', at('nextHelp')); set('pwNew2Lbl', at('again')); set('pwBtn', at('savePw'));
+  document.querySelectorAll('[data-auth-lang]').forEach(b => { b.textContent = at('other'); b.setAttribute('lang', authLang === 'en' ? 'th' : 'en'); });
+  if ($('pwView').style.display !== 'none') paintSetPassword();
+}
+document.querySelectorAll('[data-auth-lang]').forEach(b => b.addEventListener('click', () => {
+  authLang = authLang === 'en' ? 'th' : 'en';
+  try { localStorage.setItem(AUTH_LANG_KEY, authLang); } catch(_){}
+  $('loginErr').textContent = ''; $('pwErr').textContent = '';
+  paintAuth();
+}));
 function showLogin(){
   $('splash').style.display = 'none';
   $('appView').style.display = 'none';
   $('tabbar').style.display = 'none';
   $('pwView').style.display = 'none';
   $('loginView').style.display = '';
+  paintAuth();
   probeDemoHint();
   // จำอีเมลครั้งก่อนไว้ (ไม่จำรหัสผ่าน) — พนักงานพิมพ์แค่รหัส
   let last = ''; try { last = localStorage.getItem(EMAIL_STORE) || ''; } catch(_){}
   $('emailInput').value = last;
-  setTimeout(() => { const p = last ? $('passInput') : $('emailInput'); if(p) p.focus(); }, 50);
+  focusSoon(last ? $('passInput') : $('emailInput'));
+}
+// วางเคอร์เซอร์ให้หลังหน้าจอขึ้น — แต่ถ้าผู้ใช้ (หรือตัวช่วยกรอกรหัส) แตะช่องไหนไปแล้ว ห้ามย้ายเคอร์เซอร์
+// เดิมย้ายเสมอ: คนที่แตะช่องรหัสแล้วเริ่มพิมพ์ทันที ตัวหนังสือไปลงช่องอีเมลแทน (และรหัสโผล่ให้เห็นบนจอ)
+function focusSoon(el){
+  setTimeout(() => {
+    const a = document.activeElement;
+    if (!el || (a && /^(input|textarea|select|button)$/i.test(a.tagName))) return;
+    el.focus();
+  }, 50);
 }
 async function apiAuth(body, key){
   try {
@@ -2630,11 +2714,13 @@ async function apiAuth(body, key){
 }
 const AUTH_ERR = { 'bad-credentials':'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'too-many-attempts':'ใส่ผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่', 'accounts-need-database':'ระบบบัญชีรายคนยังไม่พร้อมใช้ ให้เจ้าของตรวจการตั้งค่าฐานข้อมูล', 'password-too-short':'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว', 'password-same':'รหัสผ่านใหม่ต้องไม่เหมือนรหัสเดิม', 'email-exists':'อีเมลนี้มีบัญชีอยู่แล้ว', 'bad-email-or-name':'ใส่ชื่อและอีเมลให้ถูกต้อง', 'bad-role':'บทบาทไม่ถูกต้อง', 'owner-only':'เฉพาะเจ้าของ', 'db-unavailable':'ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้ง', 'not-found':'ไม่พบบัญชีนี้ ลองเปิดหน้านี้ใหม่' };
 const authErr = r => r.status === 0 ? 'เชื่อมต่อไม่ได้ — ตรวจอินเทอร์เน็ตแล้วลองใหม่' : (AUTH_ERR[r.j.error] || 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง');
+// ข้อความผิดพลาดบนหน้าเข้าระบบ/ตั้งรหัส ตามภาษาที่เลือกบนหน้านั้น
+const authErrL = r => authLang !== 'en' ? authErr(r) : r.status === 0 ? at('noNet') : (AUTH_ERR_EN[r.j.error] || at('failed'));
 // รหัสที่เพิ่งพิมพ์ตอนล็อกอิน — เก็บในหน่วยความจำเท่านั้น ใช้เติมช่อง "รหัสปัจจุบัน" ตอนบังคับตั้งรหัสใหม่ทันทีหลังเข้า
 let JUST_TYPED_PW = '';
 async function loginWithEmail(email, password){
   const r = await apiAuth({ action: 'login', email, password }, '');
-  if (!r.ok) { $('loginErr').textContent = authErr(r); return false; }
+  if (!r.ok) { $('loginErr').textContent = authErrL(r); return false; }
   try { localStorage.setItem(EMAIL_STORE, email); } catch(_){}
   JUST_TYPED_PW = password;
   return tryLogin(r.j.token, false);
@@ -2648,31 +2734,37 @@ function showSetPassword(forced){
   $('appView').style.display = 'none';
   $('tabbar').style.display = 'none';
   $('pwView').style.display = '';
-  $('pwTitle').textContent = forced ? 'ตั้งรหัสผ่านของคุณ' : 'เปลี่ยนรหัสผ่าน';
-  $('pwSub').textContent = forced ? `${me().name || me().email} · รหัสที่เจ้าของให้มาเป็นรหัสชั่วคราว ตั้งรหัสของคุณเองก่อนเริ่มใช้งาน` : (me() ? (me().name || me().email) : '');
-  $('pwCurLbl').textContent = forced ? 'รหัสชั่วคราวที่ได้รับ' : 'รหัสผ่านปัจจุบัน';
-  $('pwCancel').textContent = forced ? 'ออกจากระบบ' : 'ยกเลิก';
+  paintAuth();
   $('pwErr').textContent = '';
   $('pwCur').value = forced ? JUST_TYPED_PW : ''; $('pwNew').value = ''; $('pwNew2').value = '';
-  setTimeout(() => { const p = $('pwCur').value ? $('pwNew') : $('pwCur'); if(p) p.focus(); }, 50);
+  // เพิ่งกดปุ่มเข้าสู่ระบบ/เมนูมา โฟกัสยังค้างที่ปุ่มของหน้าที่ถูกซ่อน → ปล่อยก่อน แล้วค่อยวางเคอร์เซอร์ถ้ายังไม่มีใครแตะช่องไหน
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  focusSoon($('pwCur').value ? $('pwNew') : $('pwCur'));
+}
+function paintSetPassword(){
+  const who = me() ? (me().name || me().email) : '';
+  $('pwTitle').textContent = PW_FORCED ? at('pwFirst') : at('pwChange');
+  $('pwSub').textContent = PW_FORCED ? at('pwFirstSub', who) : who;
+  $('pwCurLbl').textContent = PW_FORCED ? at('curTemp') : at('cur');
+  $('pwCancel').textContent = PW_FORCED ? at('signOut') : at('cancel');
 }
 $('pwCancel').addEventListener('click', () => { if (PW_FORCED) logout(); else showApp(); });
 $('pwForm').addEventListener('submit', async ev => {
   ev.preventDefault();
   const cur = $('pwCur').value, next = $('pwNew').value, again = $('pwNew2').value, err = $('pwErr');
   err.textContent = '';
-  if (!cur) { err.textContent = 'ใส่รหัสผ่านปัจจุบันก่อน'; $('pwCur').focus(); return; }
-  if (next.length < 8) { err.textContent = AUTH_ERR['password-too-short']; $('pwNew').focus(); return; }
-  if (next !== again) { err.textContent = 'รหัสผ่านใหม่สองช่องไม่ตรงกัน'; $('pwNew2').focus(); return; }
-  const btn = $('pwBtn'); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+  if (!cur) { err.textContent = at('needCur'); $('pwCur').focus(); return; }
+  if (next.length < 8) { err.textContent = authErrL({ status: 400, j: { error: 'password-too-short' } }); $('pwNew').focus(); return; }
+  if (next !== again) { err.textContent = at('mismatch'); $('pwNew2').focus(); return; }
+  const btn = $('pwBtn'); btn.disabled = true; btn.textContent = at('saving');
   const r = await apiAuth({ action: 'password', current: cur, password: next });
-  btn.disabled = false; btn.textContent = 'บันทึกรหัสผ่านใหม่';
-  if (!r.ok) { err.textContent = r.j.error === 'bad-credentials' ? 'รหัสผ่านปัจจุบันไม่ถูกต้อง' : authErr(r); return; }
+  btn.disabled = false; btn.textContent = at('savePw');
+  if (!r.ok) { err.textContent = r.j.error === 'bad-credentials' ? at('badCur') : authErrL(r); return; }
   JUST_TYPED_PW = '';
   if (DATA && DATA.me) DATA.me.must_change = false;
   try { sessionStorage.setItem(DATA_CACHE, JSON.stringify(DATA)); } catch(_){}
   showApp();
-  toast('ตั้งรหัสผ่านใหม่แล้ว');
+  toast(at('saved'));
 });
 async function probeDemoHint(){
   try {
@@ -2693,9 +2785,9 @@ async function tryLogin(key, silent){
       return true;
     }
     if (j && j.demo) $('demoHint').classList.add('show');
-    if (!silent) $('loginErr').textContent = r.status === 401 ? 'รหัสผ่านไม่ถูกต้อง (ถ้ามีบัญชีของตัวเอง ให้ใส่อีเมลด้วย)' : r.status === 429 ? errTh('too-many-attempts') : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
+    if (!silent) $('loginErr').textContent = r.status === 401 ? at('badPass') : r.status === 429 ? authErrL({ status: 429, j: { error: 'too-many-attempts' } }) : at('tryAgain');
   } catch(_) {
-    if (!silent) $('loginErr').textContent = 'เชื่อมต่อไม่ได้ — ลองรีเฟรชหน้า';
+    if (!silent) $('loginErr').textContent = at('offline');
   }
   return false;
 }
@@ -2737,12 +2829,12 @@ $('loginForm').addEventListener('submit', async ev => {
   const email = $('emailInput').value.trim().toLowerCase();
   // มีอีเมล = บัญชีรายคน (รหัสผ่านส่งตามที่พิมพ์ ไม่ตัดช่องว่าง) · ไม่มีอีเมล = รหัสเจ้าของหรือรหัสรวมแบบเดิม
   const key = email ? $('passInput').value : $('passInput').value.trim();
-  if (!key) { $('loginErr').textContent = 'ใส่รหัสผ่านก่อน'; return; }
+  if (!key) { $('loginErr').textContent = at('needPass'); return; }
   const btn = $('loginBtn');
-  btn.disabled = true; btn.textContent = 'กำลังเข้าสู่ระบบ…';
+  btn.disabled = true; btn.textContent = at('signingIn');
   const ok = email ? await loginWithEmail(email, key) : await tryLogin(key, false);
   if (ok) $('passInput').value = '';
-  btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ';
+  btn.disabled = false; btn.textContent = at('signIn');
 });
 (async function init(){
   paintIcons(document.body);
