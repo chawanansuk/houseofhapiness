@@ -448,6 +448,8 @@ const isStaff = () => role() !== 'admin';
 // แม่บ้าน: เห็นเฉพาะห้องที่ต้องทำกับแผนแม่บ้าน — เซิร์ฟเวอร์ไม่ส่งชื่อแขก เบอร์โทร หรือยอดเงินมาให้บทบาทนี้อยู่แล้ว
 const isHK = () => role() === 'housekeeper';
 const HK_VIEWS = ['today', 'plan'];
+// ข้อความทั่วไปของระบบ (กำลังบันทึก / ออฟไลน์ / รีเฟรช): บทบาทแม่บ้านที่ใช้ภาษาอังกฤษได้ข้อความอังกฤษ บทบาทอื่นคงภาษาไทย
+const L = (th, en) => (isHK() && hkLang === 'en') ? en : th;
 // บัญชีรายคนที่ล็อกอินอยู่ (null เมื่อเข้าด้วยรหัสเจ้าของหรือรหัสรวม)
 const me = () => (DATA && DATA.me) || null;
 const ROLE_LABEL = { admin:'เจ้าของ', staff:'เจ้าหน้าที่', housekeeper:'แม่บ้าน' };
@@ -550,13 +552,13 @@ const ERR_TH = {
 const errTh = code => ERR_TH[code] || 'บันทึกไม่สำเร็จ — ลองใหม่อีกครั้ง';
 async function apiUpdate(body){
   const key = getKey();
-  if (navigator.onLine === false) { toast('ออฟไลน์อยู่ — บันทึกไม่ได้ รอเน็ตกลับมาแล้วลองใหม่', true); return null; }
+  if (navigator.onLine === false) { toast(L('ออฟไลน์อยู่ — บันทึกไม่ได้ รอเน็ตกลับมาแล้วลองใหม่', 'You are offline. Nothing was saved. Try again when the internet is back'), true); return null; }
   // กันกดซ้ำเฉพาะคำสั่งที่ชี้รายการเดิม — คำสั่งสร้างของใหม่ (add/expadd) ต้องทำติดกันได้
   const fkey = (body.id || body.room) ? `${body.action}:${body.id || body.room}` : '';
-  if (fkey && INFLIGHT.has(fkey)) { toast('กำลังบันทึกอยู่ รอสักครู่…'); return null; }
+  if (fkey && INFLIGHT.has(fkey)) { toast(L('กำลังบันทึกอยู่ รอสักครู่…', 'Still saving. Please wait…')); return null; }
   if (fkey) INFLIGHT.add(fkey);
   LAST_ACTION = Date.now();
-  toast('กำลังบันทึก…');
+  toast(L('กำลังบันทึก…', 'Saving…'));
   try {
     const r = await fetch('/api/update', {
       method: 'POST',
@@ -570,14 +572,14 @@ async function apiUpdate(body){
       reload();
       return null;
     }
-    if (r.status === 429) { toast(errTh('too-many-attempts'), true); return null; }
+    if (r.status === 429) { toast(L(errTh('too-many-attempts'), 'Too many tries. Wait 10 minutes and try again'), true); return null; }
     // รหัสถูกเปลี่ยน/หมดอายุระหว่างใช้งาน → อย่าปล่อยให้กดต่อแล้วบันทึกไม่ได้เงียบ ๆ
-    if (r.status === 401) { toast(errTh('unauthorized'), true); setTimeout(logout, 1800); return null; }
-    if (!r.ok || !j.ok) { toast(errTh(j.error), true); return null; }
+    if (r.status === 401) { toast(L(errTh('unauthorized'), 'You have been signed out. Please sign in again'), true); setTimeout(logout, 1800); return null; }
+    if (!r.ok || !j.ok) { toast(L(errTh(j.error), 'Could not save. Please try again'), true); return null; }
     notePending(body);
     return j;
   } catch {
-    toast('เชื่อมต่อไม่ได้', true); return null;
+    toast(L('เชื่อมต่อไม่ได้', 'Cannot connect. Check the internet'), true); return null;
   } finally {
     if (fkey) INFLIGHT.delete(fkey);
     LAST_ACTION = Date.now();
@@ -593,7 +595,7 @@ async function afterAction(localMutate, msg, warn){
     // เปลี่ยนหน้าจอทันทีจากค่าที่บันทึกสำเร็จ แล้วดึงชีตตามหลังโดยไม่รอ (PENDING กันค่าเก่าทับ)
     try { localMutate(); } catch(_){}
     render();
-    toast(msg || 'บันทึกแล้ว', warn);
+    toast(msg || L('บันทึกแล้ว', 'Saved'), warn);
     reload();
   }
 }
@@ -1320,7 +1322,7 @@ async function saveRoomNote(no){
   const r1 = await apiUpdate({ action: 'roomclean', room: no, clean: CLEAN[no]==='dirty' ? 'รอทำความสะอาด' : 'สะอาด', note });
   if(!r1) return;
   closeSheet();
-  await afterAction(() => { if(note) ROOM_NOTES[no] = note; else delete ROOM_NOTES[no]; const rr = (DATA.rooms||[]).find(x=>String(x.room||'').trim()===no); if(rr) rr.note = note; }, 'บันทึกโน้ตห้องแล้ว');
+  await afterAction(() => { if(note) ROOM_NOTES[no] = note; else delete ROOM_NOTES[no]; const rr = (DATA.rooms||[]).find(x=>String(x.room||'').trim()===no); if(rr) rr.note = note; }, L('บันทึกโน้ตห้องแล้ว', 'Room note saved'));
 }
 function formHTML(b){
   const roomOpts = [`<option value="">— ยังไม่จัดห้อง —</option>`].concat(ROOMS.map(r => `<option value="${esc(r.no)}" ${String(b.room_no||'')===r.no?'selected':''}>${esc(r.label)} · ${esc(r.type)}${r.tag?' · '+esc(r.tag):''}</option>`)).join('');
@@ -1697,9 +1699,12 @@ const hkRel = ymd => { const n = diffDays(TODAY, ymd); return n === 0 ? hk('toda
 // ใช้เฉพาะงานแม่บ้าน (การ์ดแม่บ้าน · หน้าแผน · ข้อความส่ง LINE) หน้าอื่นยังใช้ชื่อห้องตามระบบ
 const hkRoom = label => hkLang === 'en' ? String(label == null ? '' : label).replace(/งิ้ว\s*/g, 'Niu') : String(label == null ? '' : label);
 const hkLangSeg = () => `<div class="seg hk-lang" role="group" aria-label="${hk('lang')}"><button data-act="hk-lang" data-l="th" class="${hkLang==='th'?'on':''}" lang="th">ไทย</button><button data-act="hk-lang" data-l="en" class="${hkLang==='en'?'on':''}" lang="en">EN</button></div>`;
+// บทบาทแม่บ้านมีค่าภาษาของตัวเองแยกจากพนักงาน: ค่าเริ่มต้นเป็นอังกฤษเสมอ (เจ้าของกำหนด ธ.ค. 2569) เปลี่ยนเป็นไทยได้และจำไว้ในเครื่อง
+const HK_ROLE_LANG_KEY = 'hoh-hk-role-lang';
 function setHkLang(l){
   hkLang = l === 'en' ? 'en' : 'th';
-  try { localStorage.setItem(HK_LANG_KEY, hkLang); } catch(_){}
+  try { localStorage.setItem(isHK() ? HK_ROLE_LANG_KEY : HK_LANG_KEY, hkLang); } catch(_){}
+  paintOnline();
   render();
 }
 // ป้ายคงที่ใน index.html ที่เป็นของงานแม่บ้าน (เมนู · หัวการ์ด) เปลี่ยนตามภาษาที่เลือก
@@ -2569,7 +2574,7 @@ document.addEventListener('click', e => {
   else if(act==='pay-ota'){ e.stopPropagation(); payOta(id); }
   else if(act==='pay-ota-all'){ e.stopPropagation(); if(el.dataset.armed){ payOtaAll(); } else { el.dataset.armed='1'; el.classList.add('warn'); toast(`แตะอีกครั้งเพื่อยืนยัน — ${el.dataset.n} รายการจะหายจากค้างชำระ`); setTimeout(()=>{ if(el.isConnected){ delete el.dataset.armed; el.classList.remove('warn'); } }, 3000); } }
   else if(act==='hk-toggle'){ state.hkFlag = !state.hkFlag; $('hkFlag').classList.toggle('hide', !state.hkFlag); }
-  else if(act==='copy-sum'){ copyText($('sumBox').value, 'คัดลอกแล้ว — ไปวางในกลุ่ม LINE ได้เลย', $('sumBox')); }
+  else if(act==='copy-sum'){ copyText($('sumBox').value, L('คัดลอกแล้ว — ไปวางในกลุ่ม LINE ได้เลย', 'Copied. Paste it in the LINE group'), $('sumBox')); }
   else if(act==='share-sum'){ const t = $('sumBox').value; if(navigator.share) navigator.share({ text: t }).catch(()=>{}); else copyText(t, null, $('sumBox')); }
   else if(act==='print-today'){ closeSheet(); if(state.view!=='today') go('today'); setTimeout(() => window.print(), 150); }
   else if(act==='copy-text'){ e.stopPropagation(); copyText(el.dataset.text || ''); }
@@ -2633,7 +2638,7 @@ function maybeReload(force){
   if (state.assign || $('sheet').classList.contains('on') || Date.now() - LAST_ACTION < 15000) return;
   if (force || Date.now() - SYNC_TS > STALE_MS) reload();
 }
-function paintOnline(){ const off = navigator.onLine === false; document.body.classList.toggle('offline', off); const bar = $('offlineBar'); if (bar) bar.hidden = !off; }
+function paintOnline(){ const off = navigator.onLine === false; document.body.classList.toggle('offline', off); const bar = $('offlineBar'); if (bar) { bar.hidden = !off; const t = bar.querySelector('.txt'); if (t && DATA) t.textContent = L('ออฟไลน์ — แสดงข้อมูลล่าสุดที่โหลดไว้ · การแก้ไขจะบันทึกไม่ได้จนกว่าเน็ตกลับมา', 'Offline. Showing the last loaded data. Changes cannot be saved until the internet is back'); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) maybeReload(false); });
 setInterval(() => maybeReload(false), AUTO_MS);
 window.addEventListener('online', () => { paintOnline(); if (DATA) { toast('กลับมาออนไลน์ — กำลังดึงข้อมูลล่าสุด'); maybeReload(true); } });
@@ -2690,8 +2695,9 @@ function showApp(){
   state.view = VIEWS[v] ? v : 'today';
   if (state.view==='money' && isStaff()) state.view = 'today';
   if (isHK() && HK_VIEWS.indexOf(state.view) < 0) state.view = 'today';
-  // แม่บ้านที่ยังไม่เคยเลือกภาษาในเครื่องนี้: ใช้ภาษาเดียวกับหน้าเข้าระบบ (อังกฤษเมื่อเครื่องไม่ได้ตั้งเป็นภาษาไทย)
-  if (isHK()) { let saved = null; try { saved = localStorage.getItem(HK_LANG_KEY); } catch(_){} if (!saved) hkLang = authLang; }
+  // ภาษาของงานแม่บ้านตามบทบาทที่เข้าอยู่: แม่บ้าน = อังกฤษ เว้นแต่เคยกดเลือกไทยเองในเครื่องนี้ · บทบาทอื่น = ค่าที่เครื่องนี้จำไว้ (ค่าเริ่มต้นไทย)
+  // ตั้งใหม่ทุกครั้งที่เข้า เพราะเครื่องเดียวอาจสลับคนใช้ (พนักงานเข้าต่อจากแม่บ้าน ต้องไม่ติดภาษาอังกฤษมา)
+  { let saved = null; try { saved = localStorage.getItem(isHK() ? HK_ROLE_LANG_KEY : HK_LANG_KEY); } catch(_){} hkLang = isHK() ? (saved === 'th' ? 'th' : 'en') : (saved === 'en' ? 'en' : 'th'); }
   render();
 }
 const EMAIL_STORE = 'hoh-login-email';
@@ -2779,6 +2785,8 @@ async function loginWithEmail(email, password){
 let PW_FORCED = false;
 function showSetPassword(forced){
   PW_FORCED = !!forced;
+  // แม่บ้าน: หน้าตั้งรหัสเป็นอังกฤษ เว้นแต่กดเลือกภาษาไทยเองไว้ที่หน้าเข้าระบบ
+  if (isHK()) { let saved = null; try { saved = localStorage.getItem(AUTH_LANG_KEY); } catch(_){} if (saved !== 'th') authLang = 'en'; }
   $('splash').style.display = 'none';
   $('loginView').style.display = 'none';
   $('appView').style.display = 'none';
@@ -2858,11 +2866,11 @@ async function reload(){
   } catch(_){ return 'fail'; }
 }
 async function doRefresh(){
-  if (navigator.onLine === false) { toast('ออฟไลน์อยู่ — แสดงข้อมูลล่าสุดที่โหลดไว้ รอเน็ตกลับมาแล้วลองใหม่', true); return; }
-  toast('กำลังรีเฟรช…');
+  if (navigator.onLine === false) { toast(L('ออฟไลน์อยู่ — แสดงข้อมูลล่าสุดที่โหลดไว้ รอเน็ตกลับมาแล้วลองใหม่', 'You are offline. This is the last loaded data'), true); return; }
+  toast(L('กำลังรีเฟรช…', 'Refreshing…'));
   const r = await reload();
-  if (r === 'ok') toast('อัปเดตแล้ว');
-  else if (r === 'fail') toast(`รีเฟรชไม่สำเร็จ — ข้อมูลที่เห็นเป็นของเวลา ${SYNC_AT || '—'} ตรวจอินเทอร์เน็ตแล้วลองใหม่`, true);
+  if (r === 'ok') toast(L('อัปเดตแล้ว', 'Up to date'));
+  else if (r === 'fail') toast(L(`รีเฟรชไม่สำเร็จ — ข้อมูลที่เห็นเป็นของเวลา ${SYNC_AT || '—'} ตรวจอินเทอร์เน็ตแล้วลองใหม่`, `Refresh failed. This data is from ${SYNC_AT || '—'}. Check the internet and try again`), true);
 }
 function logout(){
   // บัญชีรายคน: ลบเซสชันฝั่งเซิร์ฟเวอร์ด้วย (ไม่รอผล — ออกจากระบบต้องไม่ค้างเพราะเน็ต)
