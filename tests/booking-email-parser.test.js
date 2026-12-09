@@ -654,6 +654,29 @@ const mail = (subject, body, id, opts) => Object.assign({ getSubject: () => subj
   assert.ok(sb.mails[2].body.includes("อ่านจากชีต") && sb.mails[2].body.includes("Sheet Guest"));
 }
 
+/* ── v12: ปลายทางอีเมลสรุปเช้าตั้งได้จาก DIGEST_TO (ไม่ตั้ง / ผิดรูปแบบ = บัญชีที่ติดตั้งสคริปต์) ── */
+{
+  const sb = fresh();
+  const props = {};
+  sb.PropertiesService = { getScriptProperties: () => ({ getProperty: (k) => (k in props ? props[k] : null) }) };
+  sb.dailyDigest();
+  assert.equal(sb.mails[0].to, "owner@test", "ไม่ตั้ง DIGEST_TO → ส่งเข้าบัญชีที่ติดตั้งสคริปต์ตามเดิม");
+  props.DIGEST_TO = "  front@example.com ";
+  sb.dailyDigest();
+  assert.equal(sb.mails[1].to, "front@example.com");
+  props.DIGEST_TO = "front@example.com, manager@example.com";
+  sb.dailyDigest();
+  assert.equal(sb.mails[2].to, "front@example.com,manager@example.com", "หลายอีเมลคั่นด้วยจุลภาค");
+  props.DIGEST_TO = "not-an-email";
+  sb.dailyDigest();
+  assert.equal(sb.mails[3].to, "owner@test", "ตั้งผิดรูปแบบ → ยังส่งได้ ไม่หายเงียบ");
+  assert.deepEqual(JSON.parse(JSON.stringify(sb.digestTo_())), { to: "owner@test", set: true, valid: false });
+  // แจ้งจองใหม่ยังเข้าบัญชีเจ้าของ (DIGEST_TO มีผลเฉพาะอีเมลสรุปเช้า)
+  props.DIGEST_TO = "front@example.com";
+  sb.notifyNewBookings_([{ id: "BDC-1", name: "A", checkin: "2026-12-10", checkout: "2026-12-12" }], []);
+  assert.equal(sb.mails[sb.mails.length - 1].to, "owner@test");
+}
+
 /* ── ข้อความแจ้งเตือน: หัวข้อเดิมไม่เปลี่ยนเมื่อไม่มีรายการแก้ไข ── */
 {
   const sb = fresh();

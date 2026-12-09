@@ -25,7 +25,7 @@ var LABEL_DONE = "HOH-บันทึกแล้ว";
 var MAX_ROOMS_PER_BOOKING = 5;
 var MAX_GUESTS_PER_BOOKING = 20;
 // รุ่นของสคริปต์ — โผล่ในบันทึกทุกรอบสแกนและใน checkSetup() จะได้รู้ว่าโค้ดที่รันอยู่เป็นชุดไหน
-var SCRIPT_VERSION = "v11 (2026-12-08)";
+var SCRIPT_VERSION = "v12 (2026-12-09)";
 var TOKEN_PLACEHOLDER = "เปลี่ยนรหัสลับตรงนี้";
 var SITE_URL = "https://houseofhappinessbangkok.com";
 // Apps Script ตัดการทำงานที่ 6 นาที — หยุดอ่านอีเมลที่ 4.5 นาที ที่เหลือรอรอบถัดไป การแจ้งเตือนท้ายรอบจะได้ถูกส่งเสมอ
@@ -1073,6 +1073,15 @@ function buildDailyDigest_(rows, rooms, expenses, today, tomorrow, title, fromSh
 /** ส่งสรุปงาน + เงินเดือนนี้ เข้าอีเมลเจ้าของ (Trigger เรียกทุกเช้า ~08:00)
  *  ใช้ข้อมูลจริงจากหลังบ้านเมื่อตั้ง ADMIN_KEY ไว้ — ตั้งแต่ย้ายไปฐานข้อมูล การจัดห้อง/เช็คอิน/ยกเลิกในหลังบ้านไม่ได้เขียนกลับมาที่ชีต
  *  ถ้าไม่ได้ตั้ง หรือดึงไม่สำเร็จ ใช้ชีตแทนและเขียนเตือนไว้ในอีเมล */
+/** ปลายทางของอีเมลสรุปตอนเช้า (v12): ตั้งได้ที่ Script Properties ชื่อ DIGEST_TO
+ *  ใส่ได้หลายอีเมล คั่นด้วยจุลภาค · ไม่ตั้ง หรือตั้งผิดรูปแบบทั้งหมด = ส่งเข้าบัญชีที่ติดตั้งสคริปต์ตามเดิม
+ *  เก็บไว้ใน Script Properties ไม่ใส่ในโค้ด — วางโค้ดใหม่ทับแล้วค่าไม่หาย และอีเมลไม่ติดไปกับไฟล์โค้ด */
+function digestTo_() {
+  var raw = "";
+  try { raw = String(PropertiesService.getScriptProperties().getProperty("DIGEST_TO") || ""); } catch (err) { /* ไม่มีสิทธิ์อ่าน → ใช้ค่าเดิม */ }
+  var list = raw.split(/[,;\s]+/).map(function (s) { return s.trim(); }).filter(function (s) { return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s); });
+  return { to: list.length ? list.join(",") : Session.getEffectiveUser().getEmail(), set: !!raw.trim(), valid: list.length > 0 };
+}
 function dailyDigest() {
   var tz = "Asia/Bangkok";
   var today = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd");
@@ -1086,7 +1095,7 @@ function dailyDigest() {
     Utilities.formatDate(new Date(), tz, "d MMM yyyy"),
     !live
   );
-  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), notice.subject, notice.body);
+  MailApp.sendEmail(digestTo_().to, notice.subject, notice.body);
 }
 
 /* ── ตัวช่วยสกัดข้อมูลจากเนื้ออีเมล (รองรับไทย/อังกฤษหลายรูปแบบ) ── */
@@ -1393,6 +1402,9 @@ function checkSetup() {
     var live = loadLiveData_();
     line(!!live, live ? "ADMIN_KEY ใช้ได้ — ดึงข้อมูลหลังบ้านได้ " + live.bookings.length + " การจอง" : "ตั้ง ADMIN_KEY แล้ว แต่ดึงข้อมูลหลังบ้านไม่ได้ — ตรวจว่ารหัสตรงกับรหัสผ่านเจ้าของ");
   }
+  var dt = digestTo_();
+  if (dt.set && !dt.valid) line(false, "DIGEST_TO ใน Script Properties ไม่ใช่อีเมลที่ถูกต้อง — อีเมลสรุปเช้าจะส่งเข้าบัญชีนี้แทน");
+  out.push("  อีเมลสรุปเช้าส่งไปที่: " + dt.to + (dt.set && dt.valid ? " (ตั้งจาก DIGEST_TO)" : " (บัญชีที่ติดตั้งสคริปต์)"));
   line(!!GmailApp.getUserLabelByName(LABEL_DONE), "ป้าย Gmail \"" + LABEL_DONE + "\"");
   var waiting = GmailApp.search('from:(booking.com) newer_than:7d -label:"' + LABEL_DONE + '"', 0, 100).length;
   out.push("  อีเมล Booking.com 7 วันล่าสุดที่ยังไม่ได้อ่าน: " + waiting + " เธรด" + (waiting >= 100 ? " (หรือมากกว่า)" : ""));
