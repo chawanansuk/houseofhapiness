@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/assets/fonts.css">
-<link rel="stylesheet" href="app.css?v=59">
+<link rel="stylesheet" href="app.css?v=60">
 </head>
 <body>
 
@@ -26,27 +26,28 @@
   <div class="login-card">
     <div class="brand-mark" aria-hidden="true">HOH</div>
     <div>
-      <h1>เข้าสู่ระบบหลังบ้าน</h1>
-      <div class="sub">ผังห้อง · เช็คอิน-เช็คเอาต์ · การจอง</div>
+      <h1 id="loginTitle">เข้าสู่ระบบหลังบ้าน</h1>
+      <div class="sub" id="loginSub">ผังห้อง · เช็คอิน-เช็คเอาต์ · การจอง</div>
     </div>
     <form id="loginForm">
       <div class="f-stack">
         <div class="f login-f">
-          <label for="emailInput">อีเมล</label>
+          <label for="emailInput" id="emailLbl">อีเมล</label>
           <input type="email" id="emailInput" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="next" aria-describedby="emailHelp">
           <span class="help" id="emailHelp">เจ้าของ: เว้นช่องนี้ว่าง แล้วใส่รหัสเจ้าของ</span>
         </div>
-        <label class="sr-only" for="passInput">รหัสผ่าน</label>
+        <label class="sr-only" for="passInput" id="passLbl">รหัสผ่าน</label>
         <div class="pw-wrap">
           <input type="password" id="passInput" placeholder="รหัสผ่าน" autocomplete="current-password" enterkeyhint="go">
           <button type="button" class="pw-eye" id="pwEye" aria-label="แสดงรหัสผ่าน"><span class="ic" data-ic="eye"></span></button>
         </div>
-        <label class="remember"><input type="checkbox" id="rememberMe" checked> จำเครื่องนี้ไว้ — ไม่ต้องใส่รหัสทุกครั้งที่เปิด</label>
+        <label class="remember"><input type="checkbox" id="rememberMe" checked> <span id="rememberLbl">จำเครื่องนี้ไว้ — ไม่ต้องใส่รหัสทุกครั้งที่เปิด</span></label>
         <button class="btn primary lg" id="loginBtn" type="submit">เข้าสู่ระบบ</button>
       </div>
     </form>
     <div class="login-err" id="loginErr"></div>
-    <div class="login-foot">เฉพาะทีมงาน · ข้อมูลแขกเป็นความลับ · ติดตั้งเป็นแอปได้จากเมนูเบราว์เซอร์</div>
+    <div class="login-foot" id="loginFoot">เฉพาะทีมงาน · ข้อมูลแขกเป็นความลับ · ติดตั้งเป็นแอปได้จากเมนูเบราว์เซอร์</div>
+    <button type="button" class="auth-lang" data-auth-lang lang="en">English</button>
     <div class="notebox demo-note" id="demoHint">โหมดตัวอย่าง — ยังไม่ได้ตั้งรหัสจริง<br>เจ้าของ: <b>demo1234</b> · พนักงาน: <b>staff1234</b></div>
   </div>
 </div>
@@ -62,13 +63,14 @@
     <form id="pwForm" novalidate>
       <div class="f-stack">
         <div class="f login-f"><label for="pwCur" id="pwCurLbl">รหัสผ่านปัจจุบัน</label><input type="password" id="pwCur" autocomplete="current-password"></div>
-        <div class="f login-f"><label for="pwNew">รหัสผ่านใหม่</label><input type="password" id="pwNew" autocomplete="new-password" minlength="8" aria-describedby="pwHelp"><span class="help" id="pwHelp">อย่างน้อย 8 ตัว ตั้งเองและอย่าบอกใคร</span></div>
-        <div class="f login-f"><label for="pwNew2">พิมพ์รหัสผ่านใหม่อีกครั้ง</label><input type="password" id="pwNew2" autocomplete="new-password" minlength="8"></div>
+        <div class="f login-f"><label for="pwNew" id="pwNewLbl">รหัสผ่านใหม่</label><input type="password" id="pwNew" autocomplete="new-password" minlength="8" aria-describedby="pwHelp"><span class="help" id="pwHelp">อย่างน้อย 8 ตัว ตั้งเองและอย่าบอกใคร</span></div>
+        <div class="f login-f"><label for="pwNew2" id="pwNew2Lbl">พิมพ์รหัสผ่านใหม่อีกครั้ง</label><input type="password" id="pwNew2" autocomplete="new-password" minlength="8"></div>
         <button class="btn primary lg" id="pwBtn" type="submit">บันทึกรหัสผ่านใหม่</button>
         <button class="btn lg" id="pwCancel" type="button">ยกเลิก</button>
       </div>
     </form>
     <div class="login-err" id="pwErr" role="alert"></div>
+    <button type="button" class="auth-lang" data-auth-lang lang="en">English</button>
   </div>
 </div>
 
@@ -85,7 +87,7 @@
     <nav class="nav" aria-label="หน้างาน">
       <div class="nav-group">
         <div class="nav-label">หน้างาน</div>
-        <a href="#today" data-view="today"><span class="ic" data-ic="sun"></span>วันนี้<span class="cnt" id="navTodayCnt"></span></a>
+        <a href="#today" data-view="today"><span class="ic" data-ic="sun"></span><span id="navTodayLbl">วันนี้</span><span class="cnt" id="navTodayCnt"></span></a>
         <a href="#orders" data-view="orders"><span class="ic" data-ic="bell"></span>รูมเซอร์วิส<span class="cnt" id="navOrdCnt"></span></a>
         <a href="#timeline" data-view="timeline"><span class="ic" data-ic="timeline"></span>ไทม์ไลน์</a>
         <a href="#rooms" data-view="rooms"><span class="ic" data-ic="grid"></span>ผังห้อง<span class="cnt" id="navRoomsCnt"></span></a>
@@ -300,12 +302,12 @@
 </div>
 
 <nav class="tabbar" aria-label="เมนูมือถือ" style="display:none" id="tabbar">
-  <button data-view="today"><span class="ic" data-ic="sun"></span>วันนี้<span class="b hide" id="tabTodayB"></span></button>
+  <button data-view="today"><span class="ic" data-ic="sun"></span><span id="tabTodayLbl">วันนี้</span><span class="b hide" id="tabTodayB"></span></button>
   <button data-view="timeline"><span class="ic" data-ic="timeline"></span>ไทม์ไลน์</button>
   <button data-view="plan"><span class="ic" data-ic="broom"></span><span id="tabPlanLbl">แผนแม่บ้าน</span></button>
   <button data-view="bookings"><span class="ic" data-ic="list"></span>รายการจอง<span class="b hide" id="tabBookB"></span></button>
   <!-- รูมเซอร์วิสกับผังห้องอยู่ในเมนูนี้ — ป้ายออเดอร์ค้างจึงย้ายมาติดที่ปุ่มนี้ ออเดอร์ใหม่จะได้ไม่ถูกมองข้าม -->
-  <button data-view="more"><span class="ic" data-ic="more"></span>เพิ่มเติม<span class="b hide" id="tabOrdB"></span></button>
+  <button data-view="more"><span class="ic" data-ic="more"></span><span id="tabMoreLbl">เพิ่มเติม</span><span class="b hide" id="tabOrdB"></span></button>
 </nav>
 
 <div class="backdrop" id="backdrop"></div>
@@ -323,6 +325,6 @@
 <div class="assign-bar" id="assignBar"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=59"></script>
+<script src="app.js?v=60"></script>
 </body>
 </html>
