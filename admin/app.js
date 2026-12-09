@@ -1794,7 +1794,7 @@ function renderPlan(){
   const chip = (u, kind) => {
     const g = String(u.b.guests||'').trim(), out = kind === 'out';
     const tags = [out && u.rush ? `<i class="tg first">${hk('firstBadge')}</i>` : '', out && u.deep ? `<i class="tg deep">${hk('deepBadge')}</i>` : ''].filter(Boolean);
-    const meta = [u.bed === 'twin' ? hk('twin') : '', !out && g ? hk('guests', g) : '', out && u.deep ? hk('nightsN', u.nights) : '', out && u.done ? hk('doneTag') : '', out && u.guess ? hk('guessTag') : '', out && u.late ? hk('lateTag') : ''].filter(Boolean);
+    const meta = [u.bed === 'twin' ? hk('twin') : '', !out && g ? hk('guests', g) : '', out && u.done ? hk('doneTag') : '', out && u.guess ? hk('guessTag') : '', out && u.late ? hk('lateTag') : ''].filter(Boolean);
     return `<button class="plan-chip ${u.bed} ${out && u.rush ? 'rush' : ''} ${out && u.deep ? 'deep' : ''} ${out && u.done ? 'done' : ''}" data-act="open-booking" data-id="${esc(u.b.id)}" title="${esc(displayName(u.b))}"><b>${u.no ? esc(u.label) : hk('none')}</b>${tags.length ? `<span class="tags">${tags.join('')}</span>` : ''}${meta.length ? `<span class="meta">${esc(meta.join(' · '))}</span>` : ''}</button>`;
   };
   // ห้องที่ยังไม่จัด: รวมเป็นป้ายเดียว "ยังไม่จัดห้อง × 3" — เดิมเป็นป้ายหน้าตาเหมือนกันเรียงซ้ำ ๆ กินที่และไม่ได้บอกอะไรเพิ่ม
