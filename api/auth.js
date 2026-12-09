@@ -13,6 +13,9 @@
  *   userreset { id }                          → ออกรหัสชั่วคราวใหม่ คืน "ครั้งเดียว"
  *   userdel   { id }
  *   sharedstaff { off: true|false }           → ปิด/เปิดรหัสรวมของพนักงาน (STAFF_PASSWORD)
+ *   ownerset  { email, name?, password? }     → ตั้ง/แก้บัญชีเจ้าของ (อีเมล + รหัสของเจ้าของเอง) มีได้บัญชีเดียว
+ *
+ * เจ้าของเข้าได้ 2 ทาง: อีเมล + รหัสของบัญชีเจ้าของ (ตั้งเองในหน้าบัญชีทีมงาน) หรือรหัสหลัก ADMIN_PASSWORD (ใช้กู้บัญชีได้เสมอ)
  *
  * รหัสผ่านไม่ถูกเขียนลง log และไม่ถูกเก็บแบบอ่านกลับได้ · รหัสชั่วคราวส่งกลับให้เจ้าของครั้งเดียวตอนสร้าง/รีเซ็ต
  */
@@ -41,7 +44,12 @@ module.exports = async (req, res) => {
       if (!email || !password) return fail(400, "missing-fields");
       const user = await st.userByEmail(email);
       // ไม่บอกว่าผิดที่อีเมลหรือรหัส และบัญชีที่ถูกปิดได้คำตอบเดียวกัน
-      if (!A.verifyPassword(password, user) || !user.active || A.ROLES.indexOf(user.role) < 0) {
+      if (!A.verifyPassword(password, user) || !user.active || A.SESSION_ROLES.indexOf(user.role) < 0) {
+        // คนที่ใส่อีเมลมาด้วยแต่ใช้รหัสหลักของเจ้าของ หรือรหัสรวมของพนักงาน: รหัสนั้นเข้าได้อยู่แล้วเมื่อเว้นช่องอีเมล
+        // จึงรับเหมือนกัน (ความลับตัวเดิม ไม่ได้เปิดทางเพิ่ม) — หน้าเว็บใช้รหัสนั้นเป็นกุญแจแบบเดิม ไม่มีโทเค็น
+        const adminPass = (process.env.ADMIN_PASSWORD || "").trim(), staffPass = (process.env.STAFF_PASSWORD || "").trim();
+        if (A.safeEqual(password.trim(), adminPass)) return res.status(200).json({ ok: true, legacy: true, role: "admin" });
+        if (staffPass && A.safeEqual(password.trim(), staffPass) && !(await A.sharedStaffOff())) return res.status(200).json({ ok: true, legacy: true, role: "staff" });
         const blocked = await guard.fail();
         return fail(blocked ? 429 : 401, blocked ? "too-many-attempts" : "bad-credentials");
       }
@@ -82,8 +90,23 @@ module.exports = async (req, res) => {
 
     if (auth.role !== "admin") return fail(403, "owner-only");
 
+    if (action === "ownerset") {
+      const email = str(b.email).toLowerCase(), name = str(b.name).slice(0, 60), password = String(b.password == null ? "" : b.password);
+      if (!EMAIL_RE.test(email) || email.length > 120) return fail(400, "bad-email-or-name");
+      const cur = await st.ownerAccount();
+      // เปลี่ยนรหัสของบัญชีที่มีอยู่แล้วจากเครื่องที่เข้าด้วยอีเมล ต้องไปทาง "เปลี่ยนรหัสผ่าน" (ถามรหัสปัจจุบัน)
+      // ตั้งรหัสตรงนี้ได้เมื่อยังไม่มีบัญชี หรือเข้าด้วยรหัสหลัก (กู้บัญชีเมื่อลืมรหัส)
+      if (password && cur && auth.user) return fail(400, "use-change-password");
+      if (!cur && !password) return fail(400, "password-too-short");
+      if (password && (password.length < MIN_PASSWORD || password.length > 200)) return fail(400, "password-too-short");
+      const salt = password ? A.newSalt() : "";
+      const out = await st.setOwnerAccount({ email, name, pass_hash: password ? A.hashPassword(password, salt) : "", pass_salt: salt }, actor);
+      A.forgetSessions();
+      return out.ok ? res.status(200).json({ ok: true, created: out.created, email }) : fail(out.error === "email-exists" ? 409 : 400, out.error);
+    }
     if (action === "users") {
-      return res.status(200).json({ ok: true, users: await st.listUsers(), sharedStaff: { configured: Boolean((process.env.STAFF_PASSWORD || "").trim()), off: (await st.getSetting(A.SHARED_OFF_KEY)) === "1" } });
+      const owner = await st.ownerAccount();
+      return res.status(200).json({ ok: true, users: await st.listUsers(), owner: owner ? { email: owner.email, name: owner.name, last_login: owner.last_login instanceof Date ? owner.last_login.toISOString() : (owner.last_login ? String(owner.last_login) : "") } : null, viaEmail: Boolean(auth.user), sharedStaff: { configured: Boolean((process.env.STAFF_PASSWORD || "").trim()), off: (await st.getSetting(A.SHARED_OFF_KEY)) === "1" } });
     }
     if (action === "useradd") {
       const email = str(b.email).toLowerCase(), name = str(b.name).slice(0, 60), role = str(b.role) || "staff";
@@ -104,6 +127,8 @@ module.exports = async (req, res) => {
       return out.ok ? res.status(200).json({ ok: true }) : fail(404, out.error);
     }
     if (action === "userreset") {
+      const target = await st.userById(b.id);
+      if (!target || target.role === "admin") return fail(404, "not-found");
       const temp = A.tempPassword(), salt = A.newSalt();
       const out = await st.setUserPassword(b.id, A.hashPassword(temp, salt), salt, true, "", actor);
       A.forgetSessions();

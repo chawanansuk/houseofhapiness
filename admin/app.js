@@ -628,7 +628,7 @@ function renderNav(){
   const ob = $('tabOrdB'); if(ob){ ob.textContent = todo.length; ob.classList.toggle('hide', !todo.length); ob.classList.toggle('warn', !late); }
   const cb = $('tabBookB'); if(cb){ const n = q.pending.length + q.needsInfoRecent.length; cb.textContent = n; cb.classList.toggle('hide', !n); }
   // บัญชีรายคน: แสดงชื่อคนที่เข้าอยู่ จะได้รู้ว่าเครื่องนี้เป็นของใคร
-  $('userRole').textContent = me() ? `${me().name || me().email} · ${ROLE_LABEL[role()] || 'เจ้าหน้าที่'}` : isStaff() ? 'เจ้าหน้าที่' : 'เจ้าของ · เห็นทุกเมนู';
+  $('userRole').textContent = me() ? `${role() === 'admin' ? me().email : (me().name || me().email)} · ${ROLE_LABEL[role()] || 'เจ้าหน้าที่'}` : isStaff() ? 'เจ้าหน้าที่' : 'เจ้าของ · เห็นทุกเมนู';
   $('userAvatar').textContent = me() ? String(me().name || me().email || 'S').trim().charAt(0).toUpperCase() : isStaff() ? 'S' : 'H';
   const dark = document.documentElement.dataset.theme==='dark';
   $('themeLbl').textContent = dark ? 'สว่าง' : 'มืด';
@@ -2007,8 +2007,22 @@ function renderAccounts(){
       ${sh.off ? 'ตอนนี้พนักงานเข้าได้ด้วยบัญชีของตัวเองเท่านั้น' : 'ทุกคนที่รู้รหัสรวมยังเข้าได้ และระบบไม่รู้ว่าใครกด เมื่อทุกคนมีบัญชีของตัวเองแล้วควรปิด'}
       <div style="margin-top:8px"><button class="btn sm" data-act="acct-shared" data-off="${sh.off ? 0 : 1}" ${!sh.off && !users.some(u => u.active && !u.must_change) ? 'disabled title="ต้องมีอย่างน้อย 1 บัญชีที่ตั้งรหัสแล้ว"' : ''}>${sh.off ? 'เปิดรหัสรวมคืน' : 'ปิดรหัสรวม'}</button></div>
       ${!sh.off && !users.some(u => u.active && !u.must_change) ? '<div class="faint" style="font-size:12px;margin-top:6px">ปิดได้เมื่อมีอย่างน้อย 1 คนเข้าด้วยบัญชีของตัวเองและตั้งรหัสแล้ว</div>' : ''}</div>`;
-  openSheet({ title:'บัญชีทีมงาน', sub:`<span class="faint">${users.length ? `${users.filter(u => u.active).length} บัญชีที่เปิดอยู่` : 'ยังไม่มีบัญชี'}</span>`,
-    body:`${temp}
+  // บัญชีเจ้าของ: เจ้าของตั้งอีเมลและรหัสเอง (ระบบเก็บรหัสแบบอ่านกลับไม่ได้) · รหัสเจ้าของเดิมยังใช้ได้เสมอ ไว้กู้บัญชีเมื่อลืมรหัส
+  const ow = ACCT && ACCT.owner, viaEmail = !!(ACCT && ACCT.viaEmail);
+  const pwFields = `<div class="f"><label for="owPass">${ow ? 'รหัสผ่านใหม่ (เว้นว่าง = ไม่เปลี่ยน)' : 'รหัสผ่าน'}</label><input id="owPass" type="password" autocomplete="new-password" aria-describedby="owHelp"><span class="help" id="owHelp">อย่างน้อย 8 ตัว ตั้งเองและอย่าบอกใคร</span></div>
+        <div class="f"><label for="owPass2">พิมพ์รหัสผ่านอีกครั้ง</label><input id="owPass2" type="password" autocomplete="new-password"></div>`;
+  const owner = `<div class="acct-owner">
+      <h3 class="acct-t" style="margin-top:0">บัญชีเจ้าของ</h3>
+      <p class="acct-note">${ow ? `เข้าด้วยอีเมล <b>${esc(ow.email)}</b>${ow.last_login ? ' · เข้าล่าสุด ' + esc(fmtAt(ow.last_login)) : ' · ยังไม่เคยเข้าด้วยอีเมล'}` : 'ยังไม่ได้ตั้ง ตั้งอีเมลและรหัสของคุณ แล้วเข้าด้วยอีเมลได้เหมือนพนักงาน'}<br><span class="faint">รหัสเจ้าของเดิมยังใช้ได้เสมอ เก็บไว้ใช้เมื่อลืมรหัสผ่านนี้</span></p>
+      <div class="f-stack">
+        <div class="f"><label for="owEmail">อีเมลของเจ้าของ</label><input id="owEmail" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" value="${ow ? esc(ow.email) : ''}"></div>
+        ${ow && viaEmail ? '<p class="faint" style="font-size:12px;margin:0">เปลี่ยนรหัสผ่าน: ปิดหน้านี้ แล้วกด "เปลี่ยนรหัสผ่าน" ในเมนู</p>' : pwFields}
+        <button class="btn ${ow ? '' : 'primary'}" data-act="owner-save">${ow ? 'บันทึกบัญชีเจ้าของ' : 'ตั้งบัญชีเจ้าของ'}</button>
+      </div>
+    </div>`;
+  openSheet({ title:'บัญชีทีมงาน', sub:`<span class="faint">${users.length ? `${users.filter(u => u.active).length} บัญชีพนักงานที่เปิดอยู่` : 'ยังไม่มีบัญชีพนักงาน'}</span>`,
+    body:`${temp}${owner}
+      <h3 class="acct-t">พนักงาน</h3>
       <div class="acct-list">${users.length ? users.map(row).join('') : '<div class="q-empty" style="padding:0">ยังไม่มีบัญชีพนักงาน เพิ่มคนแรกด้านล่าง</div>'}</div>
       <h3 class="acct-t">เพิ่มพนักงาน</h3>
       <div class="f-stack">
@@ -2019,6 +2033,17 @@ function renderAccounts(){
         <p class="faint" style="font-size:12px;margin:0">ระบบไม่ส่งอีเมลให้พนักงาน คุณคัดลอกรหัสชั่วคราวไปส่งเองทาง LINE · พนักงานเข้าครั้งแรกแล้วต้องตั้งรหัสใหม่</p>
       </div>
       ${shared}` });
+}
+async function saveOwnerAccount(){
+  const email = $('owEmail').value.trim().toLowerCase(), p1 = $('owPass') ? $('owPass').value : '', p2 = $('owPass2') ? $('owPass2').value : '';
+  const had = !!(ACCT && ACCT.owner);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { toast('อีเมลไม่ถูกต้อง', true); $('owEmail').focus(); return; }
+  if (!had && !p1) { toast('ตั้งรหัสผ่านด้วย', true); $('owPass').focus(); return; }
+  if (p1 && p1.length < 8) { toast(AUTH_ERR['password-too-short'], true); $('owPass').focus(); return; }
+  if (p1 !== p2) { toast('รหัสผ่านสองช่องไม่ตรงกัน', true); $('owPass2').focus(); return; }
+  const r = await apiAuth(p1 ? { action: 'ownerset', email, password: p1 } : { action: 'ownerset', email });
+  if (!r.ok) { toast(authErr(r), true); return; }
+  await refreshAccounts(had ? 'บันทึกบัญชีเจ้าของแล้ว' : `ตั้งบัญชีเจ้าของแล้ว — ครั้งต่อไปเข้าด้วย ${email} กับรหัสที่ตั้ง`);
 }
 async function addAccount(){
   const name = $('acName').value.trim(), email = $('acEmail').value.trim().toLowerCase(), role = $('acRole') ? $('acRole').value : ACCT_ROLES[0][0];
@@ -2491,6 +2516,7 @@ document.addEventListener('click', e => {
   else if(act==='accounts'){ e.stopPropagation(); openAccounts(); }
   else if(act==='change-pw'){ closeSheet(); showSetPassword(false); }
   else if(act==='acct-add'){ once('acct-add', addAccount); }
+  else if(act==='owner-save'){ once('owner-save', saveOwnerAccount); }
   else if(act==='acct-copy'){ copyText($('acctMsg').value, 'คัดลอกแล้ว — ส่งให้พนักงานทาง LINE ได้เลย', $('acctMsg')); }
   else if(act==='acct-toggle'){ once('acct-set', () => setAccount(Number(el.dataset.id), { active: el.dataset.on !== '1' })); }
   else if(act==='acct-role'){ once('acct-set', () => setAccount(Number(el.dataset.id), { role: el.dataset.role })); }
@@ -2655,11 +2681,11 @@ let authLang = (() => {
   return /^th\b/i.test(String(navigator.language || 'th')) ? 'th' : 'en';
 })();
 const AUTH_TXT = {
-  th: { title:'เข้าสู่ระบบหลังบ้าน', sub:'ผังห้อง · เช็คอิน-เช็คเอาต์ · การจอง', email:'อีเมล', emailHelp:'เจ้าของ: เว้นช่องนี้ว่าง แล้วใส่รหัสเจ้าของ', pass:'รหัสผ่าน', showPass:'แสดงรหัสผ่าน', remember:'จำเครื่องนี้ไว้ — ไม่ต้องใส่รหัสทุกครั้งที่เปิด', signIn:'เข้าสู่ระบบ', signingIn:'กำลังเข้าสู่ระบบ…',
+  th: { title:'เข้าสู่ระบบหลังบ้าน', sub:'ผังห้อง · เช็คอิน-เช็คเอาต์ · การจอง', email:'อีเมล', emailHelp:'เจ้าของที่ยังไม่ได้ตั้งอีเมล: เว้นช่องนี้ว่างได้', pass:'รหัสผ่าน', showPass:'แสดงรหัสผ่าน', remember:'จำเครื่องนี้ไว้ — ไม่ต้องใส่รหัสทุกครั้งที่เปิด', signIn:'เข้าสู่ระบบ', signingIn:'กำลังเข้าสู่ระบบ…',
     foot:'เฉพาะทีมงาน · ข้อมูลแขกเป็นความลับ · ติดตั้งเป็นแอปได้จากเมนูเบราว์เซอร์', other:'English', needPass:'ใส่รหัสผ่านก่อน', badPass:'รหัสผ่านไม่ถูกต้อง (ถ้ามีบัญชีของตัวเอง ให้ใส่อีเมลด้วย)', tryAgain:'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง', offline:'เชื่อมต่อไม่ได้ — ลองรีเฟรชหน้า',
     pwFirst:'ตั้งรหัสผ่านของคุณ', pwChange:'เปลี่ยนรหัสผ่าน', pwFirstSub:n => `${n} · รหัสที่เจ้าของให้มาเป็นรหัสชั่วคราว ตั้งรหัสของคุณเองก่อนเริ่มใช้งาน`, curTemp:'รหัสชั่วคราวที่ได้รับ', cur:'รหัสผ่านปัจจุบัน', next:'รหัสผ่านใหม่', nextHelp:'อย่างน้อย 8 ตัว ตั้งเองและอย่าบอกใคร', again:'พิมพ์รหัสผ่านใหม่อีกครั้ง',
     savePw:'บันทึกรหัสผ่านใหม่', saving:'กำลังบันทึก…', cancel:'ยกเลิก', signOut:'ออกจากระบบ', needCur:'ใส่รหัสผ่านปัจจุบันก่อน', mismatch:'รหัสผ่านใหม่สองช่องไม่ตรงกัน', badCur:'รหัสผ่านปัจจุบันไม่ถูกต้อง', saved:'ตั้งรหัสผ่านใหม่แล้ว', noNet:'เชื่อมต่อไม่ได้ — ตรวจอินเทอร์เน็ตแล้วลองใหม่', failed:'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง' },
-  en: { title:'Back office sign in', sub:'Rooms · Check-in and check-out · Bookings', email:'Email', emailHelp:'Owner: leave this empty and enter the owner password', pass:'Password', showPass:'Show password', remember:'Remember this device', signIn:'Sign in', signingIn:'Signing in…',
+  en: { title:'Back office sign in', sub:'Rooms · Check-in and check-out · Bookings', email:'Email', emailHelp:'Owner without an email yet: leave this empty', pass:'Password', showPass:'Show password', remember:'Remember this device', signIn:'Sign in', signingIn:'Signing in…',
     foot:'Staff only · Guest data is confidential', other:'ภาษาไทย', needPass:'Enter your password', badPass:'Wrong password. If you have your own account, enter your email too', tryAgain:'Something went wrong. Please try again', offline:'Cannot connect. Refresh the page',
     pwFirst:'Set your password', pwChange:'Change password', pwFirstSub:n => `${n} · The password you received is temporary. Set your own before you start`, curTemp:'Temporary password you received', cur:'Current password', next:'New password', nextHelp:'At least 8 characters. Choose your own and do not share it', again:'Type the new password again',
     savePw:'Save new password', saving:'Saving…', cancel:'Cancel', signOut:'Sign out', needCur:'Enter your current password', mismatch:'The two new passwords do not match', badCur:'The current password is wrong', saved:'New password saved', noNet:'Cannot connect. Check the internet and try again', failed:'That did not work. Please try again' },
@@ -2712,7 +2738,7 @@ async function apiAuth(body, key){
     return { status: r.status, ok: r.ok && j && j.ok === true, j: j || {} };
   } catch(_) { return { status: 0, ok: false, j: {} }; }
 }
-const AUTH_ERR = { 'bad-credentials':'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'too-many-attempts':'ใส่ผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่', 'accounts-need-database':'ระบบบัญชีรายคนยังไม่พร้อมใช้ ให้เจ้าของตรวจการตั้งค่าฐานข้อมูล', 'password-too-short':'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว', 'password-same':'รหัสผ่านใหม่ต้องไม่เหมือนรหัสเดิม', 'email-exists':'อีเมลนี้มีบัญชีอยู่แล้ว', 'bad-email-or-name':'ใส่ชื่อและอีเมลให้ถูกต้อง', 'bad-role':'บทบาทไม่ถูกต้อง', 'owner-only':'เฉพาะเจ้าของ', 'db-unavailable':'ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้ง', 'not-found':'ไม่พบบัญชีนี้ ลองเปิดหน้านี้ใหม่' };
+const AUTH_ERR = { 'bad-credentials':'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'too-many-attempts':'ใส่ผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่', 'accounts-need-database':'ระบบบัญชีรายคนยังไม่พร้อมใช้ ให้เจ้าของตรวจการตั้งค่าฐานข้อมูล', 'password-too-short':'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว', 'password-same':'รหัสผ่านใหม่ต้องไม่เหมือนรหัสเดิม', 'email-exists':'อีเมลนี้มีบัญชีอยู่แล้ว', 'bad-email-or-name':'ใส่ชื่อและอีเมลให้ถูกต้อง', 'bad-role':'บทบาทไม่ถูกต้อง', 'owner-only':'เฉพาะเจ้าของ', 'db-unavailable':'ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้ง', 'not-found':'ไม่พบบัญชีนี้ ลองเปิดหน้านี้ใหม่', 'use-change-password':'เปลี่ยนรหัสผ่านได้ที่เมนู "เปลี่ยนรหัสผ่าน"', 'password-required':'ตั้งรหัสผ่านด้วย' };
 const authErr = r => r.status === 0 ? 'เชื่อมต่อไม่ได้ — ตรวจอินเทอร์เน็ตแล้วลองใหม่' : (AUTH_ERR[r.j.error] || 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง');
 // ข้อความผิดพลาดบนหน้าเข้าระบบ/ตั้งรหัส ตามภาษาที่เลือกบนหน้านั้น
 const authErrL = r => authLang !== 'en' ? authErr(r) : r.status === 0 ? at('noNet') : (AUTH_ERR_EN[r.j.error] || at('failed'));
@@ -2722,6 +2748,8 @@ async function loginWithEmail(email, password){
   const r = await apiAuth({ action: 'login', email, password }, '');
   if (!r.ok) { $('loginErr').textContent = authErrL(r); return false; }
   try { localStorage.setItem(EMAIL_STORE, email); } catch(_){}
+  // ใส่อีเมลมาด้วยแต่ใช้รหัสหลักของเจ้าของ/รหัสรวม → เข้าแบบเดิม (รหัสนั้นเป็นกุญแจ ไม่มีโทเค็น)
+  if (r.j.legacy) return tryLogin(password.trim(), false);
   JUST_TYPED_PW = password;
   return tryLogin(r.j.token, false);
 }

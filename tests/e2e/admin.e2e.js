@@ -69,7 +69,12 @@ function handleAuth(key, j) {
   const no = (code, error) => ({ code, body: { ok: false, error } });
   if (j.action === "login") {
     const u = ACC.users.find((x) => x.email === String(j.email || "").trim().toLowerCase());
-    if (!u || !u.active || u.password !== j.password) return no(401, "bad-credentials");
+    if (!u || !u.active || u.password !== j.password) {
+      // ใส่อีเมลมาด้วยแต่ใช้รหัสหลัก/รหัสรวม → เข้าแบบเดิม
+      if (String(j.password || "").trim() === "x") return { code: 200, body: { ok: true, legacy: true, role: "admin" } };
+      if (String(j.password || "").trim() === "staffpass" && !ACC.sharedOff) return { code: 200, body: { ok: true, legacy: true, role: "staff" } };
+      return no(401, "bad-credentials");
+    }
     const token = "s_tok" + Math.random().toString(36).slice(2); ACC.sessions[token] = u.id; u.last_login = today + "T02:00:00.000Z";
     return { code: 200, body: { ok: true, token, role: u.role, name: u.name, must_change: u.must_change } };
   }
@@ -85,7 +90,18 @@ function handleAuth(key, j) {
   }
   if (role !== "admin") return no(403, "owner-only");
   const temp = () => "tmp" + ACC.nextId + "-" + Math.random().toString(36).slice(2, 6);
-  if (j.action === "users") return { code: 200, body: { ok: true, users: ACC.users.map(accPublic), sharedStaff: { configured: true, off: ACC.sharedOff } } };
+  const ownerRow = ACC.users.find((x) => x.role === "admin");
+  if (j.action === "ownerset") {
+    const email = String(j.email || "").toLowerCase();
+    if (ACC.users.some((x) => x.email === email && x !== ownerRow)) return no(409, "email-exists");
+    if (j.password && ownerRow && me) return no(400, "use-change-password");
+    if (!ownerRow && !j.password) return no(400, "password-too-short");
+    if (j.password && String(j.password).length < 8) return no(400, "password-too-short");
+    if (!ownerRow) { ACC.users.push({ id: ACC.nextId++, email, name: "เจ้าของ", role: "admin", active: true, must_change: false, password: j.password }); return { code: 200, body: { ok: true, created: true, email } }; }
+    ownerRow.email = email; if (j.password) { ownerRow.password = j.password; Object.keys(ACC.sessions).forEach((t) => { if (ACC.sessions[t] === ownerRow.id) delete ACC.sessions[t]; }); }
+    return { code: 200, body: { ok: true, created: false, email } };
+  }
+  if (j.action === "users") return { code: 200, body: { ok: true, users: ACC.users.filter((x) => x.role !== "admin").map(accPublic), owner: ownerRow ? { email: ownerRow.email, name: ownerRow.name, last_login: ownerRow.last_login || "" } : null, viaEmail: !!me, sharedStaff: { configured: true, off: ACC.sharedOff } } };
   if (j.action === "useradd") {
     const email = String(j.email || "").toLowerCase();
     if (ACC.users.some((x) => x.email === email)) return no(409, "email-exists");
@@ -118,7 +134,8 @@ const server = http.createServer((req, res) => {
     const acct = accUser(key);
     if (key !== "x" && !(key === "staffpass" && !ACC.sharedOff) && !acct) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "unauthorized", demo: false })); }
     const role = acct ? acct.role : key === "staffpass" ? "staff" : "admin";
-    if (acct) {
+    const acctMe = acct ? { name: acct.name, email: acct.email, role, must_change: acct.must_change } : null;
+    if (acct && role !== "admin") {
       // บัญชีรายคน: ตอบแบบเดียวกับเซิร์ฟเวอร์จริง (พนักงานไม่เห็นเงิน · แม่บ้านไม่เห็นข้อมูลแขก)
       const hkReq = (n) => { const m = String(n || "").match(/คำขอแขก:[^|]*/); return m ? m[0].trim() : ""; };
       const rows = role === "housekeeper" ? DB.bookings.map((b) => ({ id: b.id, source: "", name: "", checkin: b.checkin, checkout: b.checkout, nights: b.nights, guests: b.guests, rooms: b.rooms, phone: "", amount: "", status: b.status, note: hkReq(b.note), created: "", room_no: b.room_no, paid: "", pay_status: "" }))
@@ -127,7 +144,7 @@ const server = http.createServer((req, res) => {
     }
     let bookings = DB.bookings.map((b) => role === "staff" ? { ...b, amount: "", paid: "", pay_status: "" } : b);
     if (staleNext) { bookings = bookings.map((b) => b.id === staleNext.id ? { ...b, room_no: staleNext.room_no } : b); staleNext = null; }
-    return res.end(JSON.stringify({ ok: true, demo: false, today, role, bookings, rooms: DB.rooms, ical: [], expenses: role === "staff" ? [] : DB.expenses, orders: DB.orders, audit: role === "admin" ? [{ at: today + "T07:30:00.000Z", actor: "staff", action: "update", target: "BDC-2001", fields: { room_no: "716" } }, { at: today + "T01:00:00.000Z", actor: "script", action: "add", target: "BDC-2001", fields: { source: "Booking.com" } }] : [], sources: { sheet: true, ical: false }, ...(role === "admin" ? { activity: DB.activity } : {}) }));
+    return res.end(JSON.stringify({ ok: true, demo: false, today, role, me: acctMe, bookings, rooms: DB.rooms, ical: [], expenses: role === "staff" ? [] : DB.expenses, orders: DB.orders, audit: role === "admin" ? [{ at: today + "T07:30:00.000Z", actor: "staff", action: "update", target: "BDC-2001", fields: { room_no: "716" } }, { at: today + "T01:00:00.000Z", actor: "script", action: "add", target: "BDC-2001", fields: { source: "Booking.com" } }] : [], sources: { sheet: true, ical: false }, ...(role === "admin" ? { activity: DB.activity } : {}) }));
   }
   if (url === "/api/update") {
     let body = ""; req.on("data", (c) => body += c);
@@ -1411,7 +1428,58 @@ const server = http.createServer((req, res) => {
   check("ไม่มี JavaScript error ในบทบาทแม่บ้าน", hpErr.length === 0 && owErr.length === 0);
   if (hpErr.length || owErr.length) console.log(hpErr.concat(owErr).join("\n"));
   ACC.users = []; ACC.sessions = {};
-  await hp.close(); await ow.close();
+  await hp.close();
+
+  /* ── บัญชีเจ้าของ: เจ้าของตั้งอีเมลและรหัสเองในหน้าบัญชีทีมงาน แล้วเข้าด้วยอีเมลได้ · รหัสเจ้าของเดิมยังใช้ได้ ── */
+  resetDB(); staleNext = null;
+  await ow.locator("#sheetClose").click().catch(() => {}); await ow.waitForTimeout(200);
+  await ow.locator('.sidebar [data-act="accounts"]').click(); await ow.waitForSelector("#sheetBody #owEmail");
+  let owTxt = await ow.locator("#sheetBody .acct-owner").innerText();
+  check("บัญชีเจ้าของ: ยังไม่ได้ตั้ง → มีช่องอีเมล รหัส ยืนยันรหัส และบอกว่ารหัสเจ้าของเดิมยังใช้ได้", owTxt.includes("ยังไม่ได้ตั้ง") && owTxt.includes("รหัสเจ้าของเดิมยังใช้ได้เสมอ") && await ow.locator("#owPass").count() === 1 && await ow.locator("#owPass2").count() === 1 && (await ow.getAttribute("#owPass", "type")) === "password");
+  const o0 = ACC.calls.length;
+  await ow.fill("#owEmail", "Owner@Example.com"); await ow.fill("#owPass", "owner-pass-1"); await ow.fill("#owPass2", "owner-pass-X");
+  await ow.locator('#sheetBody [data-act="owner-save"]').click(); await ow.waitForTimeout(250);
+  const owErr1 = await ow.locator("#toast").innerText();
+  await ow.fill("#owPass", "short"); await ow.fill("#owPass2", "short");
+  await ow.locator('#sheetBody [data-act="owner-save"]').click(); await ow.waitForTimeout(250);
+  check("บัญชีเจ้าของ: รหัสสองช่องไม่ตรงกัน / สั้นเกิน → บอกเหตุผล ไม่ส่งไปเซิร์ฟเวอร์", owErr1.includes("ไม่ตรงกัน") && (await ow.locator("#toast").innerText()).includes("อย่างน้อย 8 ตัว") && !ACC.calls.slice(o0).some((c) => c.action === "ownerset"));
+  await ow.fill("#owPass", "owner-pass-1"); await ow.fill("#owPass2", "owner-pass-1");
+  await ow.locator('#sheetBody [data-act="owner-save"]').click(); await ow.waitForTimeout(600);
+  owTxt = await ow.locator("#sheetBody .acct-owner").innerText();
+  const ownerRowT = ACC.users.find((u) => u.role === "admin");
+  check("บัญชีเจ้าของ: บันทึกแล้วหน้าจอบอกอีเมลที่ใช้เข้า (ตัวเล็ก) และไม่อยู่ในรายชื่อพนักงาน", ownerRowT && ownerRowT.email === "owner@example.com" && owTxt.includes("เข้าด้วยอีเมล owner@example.com") && (await ow.locator("#toast").innerText()).includes("ตั้งบัญชีเจ้าของแล้ว") && await ow.locator("#sheetBody .acct").count() === 0);
+  check("บัญชีเจ้าของ: รหัสที่พิมพ์ไม่ค้างอยู่บนหน้าจอหรือในเครื่อง", (await ow.inputValue("#owPass")) === "" && await ow.evaluate(() => !JSON.stringify(Object.assign({}, localStorage, sessionStorage)).includes("owner-pass-1")));
+
+  // เครื่องใหม่: เจ้าของเข้าด้วยอีเมล + รหัสที่ตั้ง → สิทธิ์เจ้าของเต็ม
+  const oe = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH", hasTouch: true })).newPage();
+  const oeErr = []; oe.on("pageerror", (e) => oeErr.push(String(e)));
+  await oe.goto("http://127.0.0.1:8899/admin/"); await oe.waitForSelector("#emailInput", { state: "visible" });
+  check("หน้าเข้าระบบ: คำอธิบายใต้ช่องอีเมลบอกว่าเจ้าของที่ยังไม่ได้ตั้งอีเมลเว้นว่างได้", (await oe.locator("#emailHelp").innerText()) === "เจ้าของที่ยังไม่ได้ตั้งอีเมล: เว้นช่องนี้ว่างได้");
+  await oe.fill("#emailInput", "owner@example.com"); await oe.fill("#passInput", "owner-pass-1"); await oe.click("#loginBtn");
+  await oe.waitForSelector("#appView", { state: "visible" }); await oe.waitForTimeout(400);
+  const oe1 = await oe.evaluate(() => ({ role: document.getElementById("userRole").textContent, admin: role() === "admin", staffMode: document.body.classList.contains("staff-mode"), key: localStorage.getItem("hoh-admin-key") || "", pw: document.getElementById("pwView").style.display, money: !document.querySelector('.nav a[data-view="money"]').classList.contains("hide") }));
+  check("เจ้าของเข้าด้วยอีเมล: ได้สิทธิ์เจ้าของเต็ม เห็นเมนูการเงิน ไม่ถูกบังคับตั้งรหัสใหม่ และมุมจอบอกอีเมล", oe1.admin && !oe1.staffMode && oe1.money && oe1.pw === "none" && oe1.role === "owner@example.com · เจ้าของ" && /^s_/.test(oe1.key));
+  await oe.locator('#tabbar button[data-view="more"]').click(); await oe.waitForTimeout(300);
+  check("เจ้าของเข้าด้วยอีเมล: เมนูเพิ่มเติมมีบัญชีทีมงานและเปลี่ยนรหัสผ่าน", await oe.locator('#sheetBody [data-act="accounts"]').count() === 1 && await oe.locator('#sheetBody [data-act="change-pw"]').count() === 1);
+  await oe.locator('#sheetBody [data-act="accounts"]').click(); await oe.waitForSelector("#sheetBody #owEmail");
+  check("เจ้าของเข้าด้วยอีเมล: หน้าบัญชีเจ้าของไม่มีช่องตั้งรหัส (ต้องไปทางเปลี่ยนรหัสผ่านที่ถามรหัสปัจจุบัน) · แก้อีเมลได้", await oe.locator("#owPass").count() === 0 && (await oe.locator("#sheetBody .acct-owner").innerText()).includes("เปลี่ยนรหัสผ่าน") && (await oe.inputValue("#owEmail")) === "owner@example.com");
+  await oe.fill("#owEmail", "owner.new@example.com"); await oe.locator('#sheetBody [data-act="owner-save"]').click(); await oe.waitForTimeout(600);
+  check("เจ้าของเข้าด้วยอีเมล: เปลี่ยนอีเมลแล้วยังอยู่ในระบบ", ownerRowT.email === "owner.new@example.com" && (await oe.evaluate(() => reload())) === "ok");
+  // ใส่อีเมลมาด้วยแต่ใช้รหัสเจ้าของเดิม → เข้าได้เหมือนเว้นช่องอีเมล
+  const ol = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH" })).newPage();
+  await ol.goto("http://127.0.0.1:8899/admin/"); await ol.waitForSelector("#emailInput", { state: "visible" });
+  await ol.fill("#emailInput", "owner.new@example.com"); await ol.fill("#passInput", "x"); await ol.click("#loginBtn");
+  await ol.waitForSelector("#appView", { state: "visible" }); await ol.waitForTimeout(300);
+  check("รหัสเจ้าของเดิม: ใส่อีเมลมาด้วยก็เข้าได้ และยังเป็นสิทธิ์เจ้าของ", await ol.evaluate(() => role() === "admin" && localStorage.getItem("hoh-admin-key") === "x" && !me()));
+  // เข้าด้วยรหัสเจ้าของเดิม → ตั้งรหัสใหม่ให้บัญชีเจ้าของได้ (กรณีลืมรหัส) และเครื่องที่ค้างด้วยรหัสเก่าหลุด
+  await ol.evaluate(() => openAccounts()); await ol.waitForSelector("#sheetBody #owPass");
+  await ol.fill("#owPass", "recovered-pass-2"); await ol.fill("#owPass2", "recovered-pass-2");
+  await ol.locator('#sheetBody [data-act="owner-save"]').click(); await ol.waitForTimeout(600);
+  check("ลืมรหัส: เข้าด้วยรหัสเจ้าของเดิมแล้วตั้งรหัสใหม่ได้ · เครื่องที่เข้าด้วยรหัสเก่าต้องเข้าใหม่", ownerRowT.password === "recovered-pass-2" && (await oe.evaluate(() => reload())) === "auth");
+  check("ไม่มี JavaScript error ในบัญชีเจ้าของ", oeErr.length === 0 && owErr.length === 0);
+  if (oeErr.length || owErr.length) console.log(oeErr.concat(owErr).join("\n"));
+  ACC.users = []; ACC.sessions = {};
+  await ol.close(); await oe.close(); await ow.close();
 
   await dt.close();
   await browser.close();

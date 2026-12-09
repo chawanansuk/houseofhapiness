@@ -73,7 +73,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SESSION_PREFIX = "s_";
 const SESSION_CACHE_MS = 30 * 1000;   // จำผลตรวจเซสชันไว้ครู่หนึ่ง — ไม่ต้องถามฐานข้อมูลทุกคำขอ (ปิดบัญชีมีผลภายในครึ่งนาที)
 const SHARED_OFF_KEY = "_shared_staff_off";
-const ROLES = ["staff", "housekeeper"];
+const ROLES = ["staff", "housekeeper"];                 // บทบาทที่เจ้าของสร้าง/แก้ให้พนักงานได้
+// บัญชีเจ้าของ (role admin) มีได้บัญชีเดียว สร้างผ่าน action ownerset เท่านั้น — ไม่มีทางสร้างจากฟอร์มเพิ่มพนักงาน
+const SESSION_ROLES = ["admin", "staff", "housekeeper"];
 const sessionCache = new Map();        // sha256(token) → { at, user }
 let sharedOff = { at: 0, value: false };
 
@@ -143,7 +145,7 @@ async function resolveRole(req) {
   if (!demoMode && key.indexOf(SESSION_PREFIX) === 0) {
     const user = await sessionUser(key);
     if (user === undefined) return { role: null, demoMode, blocked: false, unavailable: true };
-    if (!user || ROLES.indexOf(user.role) < 0) return { role: null, demoMode, blocked: false };
+    if (!user || SESSION_ROLES.indexOf(user.role) < 0) return { role: null, demoMode, blocked: false };
     return { role: user.role, demoMode, blocked: false, user };
   }
 
@@ -165,4 +167,4 @@ async function resolveRole(req) {
 function __reset() { fails.clear(); forgetSessions(); }
 
 module.exports = { resolveRole, safeEqual, DEMO_KEY, DEMO_STAFF_KEY, MAX_FAILS, IP_MAX_FAILS, __reset,
-  ROLES, SHARED_OFF_KEY, SESSION_PREFIX, hashToken, hashPassword, newSalt, newToken, tempPassword, verifyPassword, forgetSessions, loginGuard };
+  ROLES, SESSION_ROLES, sharedStaffOff, SHARED_OFF_KEY, SESSION_PREFIX, hashToken, hashPassword, newSalt, newToken, tempPassword, verifyPassword, forgetSessions, loginGuard };

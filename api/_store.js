@@ -287,8 +287,38 @@ function createStore(query, opts) {
     /* ── บัญชีพนักงานรายคน ── */
     async listUsers() {
       await ensureSchema();
-      const r = await query("SELECT id, email, name, role, active, must_change, created_at, last_login FROM staff_users ORDER BY active DESC, lower(name), id");
+      const r = await query("SELECT id, email, name, role, active, must_change, created_at, last_login FROM staff_users WHERE role <> 'admin' ORDER BY active DESC, lower(name), id");
       return r.rows.map(userRow);
+    },
+    // บัญชีเจ้าของ (มีได้บัญชีเดียว) — แยกจากรายชื่อพนักงาน จะได้ไม่ถูกปิด/ลบ/เปลี่ยนบทบาทจากหน้าจัดการพนักงาน
+    async ownerAccount() {
+      await ensureSchema();
+      const r = await query("SELECT * FROM staff_users WHERE role = 'admin' ORDER BY id LIMIT 1");
+      return r.rows[0] || null;
+    },
+    // ตั้งหรือแก้บัญชีเจ้าของ: อีเมล (+ รหัสผ่านเมื่อส่งมา) · คืน email-exists ถ้าอีเมลชนกับบัญชีพนักงาน
+    async setOwnerAccount(u, actor) {
+      await ensureSchema();
+      const email = str(u.email).toLowerCase(), name = str(u.name) || "เจ้าของ";
+      const cur = await query("SELECT id FROM staff_users WHERE role = 'admin' ORDER BY id LIMIT 1");
+      const id = cur.rows[0] ? cur.rows[0].id : 0;
+      const dup = await query("SELECT 1 FROM staff_users WHERE email = $1 AND id <> $2", [email, id]);
+      if (dup.rows.length) return { ok: false, error: "email-exists" };
+      if (!id) {
+        if (!str(u.pass_hash)) return { ok: false, error: "password-required" };
+        await query("INSERT INTO staff_users (email, name, role, pass_hash, pass_salt, must_change, active) VALUES ($1, $2, 'admin', $3, $4, false, true)", [email, name, str(u.pass_hash), str(u.pass_salt)]);
+        await audit(actor || "admin", "ownerset", email, { created: true });
+        return { ok: true, created: true };
+      }
+      if (str(u.pass_hash)) {
+        await query("UPDATE staff_users SET email = $2, name = $3, pass_hash = $4, pass_salt = $5, must_change = false, active = true WHERE id = $1", [id, email, name, str(u.pass_hash), str(u.pass_salt)]);
+        // ตั้งรหัสใหม่ด้วยรหัสหลัก (กู้บัญชี) → เครื่องที่ค้างอยู่ด้วยรหัสเก่าหลุดทั้งหมด
+        await query("DELETE FROM staff_sessions WHERE user_id = $1", [id]);
+      } else {
+        await query("UPDATE staff_users SET email = $2, name = $3 WHERE id = $1", [id, email, name]);
+      }
+      await audit(actor || "admin", "ownerset", email, { password: Boolean(str(u.pass_hash)) });
+      return { ok: true, created: false };
     },
     // คืนแถวเต็มรวม hash/salt — ใช้ตรวจรหัสผ่านฝั่งเซิร์ฟเวอร์เท่านั้น ห้ามส่งออกไปที่หน้าเว็บ
     async userByEmail(email) {
@@ -313,7 +343,7 @@ function createStore(query, opts) {
     },
     async updateUser(id, fields, actor) {
       await ensureSchema();
-      const cur = await query("SELECT email FROM staff_users WHERE id = $1", [Number(id) || 0]);
+      const cur = await query("SELECT email FROM staff_users WHERE id = $1 AND role <> 'admin'", [Number(id) || 0]);
       if (!cur.rows.length) return { ok: false, error: "not-found" };
       const sets = [], vals = [Number(id)], done = {};
       for (const k of ["name", "role", "active"]) {
@@ -339,7 +369,7 @@ function createStore(query, opts) {
     },
     async deleteUser(id, actor) {
       await ensureSchema();
-      const r = await query("DELETE FROM staff_users WHERE id = $1 RETURNING email", [Number(id) || 0]);
+      const r = await query("DELETE FROM staff_users WHERE id = $1 AND role <> 'admin' RETURNING email", [Number(id) || 0]);
       if (!r.rows.length) return { ok: false, error: "not-found" };
       await audit(actor || "admin", "userdel", r.rows[0].email, null);
       return { ok: true };

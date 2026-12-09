@@ -1142,3 +1142,9 @@ body.hk-mode #view-today .grid-2{display:block;margin-top:0}
 body.hk-mode .plan-chip{cursor:default}
 
 body.hk-mode .tabbar{grid-template-columns:repeat(3,1fr)}
+
+/* ── บัญชีเจ้าของ (ในหน้าบัญชีทีมงาน) ── */
+.acct-owner{border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--surface-2)}
+.acct-note{font-size:var(--fs-sm);line-height:1.6;margin:0 0 12px;color:var(--ink-2);overflow-wrap:anywhere}
+.acct-note b{color:var(--ink)}
+
