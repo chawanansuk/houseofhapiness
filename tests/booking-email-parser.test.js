@@ -620,10 +620,10 @@ const mail = (subject, body, id, opts) => Object.assign({ getSubject: () => subj
 
 /* ── อีเมลสรุปเช้า: ใช้ข้อมูลจริงจากหลังบ้านเมื่อมี ADMIN_KEY · ไม่มีก็ใช้ชีตและเขียนเตือน ── */
 {
-  const sb = fresh([{ id: "BDC-1", source: "Booking.com", name: "Sheet Guest", checkin: "2026-12-08", checkout: "2026-12-10", status: "ยืนยันแล้ว", note: "" }]);
-  const realNow = Date.now;
-  const today = new Date(realNow() + 7 * 3600e3).toISOString().slice(0, 10);
+  // วันที่ในข้อมูลทดสอบต้องอิงจาก "วันนี้" เสมอ — เขียนวันที่ตายตัวแล้วเทสต์จะพังเองเมื่อข้ามวัน
+  const today = new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10);
   const plus = (n) => new Date(Date.parse(today) + n * 86400000).toISOString().slice(0, 10);
+  const sb = fresh([{ id: "BDC-1", source: "Booking.com", name: "Sheet Guest", checkin: today, checkout: plus(2), status: "ยืนยันแล้ว", note: "" }]);
   const live = { ok: true, bookings: [
     { id: "L1", source: "Booking.com", name: "In Today", checkin: today, checkout: plus(2), status: "ยืนยันแล้ว", room_no: "704", amount: "1,400", note: "" },
     { id: "L2", source: "จองตรง", name: "No Show", checkin: today, checkout: plus(1), status: "ไม่มา", amount: "900", note: "" },

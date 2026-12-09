@@ -1609,7 +1609,7 @@ const HK_TXT = {
     days:'วัน', range:'ช่วงวัน', lang:'ภาษา', copyLine:'คัดลอกส่ง LINE', print:'พิมพ์', copy:'คัดลอก', share:'แชร์', close:'ปิด',
     out:'ออก', in:'เข้า', stay:'พักต่อ', today:'วันนี้', tomorrow:'พรุ่งนี้', inDays:n => `อีก ${n} วัน`,
     dbl:'เตียงใหญ่', twin:'2 เตียง', none:'ยังไม่จัดห้อง', guests:n => `${n} คน`,
-    rushTag:'เข้าต่อวันนี้', doneTag:'ออกแล้ว', guessTag:'ไม่ทราบวันออก', lateTag:'เลยกำหนดออก',
+    rushTag:'เข้าต่อวันนี้', deepTag:n => `พัก ${n} คืน ตรวจละเอียด`, doneTag:'ออกแล้ว', guessTag:'ไม่ทราบวันออก', lateTag:'เลยกำหนดออก',
     noMove:'ไม่มีห้องเข้า-ออก', linen:'ผ้าที่ต้องเปลี่ยน', rushLine:n => `เข้าต่อวันเดียวกัน ${n} ห้อง (ต้องเสร็จก่อน 14:00)`,
     totalOut:n => `ห้องออกรวม ${n} วัน`, peak:n => `วันที่ออกมากที่สุด · ${n} ห้อง`, noOut:'ยังไม่มีห้องออกในช่วงนี้', rushStat:'ออกแล้วมีแขกเข้าต่อวันเดียวกัน',
     noneHidden:n => `ไม่รวมการจองที่ยังไม่จัดห้อง ${n} รายการ`, noneShown:n => `รวมการจองที่ยังไม่จัดห้อง ${n} รายการอยู่ด้วย`, showNone:'แสดง', hideNone:'ซ่อน',
@@ -1618,7 +1618,7 @@ const HK_TXT = {
     undated:n => `มี ${n} การจองที่ยังไม่มีวันที่ ตัวเลขด้านล่างอาจขาดไป`, tellOwner:'แจ้งเจ้าของให้นำเข้าไฟล์ Booking', importBtn:'นำเข้าไฟล์ Booking',
     foot:'นับจากการจองในระบบ ณ ตอนนี้ · การจองใหม่ แขกพักต่อ หรือออกก่อนกำหนดจะเปลี่ยนตัวเลข เปิดดูซ้ำทุกเช้า · แตะเลขห้องเพื่อดูการจอง',
     txtNone:n => `ยังไม่จัดห้อง ${n}`, rptTitle:d => `รายงานประจำวัน · ${d}`, rptPlan:d => `แผนวัน ${d}`, rptIn:'เช็คอิน', rptOut:'เช็คเอาต์', rptOcc:'ห้องที่มีแขกพัก', rptRooms:n => `${n} ห้อง`,
-    rptRush:r => `ทำก่อน: ${r} (มีแขกเข้าต่อวันเดียวกัน)`, rptNote:d => `รายการวัน ${d} อาจเปลี่ยนถ้ามีการจองใหม่`,
+    rptRush:r => `ทำก่อน: ${r} (มีแขกเข้าต่อวันเดียวกัน)`, rptDeep:r => `ตรวจละเอียด (พัก ${DEEP_NIGHTS} คืนขึ้นไป): ${r}`, rptNote:d => `รายการวัน ${d} อาจเปลี่ยนถ้ามีการจองใหม่`,
     sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
     hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
     urgent:nm => `ด่วน — ${nm} เช็คอินวันนี้`, nextGuest:w => `แขกถัดไป ${w}`, noNext:'ยังไม่มีแขกถัดไป', cleanDone:'สะอาดแล้ว', flagClean:'แจ้งทำความสะอาด',
@@ -1630,7 +1630,7 @@ const HK_TXT = {
     days:'days', range:'Days ahead', lang:'Language', copyLine:'Copy for LINE', print:'Print', copy:'Copy', share:'Share', close:'Close',
     out:'Out', in:'In', stay:'Stay', today:'Today', tomorrow:'Tomorrow', inDays:n => `In ${n} days`,
     dbl:'Double bed', twin:'Twin beds', none:'No room yet', guests:n => `${n} ${Number(n) === 1 ? 'guest' : 'guests'}`,
-    rushTag:'New guest same day', doneTag:'Checked out', guessTag:'Check-out date unknown', lateTag:'Overdue check-out',
+    rushTag:'New guest same day', deepTag:n => `${n} nights, deep check`, doneTag:'Checked out', guessTag:'Check-out date unknown', lateTag:'Overdue check-out',
     noMove:'No check-outs or arrivals', linen:'Linen to change', rushLine:n => `${n} ${n === 1 ? 'room has' : 'rooms have'} a new guest the same day (ready before 14:00)`,
     totalOut:n => `Check-outs in ${n} days`, peak:n => `Busiest day · ${n} ${n === 1 ? 'room' : 'rooms'} out`, noOut:'No check-outs in this period', rushStat:'Out and in on the same day',
     noneHidden:n => `${n} ${n === 1 ? 'booking' : 'bookings'} without a room ${n === 1 ? 'is' : 'are'} not included`, noneShown:n => `Includes ${n} ${n === 1 ? 'booking' : 'bookings'} without a room`, showNone:'Show', hideNone:'Hide',
@@ -1639,7 +1639,7 @@ const HK_TXT = {
     undated:n => `${n} ${n === 1 ? 'booking has' : 'bookings have'} no dates yet. The numbers below may be incomplete.`, tellOwner:'Ask the owner to import the Booking.com file.', importBtn:'Import Booking file',
     foot:'Based on bookings in the system right now · New bookings, extensions and early check-outs change the numbers, so check again every morning · Tap a room number to see the booking',
     txtNone:n => `no room yet ${n}`, rptTitle:d => `Daily Report · ${d}`, rptPlan:d => `Plan for ${d}`, rptIn:'Check-ins', rptOut:'Check-outs', rptOcc:'Occupied rooms', rptRooms:n => `${n} ${n === 1 ? 'room' : 'rooms'}`,
-    rptRush:r => `Clean first: ${r} (new guest the same day)`, rptNote:d => `${d} may change if new bookings come in.`,
+    rptRush:r => `Clean first: ${r} (new guest the same day)`, rptDeep:r => `Deep check (stayed ${DEEP_NIGHTS}+ nights): ${r}`, rptNote:d => `${d} may change if new bookings come in.`,
     sheetTitle:'Housekeeping plan', sheetSub:'Copy and paste into the housekeeping LINE group. You can edit the text first.',
     hk:'Housekeeping', planAhead:'Plan ahead', flagRoom:'Flag room', dirtyN:n => `${n} ${n === 1 ? 'room' : 'rooms'} to clean`, allClean:'All rooms clean', noDirty:'No rooms waiting to be cleaned',
     urgent:nm => `Urgent — ${nm} checks in today`, nextGuest:w => `Next guest ${w}`, noNext:'No next guest yet', cleanDone:'Cleaned', flagClean:'Needs cleaning',
@@ -1690,7 +1690,7 @@ function planDay(d){
   const noneIds = outsAll.concat(insAll).filter(u => !u.no).map(u => String(u.b.id));
   const stay = BOOKINGS.filter(b => coversNight(b, d) && b.checkin < d).reduce((n, b) => n + (planShowNone() ? roomsCount(b) : (String(b.room_no||'').trim() ? 1 : 0)), 0);
   const inRooms = new Set(ins.map(u => u.no).filter(Boolean));
-  outs.forEach(u => { u.rush = !!u.no && inRooms.has(u.no); u.done = isCheckedOut(u.b); u.guess = !isYMD(u.b.checkout); u.late = isOverdue(u.b); });
+  outs.forEach(u => { u.rush = !!u.no && inRooms.has(u.no); u.done = isCheckedOut(u.b); u.guess = !isYMD(u.b.checkout); u.late = isOverdue(u.b); u.nights = isYMD(u.b.checkin) ? diffDays(u.b.checkin, d) : 0; u.deep = u.nights >= DEEP_NIGHTS; });
   const beds = { dbl:0, twin:0, none:0 }; outs.forEach(u => beds[u.bed]++);
   const byRoom = (a, b) => (a.no ? 0 : 1) - (b.no ? 0 : 1) || String(a.label).localeCompare(String(b.label), 'th', { numeric:true });
   return { d, outs: outs.sort(byRoom), ins: ins.sort(byRoom), stay, beds, rush: outs.filter(u => u.rush).length, noneIds };
@@ -1707,7 +1707,7 @@ function renderPlan(){
   const P = planData(), n = state.planDays;
   const chip = (u, kind) => {
     const g = String(u.b.guests||'').trim();
-    const tags = [u.bed === 'twin' ? hk('twin') : '', g ? hk('guests', g) : '', kind === 'out' && u.rush ? hk('rushTag') : '', kind === 'out' && u.done ? hk('doneTag') : '', kind === 'out' && u.guess ? hk('guessTag') : '', kind === 'out' && u.late ? hk('lateTag') : ''].filter(Boolean);
+    const tags = [u.bed === 'twin' ? hk('twin') : '', g ? hk('guests', g) : '', kind === 'out' && u.rush ? hk('rushTag') : '', kind === 'out' && u.deep ? hk('deepTag', u.nights) : '', kind === 'out' && u.done ? hk('doneTag') : '', kind === 'out' && u.guess ? hk('guessTag') : '', kind === 'out' && u.late ? hk('lateTag') : ''].filter(Boolean);
     return `<button class="plan-chip ${u.bed} ${kind === 'out' && u.rush ? 'rush' : ''} ${kind === 'out' && u.done ? 'done' : ''}" data-act="open-booking" data-id="${esc(u.b.id)}" title="${esc(displayName(u.b))}"><b>${u.no ? esc(u.label) : hk('none')}</b>${tags.length ? `<span>${esc(tags.join(' · '))}</span>` : ''}</button>`;
   };
   // ห้องที่ยังไม่จัด: รวมเป็นป้ายเดียว "ยังไม่จัดห้อง × 3" — เดิมเป็นป้ายหน้าตาเหมือนกันเรียงซ้ำ ๆ กินที่และไม่ได้บอกอะไรเพิ่ม
@@ -1752,6 +1752,8 @@ function renderPlan(){
 // จึงเขียนวันที่ชัด ๆ ทุกหัวข้อ ไม่ใช้คำว่า วันนี้/พรุ่งนี้ (คนอ่านอ่านคนละวันกับคนส่ง) · มีแค่วันนี้ (สรุป) กับวันถัดไป (งานที่ต้องทำ)
 // หน้าจอยังดูล่วงหน้าได้ 7 หรือ 14 วันตามเดิม
 const PLAN_OPEN_DAYS = 3;
+// แขกที่พักตั้งแต่ 5 คืนขึ้นไป (เกิน 4 คืน): ตอนออกต้องตรวจห้องละเอียดกว่าปกติ เช่น มด — เจ้าของกำหนด ธ.ค. 2569
+const DEEP_NIGHTS = 5;
 // ภาษาของข้อความที่ส่งกลุ่ม LINE: ค่าเริ่มต้นเป็นอังกฤษตามที่เจ้าของขอ (แยกจากภาษาของหน้าจอ) สลับเป็นไทยได้ในแผ่นคัดลอก จำไว้ในเครื่อง
 const LINE_LANG_KEY = 'hoh-hk-line-lang';
 let lineLang = (() => { try { return localStorage.getItem(LINE_LANG_KEY) === 'th' ? 'th' : 'en'; } catch(_) { return 'en'; } })();
@@ -1777,6 +1779,9 @@ function planTextBody(){
   // ห้องที่ออกแล้วมีแขกใหม่เข้าวันเดียวกัน ต้องทำก่อน
   const rush = n.outs.filter(u => u.rush && u.no).map(u => u.label);
   if (rush.length) L.push(hk('rptRush', rush.join(', ')));
+  // แขกพักนาน: ห้องต้องตรวจละเอียดตอนออก
+  const deep = n.outs.filter(u => u.deep && u.no).map(u => u.label);
+  if (deep.length) L.push(hk('rptDeep', deep.join(', ')));
   L.push('');
   L.push(hk('rptNote', hkDate(n.d)));
   return L.join('\n');
