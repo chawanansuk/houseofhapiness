@@ -658,7 +658,7 @@ const server = http.createServer((req, res) => {
     check("วันนี้: ออก 1 · เข้า 2 · พักต่อ 1", await dayNums(0) === "1/2/1");
     check("อีก 4 วัน: ออก 2 (716 + จองตรงที่ยังไม่จัดห้อง) · เข้า 1", await dayNums(4) === "2/1/2");
     const d2 = await pl.locator(`#planPage .plan-day[data-d="${d(2)}"]`).innerText();
-    check("ห้องออกแล้วมีแขกเข้าต่อวันเดียวกัน → ป้ายเข้าต่อวันนี้ + ต้องเสร็จก่อน 14:00", d2.includes("708") && d2.includes("2 เตียง") && d2.includes("เข้าต่อวันนี้") && d2.includes("ต้องเสร็จก่อน 14:00") && await pl.locator(`#planPage .plan-day[data-d="${d(2)}"] .plan-chip.rush`).count() === 1);
+    check("ห้องออกแล้วมีแขกเข้าต่อวันเดียวกัน → ป้ายเข้าต่อวันนี้ + ต้องเสร็จก่อน 14:00", d2.includes("708") && d2.includes("2 เตียง") && d2.includes("ทำก่อน") && d2.includes("ต้องเสร็จก่อน 14:00") && await pl.locator(`#planPage .plan-day[data-d="${d(2)}"] .plan-chip.rush`).count() === 1);
     const stats = await pl.locator("#planPage .plan-stats").innerText();
     check("สรุป 7 วัน: ห้องออกรวม 8 แยกเตียงใหญ่ 3 · 2 เตียง 2 · ยังไม่จัดห้อง 3", /^8\b/.test(stats.trim()) && stats.includes("เตียงใหญ่ 3") && stats.includes("2 เตียง 2") && stats.includes("ยังไม่จัดห้อง 3"));
     check("รายการที่ไม่ทราบวันออกติดป้ายบอก", (await pl.locator(`#planPage .plan-day[data-d="${d(5)}"]`).innerText()).includes("ไม่ทราบวันออก"));
@@ -725,7 +725,7 @@ const server = http.createServer((req, res) => {
       return { en5, th5, en4, chip };
     });
     check("แขกพัก 5 คืนขึ้นไป: ข้อความ LINE มีบรรทัด Deep check พร้อมเลขห้อง (ไทยด้วย) · พัก 4 คืนไม่ขึ้น", /^Deep check \(stayed 5\+ nights\): [^\n]*705/m.test(deep.en5) && /^ตรวจละเอียด \(พัก 5 คืนขึ้นไป\): [^\n]*705/m.test(deep.th5) && !/Deep check/.test(deep.en4));
-    check("แขกพัก 5 คืนขึ้นไป: ห้องออกบนหน้าแผนมีป้ายบอกจำนวนคืนและให้ตรวจละเอียด", /5 nights, deep check|พัก 5 คืน ตรวจละเอียด/.test(deep.chip));
+    check("แขกพัก 5 คืนขึ้นไป: ห้องออกบนหน้าแผนมีป้ายบอกจำนวนคืนและให้ตรวจละเอียด", /Deep check 5 nights|ตรวจละเอียด พัก 5 คืน/.test(deep.chip));
     check("EN: ข้อความส่ง LINE เป็นอังกฤษ รูปแบบรายงานประจำวัน", etxt.startsWith("Daily Report · ") && /^Plan for /m.test(etxt) && /^Check-outs: \d+ rooms? \([^\n]*703/m.test(etxt) && /^Occupied rooms: \d+ rooms?$/m.test(etxt) && !/[\u0E00-\u0E7F]/.test(etxt));
     await pl.keyboard.press("Escape");
     await pl.waitForTimeout(200);
@@ -1410,6 +1410,30 @@ const server = http.createServer((req, res) => {
   await hp.keyboard.press("n"); await hp.waitForTimeout(200);
   check("แม่บ้าน: เปิดหน้ารายการจอง ไทม์ไลน์ ผังห้อง รูมเซอร์วิส ปฏิทิน การเงินไม่ได้ · กด N ไม่เปิดฟอร์มจอง", guard === "today,today,today,today,today,today,plan" && await hp.locator("#sheet.on").count() === 0);
   // แผ่นห้อง: มีแค่ปุ่มสะอาดแล้ว + บันทึกของห้อง
+  // หน้าตาหน้าแรกของแม่บ้าน: ตัวเลขของวันนี้ · ปุ่มสะอาดแล้วอยู่แถวเดียวกับเลขห้อง · หัวการ์ดเดิม (ปุ่มภาษา/แผนล่วงหน้า) ไม่แสดง
+  const hkUi = await hp.evaluate(() => {
+    const vis = (el) => !!el && el.getClientRects().length > 0, mid = (el) => { const r = el.getBoundingClientRect(); return r.top + r.height / 2; };
+    const c = document.querySelector("#hkList .hk-card"), btn = c.querySelector(".hk-done").getBoundingClientRect();
+    return { sum: [...document.querySelectorAll("#hkList .hk-sum b")].map((b) => b.textContent).join("/"), sumLbl: [...document.querySelectorAll("#hkList .hk-sum span")].map((b) => b.textContent).join("|"), n: document.querySelectorAll("#hkList .hk-card").length,
+      sameRow: Math.abs(mid(c.querySelector(".hk-no")) - mid(c.querySelector(".hk-done"))) < 14, btnH: Math.round(btn.height), right: btn.right <= innerWidth,
+      head: vis(document.querySelector("#g-dirty .card-h")), add: vis(document.querySelector('#hkList .hk-add[data-act="hk-toggle"]')), flagHidden: document.getElementById("hkFlag").classList.contains("hide") };
+  });
+  check("แม่บ้าน: หน้าแรกมีตัวเลขของวันนี้ 3 ตัว (รอทำ · ออกวันนี้ · เข้าวันนี้) และตัวแรกตรงกับจำนวนห้องในรายการ", hkUi.sumLbl === "To clean|Out today|In today" && hkUi.sum.split("/").length === 3 && hkUi.sum.split("/")[0] === String(hkUi.n));
+  check("แม่บ้าน: ปุ่ม Cleaned อยู่แถวเดียวกับเลขห้อง สูงพอให้นิ้วกด และไม่ล้นจอ", hkUi.sameRow && hkUi.btnH >= 44 && hkUi.right);
+  check("แม่บ้าน: ไม่มีหัวการ์ดเดิม (ปุ่มภาษา · แผนล่วงหน้า) · ปุ่มแจ้งห้องเพิ่มอยู่ท้ายรายการ", !hkUi.head && hkUi.add && hkUi.flagHidden);
+  await hp.locator("#hkList .hk-add").click(); await hp.waitForTimeout(200);
+  check("แม่บ้าน: กดแจ้งห้องเพิ่ม → เห็นตารางเลขห้องให้แตะ", await hp.locator("#hkFlag .hk-clean button").first().isVisible());
+  await hp.locator("#hkList .hk-add").click(); await hp.waitForTimeout(150);
+  // ห้องที่แขกคนล่าสุดพัก 5 คืนขึ้นไป → มีป้ายตรวจละเอียดในรายการห้องที่ต้องทำ (4 คืนไม่ขึ้น)
+  const hkDeep = await hp.evaluate(() => {
+    const no = (document.querySelector("#hkList .hk-card") || { dataset: {} }).dataset.no, row = () => (document.querySelector(`#hkList .hk-card[data-no="${no}"]`) || { innerText: "" }).innerText.replace(/\s+/g, " ");
+    const b = { id: "T-DEEP", source: "", name: "", checkin: addDays(TODAY, -6), checkout: addDays(TODAY, -1), nights: "5", guests: "2", rooms: 1, phone: "", amount: "", status: "เช็คเอาต์แล้ว", note: "", created: "", room_no: no, paid: "", pay_status: "" };
+    BOOKINGS.push(b); renderHK(); const five = row();
+    b.checkin = addDays(TODAY, -5); renderHK(); const four = row();
+    BOOKINGS.splice(BOOKINGS.indexOf(b), 1); renderHK();
+    return { five, four };
+  });
+  check("แม่บ้าน: ห้องที่แขกเพิ่งออกพัก 5 คืนขึ้นไปมีป้าย Deep check พร้อมจำนวนคืน · พัก 4 คืนไม่ขึ้น", /Deep check 5 nights/.test(hkDeep.five) && !/Deep check/.test(hkDeep.four));
   const hkBefore = await hp.locator("#hkList .hk-card").count();
   await hp.locator('#hkList .hk-card[data-no="705"]').click(); await hp.waitForTimeout(300);
   const roomSheet = await hp.evaluate(() => ({ title: document.getElementById("sheetTitle").innerText, acts: [...document.querySelectorAll("#sheetBody [data-act], #sheetFoot [data-act]")].map((b) => b.dataset.act).join(","), txt: document.getElementById("sheet").innerText }));
@@ -1424,6 +1448,14 @@ const server = http.createServer((req, res) => {
   const chipN = await hp.locator("#planPage .plan-chip").count();
   if (chipN) { await hp.locator("#planPage .plan-chip").first().click(); await hp.waitForTimeout(250); }
   check("แม่บ้าน: หน้าแผนแม่บ้านใช้ได้ มีเลขห้อง และแตะเลขห้องแล้วไม่เปิดข้อมูลการจอง", (await hp.locator("#vTitle").innerText()) === "Housekeeping plan" && chipN > 0 && await hp.locator("#sheet.on").count() === 0);
+  const hkPlan = await hp.evaluate(() => {
+    const ctx = document.getElementById("vCtx"), ws = [...document.querySelectorAll("#planPage .plan-day .chips")].map((g) => [...g.querySelectorAll(".plan-chip:not(.many)")].map((c) => Math.round(c.getBoundingClientRect().width))).filter((a) => a.length > 1);
+    return { sub: ctx.innerText, cut: ctx.scrollWidth > ctx.clientWidth + 1, topCopy: document.querySelectorAll('#planPage .plan-tools [data-act="plan-copy"], #planPage .plan-tools [data-act="plan-print"], #planPage .plan-tools [data-act="hk-lang"]').length,
+      botCopy: document.querySelectorAll('#planPage .plan-acts [data-act="plan-copy"]').length, range: document.querySelectorAll('#planPage .plan-tools [data-act="plan-days"]').length,
+      even: ws.every((a) => Math.max(...a) - Math.min(...a) <= 1), w: document.documentElement.scrollWidth <= innerWidth };
+  });
+  check("แม่บ้าน: หน้าแผน คำอธิบายใต้หัวข้อสั้นไม่ถูกตัด · ด้านบนเหลือแค่ปุ่มช่วงวัน · ปุ่มคัดลอกย้ายไปท้ายหน้า", hkPlan.sub === "Check-outs and arrivals" && !hkPlan.cut && hkPlan.topCopy === 0 && hkPlan.range === 2 && hkPlan.botCopy === 1);
+  check("แม่บ้าน: ป้ายเลขห้องในแต่ละกลุ่มกว้างเท่ากัน และหน้าไม่ล้นจอ", hkPlan.even && hkPlan.w);
   await hp.locator('#planPage [data-act="plan-copy"]').click(); await hp.waitForTimeout(300);
   check("แม่บ้าน: คัดลอกรายงานส่ง LINE ได้ และไม่มีชื่อแขก", (await hp.inputValue("#sumBox")).startsWith("Daily Report · ") && !/Okafor|Lee|Chao/.test(await hp.inputValue("#sumBox")));
   await hp.locator("#sheetClose").click(); await hp.waitForTimeout(200);
