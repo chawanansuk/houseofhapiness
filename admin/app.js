@@ -1684,7 +1684,7 @@ const HK_TXT = {
     txtNone:n => `ยังไม่จัดห้อง ${n}`, rptTitle:d => `รายงานประจำวัน · ${d}`, rptPlan:d => `แผนวัน ${d}`, rptIn:'เช็คอิน', rptOut:'เช็คเอาต์', rptOcc:'ห้องที่มีแขกพัก', rptRooms:n => `${n} ห้อง`,
     rptRush:r => `ทำก่อน: ${r} (มีแขกเข้าต่อวันเดียวกัน)`, rptDeep:r => `ตรวจละเอียด (พัก ${DEEP_NIGHTS} คืนขึ้นไป): ${r}`, rptNote:d => `รายการวัน ${d} อาจเปลี่ยนถ้ามีการจองใหม่`,
     sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
-    hkHome:'ห้องที่ต้องทำวันนี้', hkTab:'ห้อง', more:'เพิ่มเติม', changePw:'เปลี่ยนรหัสผ่าน', theme:'สลับโหมดสว่าง/มืด', refresh:'รีเฟรชข้อมูล', logout:'ออกจากระบบ', save:'บันทึก',
+    hkHome:'ห้องที่ต้องทำวันนี้', hkTab:'ห้องรอทำ', hkPlanTab:'แผน', more:'เพิ่มเติม', changePw:'เปลี่ยนรหัสผ่าน', theme:'สลับโหมดสว่าง/มืด', refresh:'รีเฟรชข้อมูล', logout:'ออกจากระบบ', save:'บันทึก',
     urgentAnon:'มีแขกเช็คอินวันนี้', secFirst:'ทำก่อน', secRest:'ห้องอื่น', sumClean:'รอทำ', sumOut:'ออกวันนี้', sumIn:'เข้าวันนี้', stillIn:'ออกวันนี้ · ยังไม่ได้เช็คเอาต์', flagMore:'แจ้งห้องที่ต้องทำเพิ่ม',
     planSubHk:'ห้องออกและห้องเข้า', footHk:'นับจากการจองในระบบ ณ ตอนนี้ · ตัวเลขเปลี่ยนได้ เปิดดูซ้ำทุกเช้า', roomWord:'ห้อง', needsClean:'รอทำความสะอาด', isClean:'สะอาด', roomNote:'บันทึกของห้อง', roomNotePh:'เช่น แอร์เสียงดัง / ก๊อกน้ำรั่ว',
     hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
@@ -1708,7 +1708,7 @@ const HK_TXT = {
     txtNone:n => `no room yet ${n}`, rptTitle:d => `Daily Report · ${d}`, rptPlan:d => `Plan for ${d}`, rptIn:'Check-ins', rptOut:'Check-outs', rptOcc:'Occupied rooms', rptRooms:n => `${n} ${n === 1 ? 'room' : 'rooms'}`,
     rptRush:r => `Clean first: ${r} (new guest the same day)`, rptDeep:r => `Deep check (stayed ${DEEP_NIGHTS}+ nights): ${r}`, rptNote:d => `${d} may change if new bookings come in.`,
     sheetTitle:'Housekeeping plan', sheetSub:'Copy and paste into the housekeeping LINE group. You can edit the text first.',
-    hkHome:'Rooms to clean today', hkTab:'Rooms', more:'More', changePw:'Change password', theme:'Light / dark mode', refresh:'Refresh', logout:'Sign out', save:'Save',
+    hkHome:'Rooms to clean today', hkTab:'To clean', hkPlanTab:'Plan', more:'More', changePw:'Change password', theme:'Light / dark mode', refresh:'Refresh', logout:'Sign out', save:'Save',
     urgentAnon:'Guest arrives today', secFirst:'Clean first', secRest:'Other rooms', sumClean:'To clean', sumOut:'Out today', sumIn:'In today', stillIn:'Checking out today · not checked out yet', flagMore:'Add a room to clean',
     planSubHk:'Check-outs and arrivals', footHk:'Based on bookings in the system right now · Numbers can change, so check again every morning', roomWord:'Room', needsClean:'Needs cleaning', isClean:'Clean', roomNote:'Room note', roomNotePh:'e.g. noisy air-con / leaking tap',
     hk:'Housekeeping', planAhead:'Plan ahead', flagRoom:'Flag room', dirtyN:n => `${n} ${n === 1 ? 'room' : 'rooms'} to clean`, allClean:'All rooms clean', noDirty:'No rooms waiting to be cleaned',
@@ -1737,7 +1737,10 @@ function setHkLang(l){
 // ป้ายคงที่ใน index.html ที่เป็นของงานแม่บ้าน (เมนู · หัวการ์ด) เปลี่ยนตามภาษาที่เลือก
 function paintHkLabels(){
   const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
-  set('navPlanLbl', hk('plan')); set('tabPlanLbl', hk('planTab'));
+  set('navPlanLbl', hk('plan')); set('tabPlanLbl', isHK() ? hk('hkPlanTab') : hk('planTab'));
+  // แม่บ้าน (เจ้าของเลือก ธ.ค. 2569): ปุ่มแรก = ไม้กวาด + "ห้องรอทำ" (เลขแดงคือจำนวนห้องรอทำ) · ปุ่มสอง = ปฏิทิน + "แผน" — บทบาทอื่นคงพระอาทิตย์ "วันนี้" กับไม้กวาด "แผนแม่บ้าน"
+  const tabIc = (view, name) => document.querySelectorAll(`#tabbar button[data-view="${view}"] .ic, .nav a[data-view="${view}"] .ic`).forEach(el => { if (el.dataset.cur !== name) { el.dataset.cur = name; el.innerHTML = ICONS[name]; } });
+  tabIc('today', isHK() ? 'broom' : 'sun'); tabIc('plan', isHK() ? 'calendar' : 'broom');
   // แม่บ้าน: ป้ายเมนูที่เหลืออยู่เปลี่ยนตามภาษาด้วย (บทบาทอื่นคงภาษาไทยตามเดิม)
   const hkUi = isHK();
   set('navTodayLbl', hkUi ? hk('hkTab') : 'วันนี้'); set('tabTodayLbl', hkUi ? hk('hkTab') : 'วันนี้'); set('tabMoreLbl', hkUi ? hk('more') : 'เพิ่มเติม'); set('hkTitle', hk('hk')); set('hkPlanLbl', hk('planAhead')); set('hkFlagLbl', hk('flagRoom'));

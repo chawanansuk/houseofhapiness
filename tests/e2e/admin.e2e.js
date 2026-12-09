@@ -1393,7 +1393,7 @@ const server = http.createServer((req, res) => {
     const vis = (sel) => [...document.querySelectorAll(sel)].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== "hidden");
     return {
       mode: document.body.classList.contains("hk-mode"), title: document.getElementById("vTitle").innerText, role: document.getElementById("userRole").textContent,
-      tabs: vis("#tabbar button").map((b) => b.dataset.view).join(","), tabTxt: vis("#tabbar button").map((b) => b.innerText.replace(/\d+/g, "").trim()).join("|"),
+      tabs: vis("#tabbar button").map((b) => b.dataset.view).join(","), tabTxt: vis("#tabbar button").map((b) => b.innerText.replace(/\d+/g, "").trim()).join("|"), tabIcons: ["today", "plan"].map((v) => document.querySelector(`#tabbar button[data-view="${v}"] .ic`).dataset.cur).join(","),
       tiles: vis("#tiles .tile").length, queue: vis("#queue").length, orders: vis("#ordersCard").length, search: vis(".vhead .search").length, add: vis("#newBtn").length,
       hkCard: vis("#g-dirty").length, hkRooms: vis("#hkList .hk-card").map((c) => c.innerText.replace(/\s+/g, " ")).join(" / "), hkN: vis("#hkList .hk-card").length, badge: document.getElementById("tabTodayB").textContent,
       names: /Okafor|Lee|Chao|Somchai|Watanabe/.test(document.body.innerText), data: /Okafor|Lee|Chao|Somchai|Watanabe|08\d{8}/.test(JSON.stringify(BOOKINGS)),
@@ -1401,7 +1401,7 @@ const server = http.createServer((req, res) => {
     };
   });
   check("แม่บ้าน: เข้าแล้วเป็นโหมดแม่บ้าน หัวข้อและป้ายเป็นอังกฤษตามเครื่อง ชื่อมุมจอบอกบทบาท", hk1.mode && hk1.title === "Rooms to clean today" && hk1.role === "Thunym · Housekeeper" && hk1.lang === "en" && hk1.w);
-  check("แม่บ้าน: แถบล่างเหลือ 3 ปุ่ม (ห้อง · แผนแม่บ้าน · เพิ่มเติม)", hk1.tabs === "today,plan,more" && hk1.tabTxt === "Rooms|Housekeeping|More");
+  check("แม่บ้าน: แถบล่างเหลือ 3 ปุ่ม (ห้อง · แผนแม่บ้าน · เพิ่มเติม)", hk1.tabs === "today,plan,more" && hk1.tabTxt === "To clean|Plan|More" && hk1.tabIcons === "broom,calendar");
   check("แม่บ้าน: หน้าแรกมีแต่การ์ดแม่บ้าน — ไม่มีตัวเลขสรุป คิวงาน รูมเซอร์วิส ช่องค้นหา หรือปุ่มจองใหม่", hk1.hkCard === 1 && hk1.tiles === 0 && hk1.queue === 0 && hk1.orders === 0 && hk1.search === 0 && hk1.add === 0);
   check("แม่บ้าน: เห็นห้อง 705 รอทำความสะอาด และป้ายแดงนับเฉพาะห้องที่ต้องทำ", hk1.hkRooms.includes("705") && hk1.hkN >= 1 && hk1.badge === String(hk1.hkN));
   check("แม่บ้าน: ไม่มีชื่อแขกหรือเบอร์โทรทั้งบนจอและในข้อมูลที่เครื่องได้รับ", !hk1.names && !hk1.data);
@@ -1489,7 +1489,7 @@ const server = http.createServer((req, res) => {
   const moreHk = await hp.evaluate(() => [...document.querySelectorAll("#sheetBody .item")].map((b) => b.dataset.act + ":" + b.innerText.trim()).join("|"));
   check("แม่บ้าน: เมนูเพิ่มเติมมีแค่เปลี่ยนรหัส ภาษา ธีม รีเฟรช ออกจากระบบ (เป็นอังกฤษ)", moreHk === "change-pw:Change password|hk-lang:ภาษาไทย|theme:Light / dark mode|refresh:Refresh|logout:Sign out");
   await hp.locator('#sheetBody [data-act="hk-lang"]').click(); await hp.waitForTimeout(300);
-  check("แม่บ้าน: สลับเป็นภาษาไทยได้จากเมนูเพิ่มเติม", (await hp.locator("#tabTodayLbl").innerText()) === "ห้อง" && (await hp.locator("#tabMoreLbl").innerText()) === "เพิ่มเติม");
+  check("แม่บ้าน: สลับเป็นภาษาไทยได้จากเมนูเพิ่มเติม", (await hp.locator("#tabTodayLbl").innerText()) === "ห้องรอทำ" && (await hp.locator("#tabPlanLbl").innerText()) === "แผน" && (await hp.locator("#tabMoreLbl").innerText()) === "เพิ่มเติม");
   await hp.goto("http://127.0.0.1:8899/admin/#bookings"); await hp.waitForSelector("#appView", { state: "visible" }); await hp.waitForTimeout(300);
   check("แม่บ้าน: เปิดลิงก์ตรงไปหน้ารายการจองก็ได้หน้าห้องที่ต้องทำแทน", await hp.evaluate(() => state.view === "today" && document.body.classList.contains("hk-mode")));
   // แม่บ้านที่ใช้มือถือภาษาไทย: หลังเข้าระบบต้องเป็นอังกฤษเลย (เจ้าของกำหนด) · เลือกไทยเองได้และเครื่องจำไว้ · พนักงานที่เข้าต่อในเครื่องเดียวกันยังเป็นไทย
@@ -1514,7 +1514,7 @@ const server = http.createServer((req, res) => {
   await ht.waitForSelector("#appView", { state: "visible" }); await ht.waitForTimeout(500);
   const ht1 = await ht.evaluate(() => ({ title: document.getElementById("vTitle").innerText, tabs: [...document.querySelectorAll("#tabbar button")].filter((b) => b.getClientRects().length).map((b) => b.innerText.replace(/\d+/g, "").trim()).join("|"), card: document.getElementById("hkTitle").innerText + "|" + document.getElementById("hkSub").innerText, thai: /[฀-๿]/.test(document.getElementById("view-today").innerText.replace(/ไทย/g, "").replace(/⚠[^\n]*/g, "")), lang: hkLang }));
   // ข้อความหลัง ⚠ คือคำขอของแขก (ข้อมูล ไม่ใช่ป้ายของระบบ) จึงไม่นับ
-  check("แม่บ้าน (มือถือภาษาไทย): เข้าแล้วหน้าจอเป็นอังกฤษทั้งหน้า ไม่ต้องกดสลับเอง", ht1.lang === "en" && ht1.title === "Rooms to clean today" && ht1.tabs === "Rooms|Housekeeping|More" && ht1.card.startsWith("Housekeeping|") && /rooms? to clean/.test(ht1.card) && !ht1.thai);
+  check("แม่บ้าน (มือถือภาษาไทย): เข้าแล้วหน้าจอเป็นอังกฤษทั้งหน้า ไม่ต้องกดสลับเอง", ht1.lang === "en" && ht1.title === "Rooms to clean today" && ht1.tabs === "To clean|Plan|More" && ht1.card.startsWith("Housekeeping|") && /rooms? to clean/.test(ht1.card) && !ht1.thai);
   await ht.locator('#hkList .hk-card[data-no="706"] [data-act="clean-done"]').click(); await ht.waitForTimeout(700);
   check("แม่บ้าน (อังกฤษ): ข้อความแจ้งผลหลังกดสะอาดแล้วเป็นอังกฤษ", (await ht.locator("#toast").innerText()) === "Room 706 is clean ✓");
   await ht.evaluate(() => doRefresh()); await ht.waitForTimeout(500);
@@ -1529,13 +1529,13 @@ const server = http.createServer((req, res) => {
   await ht.locator('#tabbar button[data-view="more"]').click(); await ht.waitForTimeout(300);
   await ht.locator('#sheetBody [data-act="hk-lang"]').click(); await ht.waitForTimeout(300);
   await ht.reload(); await ht.waitForSelector("#appView", { state: "visible" }); await ht.waitForTimeout(400);
-  check("แม่บ้าน: กดเลือกภาษาไทยเองแล้ว เปิดใหม่ยังเป็นไทย", await ht.evaluate(() => hkLang === "th" && document.getElementById("tabTodayLbl").innerText === "ห้อง"));
+  check("แม่บ้าน: กดเลือกภาษาไทยเองแล้ว เปิดใหม่ยังเป็นไทย", await ht.evaluate(() => hkLang === "th" && document.getElementById("tabTodayLbl").innerText === "ห้องรอทำ"));
   // ออกจากระบบ แล้วพนักงานเข้าต่อในเครื่องเดียวกันด้วยรหัสรวม → ป้ายงานแม่บ้านของพนักงานเป็นไทยตามเดิม
   await ht.evaluate(() => { localStorage.setItem("hoh-hk-role-lang", "en"); logout(); });
   await ht.waitForSelector("#loginView", { state: "visible" });
   await ht.fill("#emailInput", ""); await ht.fill("#passInput", "staffpass"); await ht.click("#loginBtn");
   await ht.waitForSelector("#appView", { state: "visible" }); await ht.waitForTimeout(400);
-  check("เครื่องเดียวกัน: พนักงานที่เข้าต่อจากแม่บ้านยังได้หน้าจอไทย (ภาษาของแม่บ้านไม่ติดมา)", await ht.evaluate(() => hkLang === "th" && document.getElementById("tabPlanLbl").innerText === "แผนแม่บ้าน" && document.getElementById("tabTodayLbl").innerText === "วันนี้" && !document.body.classList.contains("hk-mode")));
+  check("เครื่องเดียวกัน: พนักงานที่เข้าต่อจากแม่บ้านยังได้หน้าจอไทย (ภาษาของแม่บ้านไม่ติดมา)", await ht.evaluate(() => hkLang === "th" && document.getElementById("tabPlanLbl").innerText === "แผนแม่บ้าน" && document.getElementById("tabTodayLbl").innerText === "วันนี้" && !document.body.classList.contains("hk-mode") && document.querySelector('#tabbar button[data-view="today"] .ic').dataset.cur === "sun" && document.querySelector('#tabbar button[data-view="plan"] .ic').dataset.cur === "broom"));
   check("ไม่มี JavaScript error ในแม่บ้านบนมือถือภาษาไทย", htErr.length === 0);
   if (htErr.length) console.log(htErr.join("\n"));
   await ht.close();
