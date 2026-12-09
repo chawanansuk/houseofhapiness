@@ -2021,6 +2021,15 @@ function renderAccounts(){
         ${ow && viaEmail ? '<p class="faint" style="font-size:12px;margin:0">เปลี่ยนรหัสผ่าน: ปิดหน้านี้ แล้วกด "เปลี่ยนรหัสผ่าน" ในเมนู</p>' : pwFields}
         <button class="btn ${ow ? '' : 'primary'}" data-act="owner-save">${ow ? 'บันทึกบัญชีเจ้าของ' : 'ตั้งบัญชีเจ้าของ'}</button>
       </div>
+    </div>
+    <div class="acct-owner acct-master" style="margin-top:12px">
+      <h3 class="acct-t" style="margin-top:0">รหัสเจ้าของ</h3>
+      <p class="acct-note">รหัสที่ใช้เข้าโดยเว้นช่องอีเมล และใช้เข้ามาตั้งรหัสใหม่เมื่อลืมรหัสผ่านของบัญชีด้านบน · ${ACCT && ACCT.masterChanged ? 'ตอนนี้ใช้รหัสที่ตั้งในหน้านี้' : 'ตอนนี้ใช้รหัสที่ตั้งมาจากระบบ'}<br><span class="faint">เปลี่ยนแล้วรหัสเดิมใช้ไม่ได้ทันที จดรหัสใหม่เก็บไว้ในที่ปลอดภัย · ถ้าเคยใส่รหัสนี้เป็น ADMIN_KEY ใน Apps Script ต้องแก้ที่นั่นด้วย</span></p>
+      <div class="f-stack">
+        <div class="f"><label for="mpNew">รหัสเจ้าของใหม่</label><input id="mpNew" type="password" autocomplete="new-password" aria-describedby="mpHelp"><span class="help" id="mpHelp">อย่างน้อย 8 ตัว และต้องไม่เหมือนรหัสของพนักงาน</span></div>
+        <div class="f"><label for="mpNew2">พิมพ์รหัสเจ้าของใหม่อีกครั้ง</label><input id="mpNew2" type="password" autocomplete="new-password"></div>
+        <button class="btn" data-act="master-save">เปลี่ยนรหัสเจ้าของ</button>
+      </div>
     </div>`;
   openSheet({ title:'บัญชีทีมงาน', sub:`<span class="faint">${users.length ? `${users.filter(u => u.active).length} บัญชีพนักงานที่เปิดอยู่` : 'ยังไม่มีบัญชีพนักงาน'}</span>`,
     body:`${temp}${owner}
@@ -2046,6 +2055,16 @@ async function saveOwnerAccount(){
   const r = await apiAuth(p1 ? { action: 'ownerset', email, password: p1 } : { action: 'ownerset', email });
   if (!r.ok) { toast(authErr(r), true); return; }
   await refreshAccounts(had ? 'บันทึกบัญชีเจ้าของแล้ว' : `ตั้งบัญชีเจ้าของแล้ว — ครั้งต่อไปเข้าด้วย ${email} กับรหัสที่ตั้ง`);
+}
+// เปลี่ยนรหัสเจ้าของ (รหัสหลัก): รหัสเดิมใช้ไม่ได้ทันที · ถ้าเครื่องนี้เข้าอยู่ด้วยรหัสเดิม เปลี่ยนกุญแจในเครื่องเป็นรหัสใหม่ให้เลย จะได้ไม่หลุดออก
+async function saveMasterPassword(){
+  const p1 = $('mpNew').value.trim(), p2 = $('mpNew2').value.trim();
+  if (p1.length < 8) { toast(AUTH_ERR['password-too-short'], true); $('mpNew').focus(); return; }
+  if (p1 !== p2) { toast('รหัสสองช่องไม่ตรงกัน', true); $('mpNew2').focus(); return; }
+  const r = await apiAuth({ action: 'masterset', password: p1 });
+  if (!r.ok) { toast(authErr(r), true); return; }
+  if (r.j.rekey) { let remembered = false; try { remembered = !!localStorage.getItem(KEY_STORE); } catch(_){} saveKey(p1, remembered); }
+  await refreshAccounts('เปลี่ยนรหัสเจ้าของแล้ว — รหัสเดิมใช้ไม่ได้อีก จดรหัสใหม่เก็บไว้');
 }
 async function addAccount(){
   const name = $('acName').value.trim(), email = $('acEmail').value.trim().toLowerCase(), role = $('acRole') ? $('acRole').value : ACCT_ROLES[0][0];
@@ -2519,6 +2538,7 @@ document.addEventListener('click', e => {
   else if(act==='change-pw'){ closeSheet(); showSetPassword(false); }
   else if(act==='acct-add'){ once('acct-add', addAccount); }
   else if(act==='owner-save'){ once('owner-save', saveOwnerAccount); }
+  else if(act==='master-save'){ once('master-save', saveMasterPassword); }
   else if(act==='acct-copy'){ copyText($('acctMsg').value, 'คัดลอกแล้ว — ส่งให้พนักงานทาง LINE ได้เลย', $('acctMsg')); }
   else if(act==='acct-toggle'){ once('acct-set', () => setAccount(Number(el.dataset.id), { active: el.dataset.on !== '1' })); }
   else if(act==='acct-role'){ once('acct-set', () => setAccount(Number(el.dataset.id), { role: el.dataset.role })); }
@@ -2740,7 +2760,7 @@ async function apiAuth(body, key){
     return { status: r.status, ok: r.ok && j && j.ok === true, j: j || {} };
   } catch(_) { return { status: 0, ok: false, j: {} }; }
 }
-const AUTH_ERR = { 'bad-credentials':'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'too-many-attempts':'ใส่ผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่', 'accounts-need-database':'ระบบบัญชีรายคนยังไม่พร้อมใช้ ให้เจ้าของตรวจการตั้งค่าฐานข้อมูล', 'password-too-short':'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว', 'password-same':'รหัสผ่านใหม่ต้องไม่เหมือนรหัสเดิม', 'email-exists':'อีเมลนี้มีบัญชีอยู่แล้ว', 'bad-email-or-name':'ใส่ชื่อและอีเมลให้ถูกต้อง', 'bad-role':'บทบาทไม่ถูกต้อง', 'owner-only':'เฉพาะเจ้าของ', 'db-unavailable':'ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้ง', 'not-found':'ไม่พบบัญชีนี้ ลองเปิดหน้านี้ใหม่', 'use-change-password':'เปลี่ยนรหัสผ่านได้ที่เมนู "เปลี่ยนรหัสผ่าน"', 'password-required':'ตั้งรหัสผ่านด้วย' };
+const AUTH_ERR = { 'bad-credentials':'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'too-many-attempts':'ใส่ผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่', 'accounts-need-database':'ระบบบัญชีรายคนยังไม่พร้อมใช้ ให้เจ้าของตรวจการตั้งค่าฐานข้อมูล', 'password-too-short':'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว', 'password-same':'รหัสผ่านใหม่ต้องไม่เหมือนรหัสเดิม', 'email-exists':'อีเมลนี้มีบัญชีอยู่แล้ว', 'bad-email-or-name':'ใส่ชื่อและอีเมลให้ถูกต้อง', 'bad-role':'บทบาทไม่ถูกต้อง', 'owner-only':'เฉพาะเจ้าของ', 'db-unavailable':'ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้ง', 'not-found':'ไม่พบบัญชีนี้ ลองเปิดหน้านี้ใหม่', 'use-change-password':'เปลี่ยนรหัสผ่านได้ที่เมนู "เปลี่ยนรหัสผ่าน"', 'password-required':'ตั้งรหัสผ่านด้วย', 'same-as-staff':'ห้ามตั้งเหมือนรหัสของพนักงาน' };
 const authErr = r => r.status === 0 ? 'เชื่อมต่อไม่ได้ — ตรวจอินเทอร์เน็ตแล้วลองใหม่' : (AUTH_ERR[r.j.error] || 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง');
 // ข้อความผิดพลาดบนหน้าเข้าระบบ/ตั้งรหัส ตามภาษาที่เลือกบนหน้านั้น
 const authErrL = r => authLang !== 'en' ? authErr(r) : r.status === 0 ? at('noNet') : (AUTH_ERR_EN[r.j.error] || at('failed'));

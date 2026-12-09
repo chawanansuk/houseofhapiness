@@ -61,7 +61,9 @@ function apply(j){
   if (j.action === "orderupdate") { const o = DB.orders.find((x) => x.id === j.id); if (o && j.fields) Object.assign(o, j.fields); }
 }
 // บัญชีพนักงานรายคน (จำลอง /api/auth): รหัสเก็บตรง ๆ ในหน่วยความจำของเทสต์เท่านั้น
-const ACC = { users: [], sessions: {}, sharedOff: false, nextId: 1, calls: [], teamRows: null };
+const ACC = { users: [], sessions: {}, sharedOff: false, nextId: 1, calls: [], teamRows: null, master: "" };
+// รหัสเจ้าของของเซิร์ฟเวอร์จำลอง: "x" จนกว่าเจ้าของจะเปลี่ยนในหลังบ้าน (masterset)
+const ownerKey = () => ACC.master || "x";
 const accUser = (key) => { const id = ACC.sessions[key]; const u = ACC.users.find((x) => x.id === id); return u && u.active ? u : null; };
 const accPublic = (u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, active: u.active, must_change: u.must_change, created_at: today + "T01:00:00.000Z", last_login: u.last_login || "" });
 function handleAuth(key, j) {
@@ -71,14 +73,14 @@ function handleAuth(key, j) {
     const u = ACC.users.find((x) => x.email === String(j.email || "").trim().toLowerCase());
     if (!u || !u.active || u.password !== j.password) {
       // ใส่อีเมลมาด้วยแต่ใช้รหัสหลัก/รหัสรวม → เข้าแบบเดิม
-      if (String(j.password || "").trim() === "x") return { code: 200, body: { ok: true, legacy: true, role: "admin" } };
+      if (String(j.password || "").trim() === ownerKey()) return { code: 200, body: { ok: true, legacy: true, role: "admin" } };
       if (String(j.password || "").trim() === "staffpass" && !ACC.sharedOff) return { code: 200, body: { ok: true, legacy: true, role: "staff" } };
       return no(401, "bad-credentials");
     }
     const token = "s_tok" + Math.random().toString(36).slice(2); ACC.sessions[token] = u.id; u.last_login = today + "T02:00:00.000Z";
     return { code: 200, body: { ok: true, token, role: u.role, name: u.name, must_change: u.must_change } };
   }
-  const me = accUser(key), role = key === "x" ? "admin" : (key === "staffpass" && !ACC.sharedOff) ? "staff" : me ? me.role : null;
+  const me = accUser(key), role = key === ownerKey() ? "admin" : (key === "staffpass" && !ACC.sharedOff) ? "staff" : me ? me.role : null;
   if (!role) return no(401, "unauthorized");
   if (j.action === "logout") { delete ACC.sessions[key]; return { code: 200, body: { ok: true } }; }
   if (j.action === "password") {
@@ -91,6 +93,12 @@ function handleAuth(key, j) {
   if (role !== "admin") return no(403, "owner-only");
   const temp = () => "tmp" + ACC.nextId + "-" + Math.random().toString(36).slice(2, 6);
   const ownerRow = ACC.users.find((x) => x.role === "admin");
+  if (j.action === "masterset") {
+    const p = String(j.password || "").trim();
+    if (p.length < 8) return no(400, "password-too-short");
+    if (p === "staffpass") return no(400, "same-as-staff");
+    ACC.master = p; return { code: 200, body: { ok: true, rekey: !me } };
+  }
   if (j.action === "ownerset") {
     const email = String(j.email || "").toLowerCase();
     if (ACC.users.some((x) => x.email === email && x !== ownerRow)) return no(409, "email-exists");
@@ -101,7 +109,7 @@ function handleAuth(key, j) {
     ownerRow.email = email; if (j.password) { ownerRow.password = j.password; Object.keys(ACC.sessions).forEach((t) => { if (ACC.sessions[t] === ownerRow.id) delete ACC.sessions[t]; }); }
     return { code: 200, body: { ok: true, created: false, email } };
   }
-  if (j.action === "users") return { code: 200, body: { ok: true, users: ACC.users.filter((x) => x.role !== "admin").map(accPublic), owner: ownerRow ? { email: ownerRow.email, name: ownerRow.name, last_login: ownerRow.last_login || "" } : null, viaEmail: !!me, sharedStaff: { configured: true, off: ACC.sharedOff } } };
+  if (j.action === "users") return { code: 200, body: { ok: true, users: ACC.users.filter((x) => x.role !== "admin").map(accPublic), owner: ownerRow ? { email: ownerRow.email, name: ownerRow.name, last_login: ownerRow.last_login || "" } : null, viaEmail: !!me, masterChanged: !!ACC.master, sharedStaff: { configured: true, off: ACC.sharedOff } } };
   if (j.action === "useradd") {
     const email = String(j.email || "").toLowerCase();
     if (ACC.users.some((x) => x.email === email)) return no(409, "email-exists");
@@ -132,7 +140,7 @@ const server = http.createServer((req, res) => {
     const key = String(req.headers["x-admin-key"] || "");
     res.setHeader("Content-Type", "application/json");
     const acct = accUser(key);
-    if (key !== "x" && !(key === "staffpass" && !ACC.sharedOff) && !acct) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "unauthorized", demo: false })); }
+    if (key !== ownerKey() && !(key === "staffpass" && !ACC.sharedOff) && !acct) { res.statusCode = 401; return res.end(JSON.stringify({ ok: false, error: "unauthorized", demo: false })); }
     const role = acct ? acct.role : key === "staffpass" ? "staff" : "admin";
     const acctMe = acct ? { name: acct.name, email: acct.email, role, must_change: acct.must_change } : null;
     if (acct && role !== "admin") {
@@ -1438,7 +1446,7 @@ const server = http.createServer((req, res) => {
   resetDB(); staleNext = null;
   await ow.locator("#sheetClose").click().catch(() => {}); await ow.waitForTimeout(200);
   await ow.locator('.sidebar [data-act="accounts"]').click(); await ow.waitForSelector("#sheetBody #owEmail");
-  let owTxt = await ow.locator("#sheetBody .acct-owner").innerText();
+  let owTxt = await ow.locator("#sheetBody .acct-owner:not(.acct-master)").innerText();
   check("บัญชีเจ้าของ: ยังไม่ได้ตั้ง → มีช่องอีเมล รหัส ยืนยันรหัส และบอกว่ารหัสเจ้าของเดิมยังใช้ได้", owTxt.includes("ยังไม่ได้ตั้ง") && owTxt.includes("รหัสเจ้าของเดิมยังใช้ได้เสมอ") && await ow.locator("#owPass").count() === 1 && await ow.locator("#owPass2").count() === 1 && (await ow.getAttribute("#owPass", "type")) === "password");
   const o0 = ACC.calls.length;
   await ow.fill("#owEmail", "Owner@Example.com"); await ow.fill("#owPass", "owner-pass-1"); await ow.fill("#owPass2", "owner-pass-X");
@@ -1449,7 +1457,7 @@ const server = http.createServer((req, res) => {
   check("บัญชีเจ้าของ: รหัสสองช่องไม่ตรงกัน / สั้นเกิน → บอกเหตุผล ไม่ส่งไปเซิร์ฟเวอร์", owErr1.includes("ไม่ตรงกัน") && (await ow.locator("#toast").innerText()).includes("อย่างน้อย 8 ตัว") && !ACC.calls.slice(o0).some((c) => c.action === "ownerset"));
   await ow.fill("#owPass", "owner-pass-1"); await ow.fill("#owPass2", "owner-pass-1");
   await ow.locator('#sheetBody [data-act="owner-save"]').click(); await ow.waitForTimeout(600);
-  owTxt = await ow.locator("#sheetBody .acct-owner").innerText();
+  owTxt = await ow.locator("#sheetBody .acct-owner:not(.acct-master)").innerText();
   const ownerRowT = ACC.users.find((u) => u.role === "admin");
   check("บัญชีเจ้าของ: บันทึกแล้วหน้าจอบอกอีเมลที่ใช้เข้า (ตัวเล็ก) และไม่อยู่ในรายชื่อพนักงาน", ownerRowT && ownerRowT.email === "owner@example.com" && owTxt.includes("เข้าด้วยอีเมล owner@example.com") && (await ow.locator("#toast").innerText()).includes("ตั้งบัญชีเจ้าของแล้ว") && await ow.locator("#sheetBody .acct").count() === 0);
   check("บัญชีเจ้าของ: รหัสที่พิมพ์ไม่ค้างอยู่บนหน้าจอหรือในเครื่อง", (await ow.inputValue("#owPass")) === "" && await ow.evaluate(() => !JSON.stringify(Object.assign({}, localStorage, sessionStorage)).includes("owner-pass-1")));
@@ -1467,7 +1475,7 @@ const server = http.createServer((req, res) => {
   check("เมนูเพิ่มเติม: เจ้าของเห็นว่าเข้าอยู่ในฐานะเจ้าของ", (await oe.locator("#moreWho").innerText()) === "เข้าอยู่ในฐานะ: owner@example.com · เจ้าของ");
   check("เจ้าของเข้าด้วยอีเมล: เมนูเพิ่มเติมมีบัญชีทีมงานและเปลี่ยนรหัสผ่าน", await oe.locator('#sheetBody [data-act="accounts"]').count() === 1 && await oe.locator('#sheetBody [data-act="change-pw"]').count() === 1);
   await oe.locator('#sheetBody [data-act="accounts"]').click(); await oe.waitForSelector("#sheetBody #owEmail");
-  check("เจ้าของเข้าด้วยอีเมล: หน้าบัญชีเจ้าของไม่มีช่องตั้งรหัส (ต้องไปทางเปลี่ยนรหัสผ่านที่ถามรหัสปัจจุบัน) · แก้อีเมลได้", await oe.locator("#owPass").count() === 0 && (await oe.locator("#sheetBody .acct-owner").innerText()).includes("เปลี่ยนรหัสผ่าน") && (await oe.inputValue("#owEmail")) === "owner@example.com");
+  check("เจ้าของเข้าด้วยอีเมล: หน้าบัญชีเจ้าของไม่มีช่องตั้งรหัส (ต้องไปทางเปลี่ยนรหัสผ่านที่ถามรหัสปัจจุบัน) · แก้อีเมลได้", await oe.locator("#owPass").count() === 0 && (await oe.locator("#sheetBody .acct-owner:not(.acct-master)").innerText()).includes("เปลี่ยนรหัสผ่าน") && (await oe.inputValue("#owEmail")) === "owner@example.com");
   await oe.fill("#owEmail", "owner.new@example.com"); await oe.locator('#sheetBody [data-act="owner-save"]').click(); await oe.waitForTimeout(600);
   check("เจ้าของเข้าด้วยอีเมล: เปลี่ยนอีเมลแล้วยังอยู่ในระบบ", ownerRowT.email === "owner.new@example.com" && (await oe.evaluate(() => reload())) === "ok");
   // ใส่อีเมลมาด้วยแต่ใช้รหัสเจ้าของเดิม → เข้าได้เหมือนเว้นช่องอีเมล
@@ -1481,6 +1489,27 @@ const server = http.createServer((req, res) => {
   await ol.fill("#owPass", "recovered-pass-2"); await ol.fill("#owPass2", "recovered-pass-2");
   await ol.locator('#sheetBody [data-act="owner-save"]').click(); await ol.waitForTimeout(600);
   check("ลืมรหัส: เข้าด้วยรหัสเจ้าของเดิมแล้วตั้งรหัสใหม่ได้ · เครื่องที่เข้าด้วยรหัสเก่าต้องเข้าใหม่", ownerRowT.password === "recovered-pass-2" && (await oe.evaluate(() => reload())) === "auth");
+  // เปลี่ยนรหัสเจ้าของ (รหัสหลัก) ในหลังบ้าน: รหัสเดิมใช้ไม่ได้ทันที · เครื่องที่เข้าด้วยรหัสเดิมไม่หลุด (เปลี่ยนกุญแจให้เอง)
+  await ol.waitForSelector("#sheetBody #mpNew");
+  const mstTxt = await ol.locator("#sheetBody").innerText();
+  check("รหัสเจ้าของ: หน้าบัญชีทีมงานมีส่วนเปลี่ยนรหัสเจ้าของ พร้อมคำอธิบายว่ารหัสเดิมจะใช้ไม่ได้", mstTxt.includes("รหัสเจ้าของใหม่") && mstTxt.includes("รหัสเดิมใช้ไม่ได้ทันที") && mstTxt.includes("ตอนนี้ใช้รหัสที่ตั้งมาจากระบบ") && (await ol.getAttribute("#mpNew", "type")) === "password");
+  const mst0 = ACC.calls.length;
+  await ol.fill("#mpNew", "short"); await ol.fill("#mpNew2", "short"); await ol.locator('#sheetBody [data-act="master-save"]').click(); await ol.waitForTimeout(250);
+  const mstE1 = await ol.locator("#toast").innerText();
+  await ol.fill("#mpNew", "my-new-owner-1"); await ol.fill("#mpNew2", "my-new-owner-2"); await ol.locator('#sheetBody [data-act="master-save"]').click(); await ol.waitForTimeout(250);
+  check("รหัสเจ้าของ: สั้นเกิน / สองช่องไม่ตรงกัน → บอกเหตุผล ไม่ส่งไปเซิร์ฟเวอร์", mstE1.includes("อย่างน้อย 8 ตัว") && (await ol.locator("#toast").innerText()).includes("ไม่ตรงกัน") && !ACC.calls.slice(mst0).some((c) => c.action === "masterset"));
+  await ol.fill("#mpNew", "staffpass"); await ol.fill("#mpNew2", "staffpass"); await ol.locator('#sheetBody [data-act="master-save"]').click(); await ol.waitForTimeout(400);
+  check("รหัสเจ้าของ: ตั้งเหมือนรหัสของพนักงานไม่ได้", (await ol.locator("#toast").innerText()).includes("ห้ามตั้งเหมือนรหัสของพนักงาน") && ACC.master === "");
+  await ol.fill("#mpNew", "my-new-owner-1"); await ol.fill("#mpNew2", "my-new-owner-1"); await ol.locator('#sheetBody [data-act="master-save"]').click(); await ol.waitForTimeout(700);
+  check("รหัสเจ้าของ: เปลี่ยนแล้วเครื่องนี้ยังอยู่ในระบบด้วยรหัสใหม่ และหน้าจอบอกว่าใช้รหัสที่ตั้งในหน้านี้", ACC.master === "my-new-owner-1" && (await ol.evaluate(() => reload())) === "ok" && await ol.evaluate(() => localStorage.getItem("hoh-admin-key") === "my-new-owner-1") && (await ol.locator("#sheetBody").innerText()).includes("ตอนนี้ใช้รหัสที่ตั้งในหน้านี้") && (await ol.inputValue("#mpNew")) === "");
+  const oldKey = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH" })).newPage();
+  await oldKey.goto("http://127.0.0.1:8899/admin/"); await oldKey.waitForSelector("#passInput", { state: "visible" });
+  await oldKey.fill("#passInput", "x"); await oldKey.click("#loginBtn"); await oldKey.waitForTimeout(500);
+  const oldKeyDenied = await oldKey.locator("#appView:visible").count() === 0;
+  await oldKey.fill("#passInput", "my-new-owner-1"); await oldKey.click("#loginBtn"); await oldKey.waitForSelector("#appView", { state: "visible" });
+  check("รหัสเจ้าของ: รหัสเดิมเข้าไม่ได้อีก · รหัสใหม่เข้าได้และเป็นเจ้าของ", oldKeyDenied && await oldKey.evaluate(() => role() === "admin"));
+  await oldKey.close();
+  ACC.master = "";
   check("ไม่มี JavaScript error ในบัญชีเจ้าของ", oeErr.length === 0 && owErr.length === 0);
   if (oeErr.length || owErr.length) console.log(oeErr.concat(owErr).join("\n"));
   ACC.users = []; ACC.sessions = {};

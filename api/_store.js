@@ -403,6 +403,13 @@ function createStore(query, opts) {
       const r = await query("SELECT value FROM site_settings WHERE key = $1", [str(key)]);
       return r.rows[0] ? str(r.rows[0].value) : "";
     },
+    // ค่าลับ (เช่น hash ของรหัสเจ้าของ): บันทึกว่ามีการเปลี่ยน แต่ไม่เขียนค่าลงประวัติ
+    async setSecretSetting(key, value, actor, action) {
+      await ensureSchema();
+      await query("INSERT INTO site_settings (key, value, description) VALUES ($1, $2, '') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [str(key), str(value)]);
+      await audit(actor || "admin", str(action) || "userset", str(key), { changed: true });
+      return { ok: true };
+    },
     async setSetting(key, value, actor) {
       await ensureSchema();
       await query("INSERT INTO site_settings (key, value, description) VALUES ($1, $2, '') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [str(key), str(value)]);

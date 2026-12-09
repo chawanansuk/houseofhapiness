@@ -95,7 +95,50 @@ function verifyPassword(pw, user) {
   const got = hashPassword(pw, (user && user.pass_salt) || "no-such-user");
   return Boolean(user && user.pass_hash) && safeEqual(got, user.pass_hash);
 }
-function forgetSessions() { sessionCache.clear(); sharedOff = { at: 0, value: false }; }
+function forgetSessions() { sessionCache.clear(); sharedOff = { at: 0, value: false }; master = { at: 0, value: null, loaded: false }; keyCache.clear(); }
+
+/* ───────── รหัสเจ้าของ (รหัสหลัก) ที่เจ้าของเปลี่ยนเองในหลังบ้าน ─────────
+   ค่าเริ่มต้นคือ ADMIN_PASSWORD ใน Vercel · เมื่อเจ้าของตั้งรหัสใหม่ในหลังบ้าน ระบบเก็บ scrypt + salt ไว้ในฐานข้อมูล
+   แล้วใช้ตัวนั้นแทน — ค่าใน Vercel ตัวเดิมใช้เข้าไม่ได้อีก (เช่น รหัสที่เคยถูกส่งต่อทางแชท)
+   ทางกลับเมื่อลืมทุกอย่าง: เปลี่ยน ADMIN_PASSWORD ใน Vercel เป็นค่าใหม่ → รหัสที่ตั้งในหลังบ้านถูกยกเลิกเอง (ผูกกับค่าใน Vercel ตอนที่ตั้ง) */
+const MASTER_KEY = "_owner_master";
+let master = { at: 0, value: null, loaded: false };
+const keyCache = new Map();            // sha256(key) → { at, ok, salt } — ไม่ต้องคิด scrypt ทุกคำขอ
+
+// คืน { salt, hash } เมื่อมีรหัสที่ตั้งในหลังบ้านและยังผูกกับ ADMIN_PASSWORD ปัจจุบัน · null = ไม่มี · undefined = อ่านไม่ได้และยังไม่เคยรู้ค่า
+async function masterOverride(adminPass) {
+  const { dbEnabled, getStore } = require("./_store.js");
+  if (!dbEnabled()) return null;
+  if (Date.now() - master.at < SESSION_CACHE_MS) return master.value;
+  try {
+    const raw = await getStore().getSetting(MASTER_KEY);
+    let v = null;
+    if (raw) { try { const j = JSON.parse(raw); if (j && j.salt && j.hash && j.env === hashToken(adminPass)) v = { salt: String(j.salt), hash: String(j.hash) }; } catch (e) { v = null; } }
+    master = { at: Date.now(), value: v, loaded: true };
+  } catch (e) {
+    if (!master.loaded) return undefined;
+  }
+  return master.value;
+}
+
+// รหัสนี้คือรหัสเจ้าของหรือไม่ — true / false / undefined (ตรวจไม่ได้ชั่วคราว: ห้ามถือว่าใช่ และห้ามถอยไปใช้ค่าใน Vercel ที่อาจถูกยกเลิกแล้ว)
+async function isOwnerPassword(key, adminPass) {
+  if (!key || !adminPass) return false;
+  const ov = await masterOverride(adminPass);
+  if (ov === undefined) return undefined;
+  if (!ov) return safeEqual(key, adminPass);
+  const h = hashToken(key), c = keyCache.get(h);
+  if (c && c.salt === ov.salt && Date.now() - c.at < SESSION_CACHE_MS) return c.ok;
+  const ok = safeEqual(hashPassword(key, ov.salt), ov.hash);
+  if (keyCache.size > 2000) keyCache.clear();
+  keyCache.set(h, { at: Date.now(), ok, salt: ov.salt });
+  return ok;
+}
+// ค่าที่จะเก็บลงฐานข้อมูลเมื่อเจ้าของตั้งรหัสใหม่
+function masterRecord(password, adminPass) {
+  const salt = newSalt();
+  return JSON.stringify({ salt, hash: hashPassword(password, salt), env: hashToken(adminPass) });
+}
 
 // คืน ผู้ใช้ | null (โทเค็นใช้ไม่ได้) | undefined (ฐานข้อมูลตอบไม่ได้ — ห้ามถือว่าโทเค็นผิด ไม่งั้นพนักงานทั้งร้านหลุดออกเมื่อฐานข้อมูลสะดุด)
 async function sessionUser(token) {
@@ -151,7 +194,13 @@ async function resolveRole(req) {
 
   let role = null;
   if (demoMode) role = safeEqual(key, DEMO_KEY) ? "admin" : safeEqual(key, DEMO_STAFF_KEY) ? "staff" : null;
-  else role = safeEqual(key, adminPass) ? "admin" : (staffPass && safeEqual(key, staffPass)) ? "staff" : null;
+  else {
+    const isStaffKey = Boolean(staffPass) && safeEqual(key, staffPass);
+    const own = await isOwnerPassword(key, adminPass);
+    // ตรวจรหัสเจ้าของไม่ได้ชั่วคราว (ฐานข้อมูลสะดุดตอนอินสแตนซ์เพิ่งเริ่ม): รหัสพนักงานยังเข้าได้ตามปกติ นอกนั้นตอบ 503 ไม่ใช่ 401
+    if (own === undefined && !isStaffKey) return { role: null, demoMode, blocked: false, unavailable: true };
+    role = own ? "admin" : isStaffKey ? "staff" : null;
+  }
   // เจ้าของปิดรหัสรวมแล้ว (ทุกคนมีบัญชีของตัวเอง) → รหัสรวมใช้เข้าไม่ได้อีก
   if (role === "staff" && !demoMode && await sharedStaffOff()) role = null;
 
@@ -167,4 +216,4 @@ async function resolveRole(req) {
 function __reset() { fails.clear(); forgetSessions(); }
 
 module.exports = { resolveRole, safeEqual, DEMO_KEY, DEMO_STAFF_KEY, MAX_FAILS, IP_MAX_FAILS, __reset,
-  ROLES, SESSION_ROLES, sharedStaffOff, SHARED_OFF_KEY, SESSION_PREFIX, hashToken, hashPassword, newSalt, newToken, tempPassword, verifyPassword, forgetSessions, loginGuard };
+  ROLES, SESSION_ROLES, sharedStaffOff, SHARED_OFF_KEY, MASTER_KEY, isOwnerPassword, masterRecord, SESSION_PREFIX, hashToken, hashPassword, newSalt, newToken, tempPassword, verifyPassword, forgetSessions, loginGuard };

@@ -357,6 +357,57 @@ const d = (off) => new Date(Date.now() + off * 86400000).toISOString().slice(0, 
     const ownLogs = JSON.stringify((await db.query("SELECT fields FROM audit_log WHERE action = 'ownerset'")).rows);
     assert.ok(!["owner-pass-1", "owner-pass-2", "recovered-pass-3", "sneaky-pass-1"].some((p) => ownLogs.includes(p)), "ประวัติต้องไม่มีรหัสผ่านของเจ้าของ");
     authLib.__reset();
+
+    // ── เปลี่ยนรหัสเจ้าของ (รหัสหลัก) ในหลังบ้าน: ค่าเดิมใน Vercel ใช้ไม่ได้อีก · เปลี่ยนค่าใน Vercel = ทางกลับเมื่อลืม ──
+    r = await post(admin, { action: "users" }); assert.equal(r.body.masterChanged, false);
+    r = await post(staff, { action: "masterset", password: "new-master-1" }); assert.equal(r.code, 403, "พนักงานเปลี่ยนรหัสเจ้าของไม่ได้");
+    r = await post({}, { action: "masterset", password: "new-master-1" }); assert.equal(r.code, 401);
+    r = await post(admin, { action: "masterset", password: "short" }); assert.equal(r.code, 400); assert.equal(r.body.error, "password-too-short");
+    r = await post(admin, { action: "masterset", password: "test-staff" }); assert.equal(r.code, 400, "รหัสพนักงานยาว 10 ตัวก็ต้องถูกปฏิเสธ"); assert.equal(r.body.error, "same-as-staff");
+    r = await post(admin, { action: "masterset", password: "new-master-1" });
+    assert.equal(r.code, 200); assert.equal(r.body.rekey, true, "เครื่องที่เข้าด้วยรหัสเดิมต้องเปลี่ยนกุญแจ");
+    const admin2 = { "x-admin-key": "new-master-1" };
+    r = await call(data, { headers: admin }); assert.equal(r.code, 401, "รหัสเจ้าของเดิม (ค่าใน Vercel) ต้องใช้ไม่ได้อีก");
+    r = await call(data, { headers: admin2 }); assert.equal(r.code, 200); assert.equal(r.body.role, "admin");
+    r = await call(update, { method: "POST", headers: admin2, body: { action: "expadd", date: d(0), amount: "5", category: "ทดสอบ" } }); assert.equal(r.code, 200);
+    r = await call(migrate, { headers: admin }); assert.equal(r.code, 401, "เครื่องมือย้ายข้อมูลก็ต้องไม่รับรหัสเดิม");
+    r = await call(data, { headers: staff }); assert.equal(r.code, 200, "รหัสพนักงานไม่กระทบ"); assert.equal(r.body.role, "staff");
+    authLib.__reset();
+    r = await post({}, { action: "login", email: "owner2@example.com", password: "test-admin" }); assert.equal(r.code, 401, "ใส่อีเมลพร้อมรหัสเจ้าของเดิมก็เข้าไม่ได้");
+    authLib.__reset();
+    r = await post({}, { action: "login", email: "owner2@example.com", password: "new-master-1" }); assert.deepEqual(r.body, { ok: true, legacy: true, role: "admin" });
+    r = await post(admin2, { action: "users" }); assert.equal(r.body.masterChanged, true);
+    // เจ้าของที่เข้าด้วยอีเมลเปลี่ยนรหัสเจ้าของได้โดยไม่ต้องรู้ตัวเดิม (กรณีลืม) และเครื่องตัวเองไม่ต้องเปลี่ยนกุญแจ
+    r = await post({}, { action: "login", email: "owner2@example.com", password: "recovered-pass-3" });
+    const own2 = { "x-admin-key": r.body.token };
+    r = await post(own2, { action: "masterset", password: "new-master-2" }); assert.equal(r.code, 200); assert.equal(r.body.rekey, false);
+    r = await call(data, { headers: admin2 }); assert.equal(r.code, 401, "รหัสเจ้าของตัวก่อนหน้าใช้ไม่ได้ทันที");
+    r = await call(data, { headers: { "x-admin-key": "new-master-2" } }); assert.equal(r.code, 200);
+    r = await call(data, { headers: own2 }); assert.equal(r.code, 200, "บัญชีอีเมลของเจ้าของไม่กระทบ");
+    // ฐานข้อมูลเก็บ hash ไม่ใช่รหัส และประวัติไม่มีทั้งรหัสและ hash
+    const rec = (await db.query("SELECT value FROM site_settings WHERE key = '_owner_master'")).rows[0].value;
+    assert.ok(!rec.includes("new-master-2") && JSON.parse(rec).hash.length === 64, "เก็บเป็น scrypt ไม่ใช่รหัส");
+    const mLogs = JSON.stringify((await db.query("SELECT fields FROM audit_log WHERE action = 'ownerpass'")).rows);
+    assert.ok(mLogs.includes("changed") && !mLogs.includes("new-master") && !mLogs.includes(JSON.parse(rec).hash), "ประวัติต้องไม่มีรหัสหรือ hash");
+    r = await call(site, {}); assert.ok(!JSON.stringify(r.body).includes("_owner_master"), "hash ของรหัสเจ้าของต้องไม่หลุดไปที่ /api/site");
+    // ฐานข้อมูลสะดุดตอนอินสแตนซ์เพิ่งเริ่ม: ห้ามถอยไปรับรหัสเดิมใน Vercel · รหัสพนักงานยังเข้าได้
+    authLib.__reset();
+    const realS = store.getStore();
+    store.__setStore({ ...realS, getSetting: async () => { throw new Error("connection terminated"); } });
+    r = await call(data, { headers: admin }); assert.equal(r.code, 503, "ตรวจรหัสเจ้าของไม่ได้ ต้องไม่รับรหัสเดิม และไม่ตอบ 401");
+    r = await call(data, { headers: { "x-admin-key": "new-master-2" } }); assert.equal(r.code, 503);
+    r = await call(data, { headers: staff }); assert.equal(r.code, 200, "รหัสพนักงานยังใช้ได้ระหว่างฐานข้อมูลสะดุด");
+    store.__setStore(realS); authLib.__reset();
+    // ทางกลับเมื่อลืมทุกอย่าง: เปลี่ยน ADMIN_PASSWORD ใน Vercel → รหัสที่ตั้งในหลังบ้านถูกยกเลิกเอง
+    process.env.ADMIN_PASSWORD = "vercel-reset-9";
+    authLib.__reset();
+    r = await call(data, { headers: { "x-admin-key": "vercel-reset-9" } }); assert.equal(r.code, 200, "ค่าใหม่ใน Vercel ต้องเข้าได้");
+    r = await call(data, { headers: { "x-admin-key": "new-master-2" } }); assert.equal(r.code, 401, "รหัสที่ตั้งในหลังบ้านถูกยกเลิกเมื่อค่าใน Vercel เปลี่ยน");
+    r = await post({ "x-admin-key": "vercel-reset-9" }, { action: "users" }); assert.equal(r.body.masterChanged, false);
+    process.env.ADMIN_PASSWORD = "test-admin";
+    await db.query("DELETE FROM site_settings WHERE key = '_owner_master'");
+    authLib.__reset();
+    r = await call(data, { headers: admin }); assert.equal(r.code, 200, "คืนค่าเดิมให้เทสต์ถัดไป");
   }
 
   // 12) ชีตช้า/ค้าง ต้องไม่หน่วง /api/data (ซิงก์ทำเบื้องหลัง)
