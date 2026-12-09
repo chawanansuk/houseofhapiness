@@ -1221,3 +1221,14 @@ body.hk-mode #view-today .grid-2{margin-top:0!important}
 .hk-add:hover{background:var(--surface-2);color:var(--ink)}
 .hk-add:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
 .hk-add .ic{width:18px;height:18px}
+/* แจ้งห้อง: ตอนรอแตะยืนยัน ข้อความต้องไม่ล้นปุ่ม */
+.hk-clean button{height:auto;min-height:52px;padding:4px 2px}
+#g-dirty .hk-clean button{height:auto;min-height:44px}
+.hk-clean button small{line-height:1.25;text-align:center}
+@media screen and (max-width:900px){
+  /* วันที่ไม่มีห้องเข้า-ออก: ตัวเลข 0 บอกอยู่แล้ว ไม่ต้องมีบรรทัดซ้ำ แถวเตี้ยลงเกือบครึ่ง */
+  .plan-day.nomove .plan-rooms{display:none}
+  .plan-day.nomove{padding-block:10px}
+  .plan-day.nomove .plan-nums b{font-size:17px}
+  .plan-day.nomove .plan-nums>div{padding:3px 4px}
+}

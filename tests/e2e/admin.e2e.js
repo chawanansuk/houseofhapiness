@@ -1400,7 +1400,7 @@ const server = http.createServer((req, res) => {
       lang: hkLang, w: document.documentElement.scrollWidth <= innerWidth,
     };
   });
-  check("แม่บ้าน: เข้าแล้วเป็นโหมดแม่บ้าน หัวข้อและป้ายเป็นอังกฤษตามเครื่อง ชื่อมุมจอบอกบทบาท", hk1.mode && hk1.title === "Rooms to clean today" && hk1.role === "Thunym · แม่บ้าน" && hk1.lang === "en" && hk1.w);
+  check("แม่บ้าน: เข้าแล้วเป็นโหมดแม่บ้าน หัวข้อและป้ายเป็นอังกฤษตามเครื่อง ชื่อมุมจอบอกบทบาท", hk1.mode && hk1.title === "Rooms to clean today" && hk1.role === "Thunym · Housekeeper" && hk1.lang === "en" && hk1.w);
   check("แม่บ้าน: แถบล่างเหลือ 3 ปุ่ม (ห้อง · แผนแม่บ้าน · เพิ่มเติม)", hk1.tabs === "today,plan,more" && hk1.tabTxt === "Rooms|Housekeeping|More");
   check("แม่บ้าน: หน้าแรกมีแต่การ์ดแม่บ้าน — ไม่มีตัวเลขสรุป คิวงาน รูมเซอร์วิส ช่องค้นหา หรือปุ่มจองใหม่", hk1.hkCard === 1 && hk1.tiles === 0 && hk1.queue === 0 && hk1.orders === 0 && hk1.search === 0 && hk1.add === 0);
   check("แม่บ้าน: เห็นห้อง 705 รอทำความสะอาด และป้ายแดงนับเฉพาะห้องที่ต้องทำ", hk1.hkRooms.includes("705") && hk1.hkN >= 1 && hk1.badge === String(hk1.hkN));
@@ -1423,6 +1423,12 @@ const server = http.createServer((req, res) => {
   check("แม่บ้าน: ไม่มีหัวการ์ดเดิม (ปุ่มภาษา · แผนล่วงหน้า) · ปุ่มแจ้งห้องเพิ่มอยู่ท้ายรายการ", !hkUi.head && hkUi.add && hkUi.flagHidden);
   await hp.locator("#hkList .hk-add").click(); await hp.waitForTimeout(200);
   check("แม่บ้าน: กดแจ้งห้องเพิ่ม → เห็นตารางเลขห้องให้แตะ", await hp.locator("#hkFlag .hk-clean button").first().isVisible());
+  // แตะครั้งแรก = รอยืนยัน: ข้อความต้องอยู่ในปุ่ม ไม่ล้นขอบ (เดิม "Tap again to confirm" ยาว 3 บรรทัดล้นปุ่มสูง 44px)
+  const u0 = updates.length;
+  await hp.locator("#hkFlag .hk-clean button").first().click(); await hp.waitForTimeout(200);
+  const armed = await hp.evaluate(() => { const b = document.querySelector("#hkFlag .hk-clean button[data-armed]"); if (!b) return null; const r = b.getBoundingClientRect(), s = b.querySelector("small").getBoundingClientRect(); return { txt: b.innerText.replace(/\s+/g, " "), fits: s.top >= r.top && s.bottom <= r.bottom && s.left >= r.left - 1 && s.right <= r.right + 1 }; });
+  check("แม่บ้าน: แจ้งห้อง แตะครั้งแรกยังไม่บันทึก ขึ้น Tap again และข้อความไม่ล้นปุ่ม", !!armed && /Tap again$/.test(armed.txt) && armed.fits && updates.length === u0);
+  await hp.waitForTimeout(3200);
   await hp.locator("#hkList .hk-add").click(); await hp.waitForTimeout(150);
   // ห้องที่แขกคนล่าสุดพัก 5 คืนขึ้นไป → มีป้ายตรวจละเอียดในรายการห้องที่ต้องทำ (4 คืนไม่ขึ้น)
   const hkDeep = await hp.evaluate(() => {
@@ -1446,8 +1452,9 @@ const server = http.createServer((req, res) => {
   const lFirst = hkLater.btns[0] || {}, lPlain = hkLater.btns.find((b) => b.no === hkLater.free[0]) || {};
   check("แม่บ้าน: ห้องออกวันนี้ที่ยังไม่เช็คเอาต์ แสดงเป็นรายการ · ห้องที่มีแขกใหม่เข้าวันเดียวกันขึ้นก่อนพร้อมป้าย Clean first", hkLater.label === "Checking out today · not checked out yet" && lFirst.no === hkLater.free[1] && lFirst.rush && /Clean first/.test(lFirst.txt) && lPlain.rush === false && !/Clean first/.test(lPlain.txt) && hkLater.btns.every((b) => b.h >= 44));
   await hp.locator("#hkList .hk-later button").first().click(); await hp.waitForTimeout(300);
-  const laterSheet = await hp.evaluate(() => ({ on: document.getElementById("sheet").classList.contains("on"), acts: [...document.querySelectorAll("#sheetBody [data-act], #sheetFoot [data-act]")].map((b) => b.dataset.act).join(",") }));
+  const laterSheet = await hp.evaluate(() => ({ on: document.getElementById("sheet").classList.contains("on"), sub: document.getElementById("sheetSub").innerText, title: document.getElementById("sheetTitle").innerText, acts: [...document.querySelectorAll("#sheetBody [data-act], #sheetFoot [data-act]")].map((b) => b.dataset.act).join(",") }));
   check("แม่บ้าน: แตะเลขห้องในรายการนั้น → เปิดแผ่นห้อง (แจ้งรอทำความสะอาด · บันทึกของห้อง) ไม่เปิดข้อมูลการจอง", laterSheet.on && laterSheet.acts === "clean-flag,save-room-note,close-sheet");
+  check("แม่บ้าน: แผ่นห้องของห้องนั้นบอกว่าออกวันนี้ มีแขกใหม่เข้าวันนี้ และเรียกเตียงแบบเดียวกับรายการ", /Checks out today/.test(laterSheet.sub) && /Guest arrives today/.test(laterSheet.sub) && /Double bed|Twin beds/.test(laterSheet.title));
   await hp.locator("#sheetClose").click(); await hp.waitForTimeout(200);
   await hp.evaluate((ids) => { for (const id of ids) { const i = BOOKINGS.findIndex((b) => b.id === id); if (i >= 0) BOOKINGS.splice(i, 1); } renderHK(); }, hkLater.ids);
   const hkBefore = await hp.locator("#hkList .hk-card").count();
@@ -1472,6 +1479,9 @@ const server = http.createServer((req, res) => {
   });
   check("แม่บ้าน: หน้าแผน คำอธิบายใต้หัวข้อสั้นไม่ถูกตัด · ด้านบนเหลือแค่ปุ่มช่วงวัน · ปุ่มคัดลอกย้ายไปท้ายหน้า", hkPlan.sub === "Check-outs and arrivals" && !hkPlan.cut && hkPlan.topCopy === 0 && hkPlan.range === 2 && hkPlan.botCopy === 1);
   check("แม่บ้าน: ป้ายเลขห้องในแต่ละกลุ่มกว้างเท่ากัน และหน้าไม่ล้นจอ", hkPlan.even && hkPlan.w);
+  const hkEmpty = await hp.evaluate(() => { const e = [...document.querySelectorAll("#planPage .plan-day.nomove")], f = [...document.querySelectorAll("#planPage .plan-day:not(.nomove)")];
+    return { n: e.length, hidden: e.every((d) => d.querySelector(".plan-rooms").getClientRects().length === 0), nums: e.every((d) => d.querySelector(".plan-nums").innerText.replace(/\s+/g, " ").startsWith("0 Out 0 In")), shorter: !e.length || !f.length || Math.max(...e.map((d) => d.offsetHeight)) < Math.min(...f.map((d) => d.offsetHeight)) }; });
+  check("แม่บ้าน: วันที่ไม่มีห้องเข้า-ออกเป็นแถวเตี้ย เหลือตัวเลข 0 ไม่มีบรรทัดซ้ำ", hkEmpty.hidden && hkEmpty.nums && hkEmpty.shorter);
   await hp.locator('#planPage [data-act="plan-copy"]').click(); await hp.waitForTimeout(300);
   check("แม่บ้าน: คัดลอกรายงานส่ง LINE ได้ และไม่มีชื่อแขก", (await hp.inputValue("#sumBox")).startsWith("Daily Report · ") && !/Okafor|Lee|Chao/.test(await hp.inputValue("#sumBox")));
   await hp.locator("#sheetClose").click(); await hp.waitForTimeout(200);
@@ -1485,6 +1495,13 @@ const server = http.createServer((req, res) => {
   // แม่บ้านที่ใช้มือถือภาษาไทย: หลังเข้าระบบต้องเป็นอังกฤษเลย (เจ้าของกำหนด) · เลือกไทยเองได้และเครื่องจำไว้ · พนักงานที่เข้าต่อในเครื่องเดียวกันยังเป็นไทย
   ACC.users.push({ id: ACC.nextId++, email: "saint@example.com", name: "Saint", role: "housekeeper", active: true, must_change: true, password: "tmp-saint-1" });
   DB.rooms.find((r) => r.room === "706").clean = "รอทำความสะอาด";
+  const hd = await (await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" })).newPage();
+  await hd.goto("http://127.0.0.1:8899/admin/"); await hd.waitForSelector("#emailInput", { state: "visible" });
+  await hd.fill("#emailInput", "thunym@example.com"); await hd.fill("#passInput", "hk-own-pass-9"); await hd.click("#loginBtn");
+  await hd.waitForSelector("#appView", { state: "visible" }); await hd.waitForTimeout(500);
+  const hdSide = await hd.evaluate(() => [...document.querySelectorAll(".sidebar .side-act")].filter((b) => b.getClientRects().length).map((b) => b.innerText.trim()).join("|") + " / " + document.querySelector(".sidebar .brand-sub").innerText + " / " + document.getElementById("userRole").innerText);
+  check("แม่บ้าน (จอคอม อังกฤษ): ป้ายแถบข้างด้านล่างเป็นอังกฤษ ไม่มีอักษรไทย", !/[\u0E00-\u0E7F]/.test(hdSide) && /Change password/.test(hdSide) && /Sign out/.test(hdSide) && /Housekeeper/.test(hdSide));
+  await hd.context().close();
   const ht = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH", hasTouch: true })).newPage();
   const htErr = []; ht.on("pageerror", (e) => htErr.push(String(e)));
   await ht.goto("http://127.0.0.1:8899/admin/"); await ht.waitForSelector("#emailInput", { state: "visible" });
