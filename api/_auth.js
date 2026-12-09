@@ -8,6 +8,8 @@
  * - หน่วงเมื่อใส่ผิด และบล็อกชั่วคราวเมื่อผิดซ้ำจาก IP เดียวกัน (ในหน่วยความจำของอินสแตนซ์นั้น —
  *   Vercel มีหลายอินสแตนซ์ จึงเป็นแค่กำแพงชั้นแรก ไม่ใช่ตัวจำกัดที่แน่นอน แต่ทำให้การเดารหัสช้าลงมาก)
  * - ยังไม่ตั้ง ADMIN_PASSWORD = โหมดตัวอย่าง (demo1234 / staff1234) เหมือนเดิม
+ * - บัญชีพนักงานรายคน (ธ.ค. 2569): header เดียวกันรับ "โทเค็นเซสชัน" (ขึ้นต้น s_) ที่ได้จาก /api/auth ด้วย
+ *   เจ้าของยังเข้าด้วย ADMIN_PASSWORD · รหัสรวมของพนักงาน (STAFF_PASSWORD) ยังใช้ได้จนกว่าเจ้าของจะปิดในเมนูทีมงาน
  */
 const crypto = require("crypto");
 
@@ -67,9 +69,66 @@ function noteFail(ip, dev) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/* ───────── บัญชีรายคน: รหัสผ่าน + เซสชัน ───────── */
+const SESSION_PREFIX = "s_";
+const SESSION_CACHE_MS = 30 * 1000;   // จำผลตรวจเซสชันไว้ครู่หนึ่ง — ไม่ต้องถามฐานข้อมูลทุกคำขอ (ปิดบัญชีมีผลภายในครึ่งนาที)
+const SHARED_OFF_KEY = "_shared_staff_off";
+const ROLES = ["staff", "housekeeper"];
+const sessionCache = new Map();        // sha256(token) → { at, user }
+let sharedOff = { at: 0, value: false };
+
+const hashToken = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
+// scrypt + salt รายคน: ฐานข้อมูลหลุดก็ย้อนเป็นรหัสผ่านไม่ได้ และรหัสเดียวกันของสองคนได้ค่าไม่เหมือนกัน
+const hashPassword = (pw, salt) => crypto.scryptSync(String(pw), String(salt), 32).toString("hex");
+const newSalt = () => crypto.randomBytes(16).toString("hex");
+const newToken = () => SESSION_PREFIX + crypto.randomBytes(24).toString("base64url");
+// รหัสชั่วคราวที่เจ้าของส่งให้พนักงาน: ไม่มีตัวที่อ่านสับสน (0/o, 1/l/i) พิมพ์บนมือถือง่าย
+function tempPassword() {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+  const pick = (n) => Array.from(crypto.randomBytes(n), (b) => abc[b % abc.length]).join("");
+  return pick(4) + "-" + pick(4);
+}
+function verifyPassword(pw, user) {
+  // ไม่มีผู้ใช้ก็ยังคำนวณ เพื่อให้เวลาตอบของ "ไม่มีอีเมลนี้" กับ "รหัสผิด" เท่ากัน
+  const got = hashPassword(pw, (user && user.pass_salt) || "no-such-user");
+  return Boolean(user && user.pass_hash) && safeEqual(got, user.pass_hash);
+}
+function forgetSessions() { sessionCache.clear(); sharedOff = { at: 0, value: false }; }
+
+// คืน ผู้ใช้ | null (โทเค็นใช้ไม่ได้) | undefined (ฐานข้อมูลตอบไม่ได้ — ห้ามถือว่าโทเค็นผิด ไม่งั้นพนักงานทั้งร้านหลุดออกเมื่อฐานข้อมูลสะดุด)
+async function sessionUser(token) {
+  const { dbEnabled, getStore } = require("./_store.js");
+  if (!dbEnabled()) return null;
+  const h = hashToken(token), c = sessionCache.get(h);
+  if (c && Date.now() - c.at < SESSION_CACHE_MS) return c.user;
+  let user;
+  try { user = await getStore().sessionUser(h); }
+  catch (e) { return undefined; }
+  if (sessionCache.size > 2000) sessionCache.clear();
+  sessionCache.set(h, { at: Date.now(), user });
+  return user;
+}
+
+// เจ้าของปิดรหัสรวมของพนักงานแล้วหรือยัง (ค่าเริ่มต้น = ยังใช้ได้) · อ่านไม่ได้ให้ใช้ค่าที่รู้ล่าสุด
+async function sharedStaffOff() {
+  const { dbEnabled, getStore } = require("./_store.js");
+  if (!dbEnabled()) return false;
+  if (Date.now() - sharedOff.at < SESSION_CACHE_MS) return sharedOff.value;
+  try { sharedOff = { at: Date.now(), value: (await getStore().getSetting(SHARED_OFF_KEY)) === "1" }; }
+  catch (e) { /* ใช้ค่าล่าสุด */ }
+  return sharedOff.value;
+}
+
+// ใช้กับ /api/auth ตอนล็อกอินด้วยอีเมล: ตัวนับการเดาผิดชุดเดียวกับรหัสรวม
+function loginGuard(req) {
+  const ip = clientIp(req), dev = deviceKey(req, ip);
+  return { blocked: isBlocked(ip, dev), fail: async () => { noteFail(ip, dev); await sleep(FAIL_DELAY_MS); return isBlocked(ip, dev); } };
+}
+
 /**
- * คืน { role: "admin"|"staff"|null, demoMode, blocked }
- * ถ้า role เป็น null ผู้เรียกควรตอบ 401 (หรือ 429 เมื่อ blocked)
+ * คืน { role: "admin"|"staff"|"housekeeper"|null, demoMode, blocked, unavailable, user }
+ * - user = { id, email, name, role, must_change } เมื่อเข้าด้วยบัญชีรายคน (ไม่มีเมื่อใช้รหัสเจ้าของ/รหัสรวม)
+ * - role เป็น null: ตอบ 429 เมื่อ blocked · 503 เมื่อ unavailable (ตรวจเซสชันไม่ได้ชั่วคราว) · นอกนั้น 401
  */
 async function resolveRole(req) {
   const adminPass = (process.env.ADMIN_PASSWORD || "").trim();
@@ -79,9 +138,20 @@ async function resolveRole(req) {
   const ip = clientIp(req), dev = deviceKey(req, ip);
   if (isBlocked(ip, dev)) return { role: null, demoMode, blocked: true };
 
+  // โทเค็นเซสชันของบัญชีรายคน — สุ่ม 192 บิต เดาไม่ได้ จึงไม่นับเป็นการเดารหัส
+  // (ไม่งั้นเครื่องที่โทเค็นหมดอายุจะถูกบล็อกจนล็อกอินใหม่ไม่ได้)
+  if (!demoMode && key.indexOf(SESSION_PREFIX) === 0) {
+    const user = await sessionUser(key);
+    if (user === undefined) return { role: null, demoMode, blocked: false, unavailable: true };
+    if (!user || ROLES.indexOf(user.role) < 0) return { role: null, demoMode, blocked: false };
+    return { role: user.role, demoMode, blocked: false, user };
+  }
+
   let role = null;
   if (demoMode) role = safeEqual(key, DEMO_KEY) ? "admin" : safeEqual(key, DEMO_STAFF_KEY) ? "staff" : null;
   else role = safeEqual(key, adminPass) ? "admin" : (staffPass && safeEqual(key, staffPass)) ? "staff" : null;
+  // เจ้าของปิดรหัสรวมแล้ว (ทุกคนมีบัญชีของตัวเอง) → รหัสรวมใช้เข้าไม่ได้อีก
+  if (role === "staff" && !demoMode && await sharedStaffOff()) role = null;
 
   if (!role) {
     if (key) noteFail(ip, dev); // ไม่มี header เลย (หน้า login เพิ่งเปิด) ไม่นับเป็นการเดา
@@ -92,6 +162,7 @@ async function resolveRole(req) {
   return { role, demoMode, blocked: false };
 }
 
-function __reset() { fails.clear(); }
+function __reset() { fails.clear(); forgetSessions(); }
 
-module.exports = { resolveRole, safeEqual, DEMO_KEY, DEMO_STAFF_KEY, MAX_FAILS, IP_MAX_FAILS, __reset };
+module.exports = { resolveRole, safeEqual, DEMO_KEY, DEMO_STAFF_KEY, MAX_FAILS, IP_MAX_FAILS, __reset,
+  ROLES, SHARED_OFF_KEY, SESSION_PREFIX, hashToken, hashPassword, newSalt, newToken, tempPassword, verifyPassword, forgetSessions, loginGuard };

@@ -1099,3 +1099,24 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
 .dup-after{font-size:12.5px;color:var(--ink-2);line-height:1.5}
 .dup-after b{color:var(--ink)}
 .dup-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+
+/* ── บัญชีทีมงาน: เข้าด้วยอีเมล · ตั้งรหัสใหม่ · จัดการบัญชี (ธ.ค. 2569) ── */
+.login-card .login-f input{height:44px;border-radius:10px;font-size:var(--fs-md)}
+.login-card .login-f .help{line-height:1.5}
+#pwView .login-card .sub{line-height:1.6;margin-top:4px}
+.acct-list{display:flex;flex-direction:column;gap:10px}
+.acct{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--surface)}
+.acct.off{background:var(--surface-2,var(--bg));}
+.acct.off .acct-h b{color:var(--ink-3)}
+.acct-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.acct-h b{font-size:var(--fs-md);min-width:0;overflow-wrap:anywhere}
+.acct-m{font-size:var(--fs-sm);color:var(--ink-2);margin-top:3px;line-height:1.6;overflow-wrap:anywhere}
+.acct-a{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.acct-a .btn{min-height:40px}
+.acct-t{margin:20px 0 10px;font-size:var(--fs-md)}
+.acct-temp{margin-bottom:14px;line-height:1.6}
+.acct-temp textarea{font-family:var(--mono);font-size:13px;line-height:1.6;height:auto;padding:10px 12px}
+.acct-shared{margin-top:20px;line-height:1.6}
+.team-people td:first-child{overflow-wrap:anywhere}
+
+.acct-temp .btn{text-decoration:none}

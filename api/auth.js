@@ -1,0 +1,127 @@
+/**
+ * บัญชีพนักงานรายคน — POST /api/auth  { action, ... }
+ *
+ * ไม่ต้องล็อกอินก่อน:
+ *   login     { email, password }            → { ok, token, role, name, must_change }
+ * ต้องล็อกอิน (header x-admin-key = โทเค็น หรือรหัสเจ้าของ):
+ *   logout                                    → ลบเซสชันของเครื่องนี้
+ *   password  { current, password }           → ตั้งรหัสใหม่ของตัวเอง (บัญชีรายคนเท่านั้น)
+ * เจ้าของเท่านั้น:
+ *   users                                     → รายชื่อบัญชี + สถานะรหัสรวม
+ *   useradd   { name, email, role }           → สร้างบัญชี คืนรหัสชั่วคราว "ครั้งเดียว"
+ *   userset   { id, fields:{name,role,active} }
+ *   userreset { id }                          → ออกรหัสชั่วคราวใหม่ คืน "ครั้งเดียว"
+ *   userdel   { id }
+ *   sharedstaff { off: true|false }           → ปิด/เปิดรหัสรวมของพนักงาน (STAFF_PASSWORD)
+ *
+ * รหัสผ่านไม่ถูกเขียนลง log และไม่ถูกเก็บแบบอ่านกลับได้ · รหัสชั่วคราวส่งกลับให้เจ้าของครั้งเดียวตอนสร้าง/รีเซ็ต
+ */
+const { dbEnabled, getStore } = require("./_store.js");
+const A = require("./_auth.js");
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const str = (v) => String(v == null ? "" : v).trim();
+const MIN_PASSWORD = 8;
+
+module.exports = async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") return res.status(405).json({ ok: false, error: "method-not-allowed" });
+  const b = (req.body && typeof req.body === "object") ? req.body : {};
+  const action = str(b.action);
+  const demoMode = !(process.env.ADMIN_PASSWORD || "").trim();
+  if (demoMode || !dbEnabled()) return res.status(503).json({ ok: false, error: "accounts-need-database" });
+  const st = getStore();
+  const fail = (code, error) => res.status(code).json({ ok: false, error });
+
+  try {
+    if (action === "login") {
+      const guard = A.loginGuard(req);
+      if (guard.blocked) return fail(429, "too-many-attempts");
+      const email = str(b.email).toLowerCase(), password = String(b.password == null ? "" : b.password);
+      if (!email || !password) return fail(400, "missing-fields");
+      const user = await st.userByEmail(email);
+      // ไม่บอกว่าผิดที่อีเมลหรือรหัส และบัญชีที่ถูกปิดได้คำตอบเดียวกัน
+      if (!A.verifyPassword(password, user) || !user.active || A.ROLES.indexOf(user.role) < 0) {
+        const blocked = await guard.fail();
+        return fail(blocked ? 429 : 401, blocked ? "too-many-attempts" : "bad-credentials");
+      }
+      const token = A.newToken();
+      await st.createSession(user.id, A.hashToken(token));
+      return res.status(200).json({ ok: true, token, role: user.role, name: user.name, must_change: !!user.must_change });
+    }
+
+    const auth = await A.resolveRole(req);
+    if (!auth.role) {
+      if (auth.blocked) return fail(429, "too-many-attempts");
+      if (auth.unavailable) return fail(503, "db-unavailable");
+      return fail(401, "unauthorized");
+    }
+    const key = String((req.headers && req.headers["x-admin-key"]) || "");
+    const actor = { role: auth.role, who: auth.user ? (auth.user.name || auth.user.email) : "" };
+
+    if (action === "logout") {
+      if (auth.user) { await st.deleteSession(A.hashToken(key)); A.forgetSessions(); }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (action === "password") {
+      if (!auth.user) return fail(400, "no-personal-account");
+      const next = String(b.password == null ? "" : b.password);
+      if (next.length < MIN_PASSWORD || next.length > 200) return fail(400, "password-too-short");
+      const user = await st.userById(auth.user.id);
+      if (!A.verifyPassword(String(b.current == null ? "" : b.current), user)) {
+        const guard = A.loginGuard(req); const blocked = await guard.fail();
+        return fail(blocked ? 429 : 401, blocked ? "too-many-attempts" : "bad-credentials");
+      }
+      if (A.verifyPassword(next, user)) return fail(400, "password-same");
+      const salt = A.newSalt();
+      await st.setUserPassword(user.id, A.hashPassword(next, salt), salt, false, A.hashToken(key), actor);
+      A.forgetSessions();
+      return res.status(200).json({ ok: true });
+    }
+
+    if (auth.role !== "admin") return fail(403, "owner-only");
+
+    if (action === "users") {
+      return res.status(200).json({ ok: true, users: await st.listUsers(), sharedStaff: { configured: Boolean((process.env.STAFF_PASSWORD || "").trim()), off: (await st.getSetting(A.SHARED_OFF_KEY)) === "1" } });
+    }
+    if (action === "useradd") {
+      const email = str(b.email).toLowerCase(), name = str(b.name).slice(0, 60), role = str(b.role) || "staff";
+      if (!name || !EMAIL_RE.test(email) || email.length > 120) return fail(400, "bad-email-or-name");
+      if (A.ROLES.indexOf(role) < 0) return fail(400, "bad-role");
+      const temp = A.tempPassword(), salt = A.newSalt();
+      const out = await st.addUser({ email, name, role, pass_hash: A.hashPassword(temp, salt), pass_salt: salt }, actor);
+      if (!out.ok) return fail(409, out.error);
+      return res.status(200).json({ ok: true, id: out.id, email, tempPassword: temp });
+    }
+    if (action === "userset") {
+      const f = (b.fields && typeof b.fields === "object") ? b.fields : {}, fields = {};
+      if ("name" in f) { fields.name = str(f.name).slice(0, 60); if (!fields.name) return fail(400, "bad-email-or-name"); }
+      if ("role" in f) { fields.role = str(f.role); if (A.ROLES.indexOf(fields.role) < 0) return fail(400, "bad-role"); }
+      if ("active" in f) fields.active = !!f.active;
+      const out = await st.updateUser(b.id, fields, actor);
+      A.forgetSessions();
+      return out.ok ? res.status(200).json({ ok: true }) : fail(404, out.error);
+    }
+    if (action === "userreset") {
+      const temp = A.tempPassword(), salt = A.newSalt();
+      const out = await st.setUserPassword(b.id, A.hashPassword(temp, salt), salt, true, "", actor);
+      A.forgetSessions();
+      return out.ok ? res.status(200).json({ ok: true, tempPassword: temp }) : fail(404, out.error);
+    }
+    if (action === "userdel") {
+      const out = await st.deleteUser(b.id, actor);
+      A.forgetSessions();
+      return out.ok ? res.status(200).json({ ok: true }) : fail(404, out.error);
+    }
+    if (action === "sharedstaff") {
+      await st.setSetting(A.SHARED_OFF_KEY, b.off ? "1" : "", actor);
+      A.forgetSessions();
+      return res.status(200).json({ ok: true, off: !!b.off });
+    }
+    return fail(400, "unknown-action");
+  } catch (e) {
+    console.error(JSON.stringify({ event: "auth_failed", action, reason: String((e && e.message) || e).slice(0, 160) }));
+    return fail(503, "db-unavailable");
+  }
+};

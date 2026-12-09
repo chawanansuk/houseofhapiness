@@ -134,11 +134,11 @@ function createStore(query, opts) {
     return schemaReady;
   };
   const createSchema = async () => {
-    // ทางลัด 1 คำสั่ง: ถ้าตารางสุดท้ายในไฟล์ (audit_log) มีแล้ว = สร้างครบแล้ว ข้ามทั้งชุด
+    // ทางลัด 1 คำสั่ง: ถ้าตารางสุดท้ายในไฟล์ (staff_sessions) มีแล้ว = สร้างครบแล้ว ข้ามทั้งชุด
     // (ไม่งั้นทุกอินสแตนซ์ใหม่ต้องยิง CREATE/seed ~16 ครั้ง ครั้งละหนึ่งรอบวิ่งไป-กลับฐานข้อมูล)
     // ⚠ เพิ่มตารางใหม่ใน schema.sql ต้องมาแก้ชื่อตารางที่เช็คตรงนี้ด้วย
     try {
-      const have = await query("SELECT to_regclass('public.audit_log') AS t");
+      const have = await query("SELECT to_regclass('public.staff_sessions') AS t");
       if (have.rows[0] && have.rows[0].t) return;
     } catch (_) { /* เช็คไม่ได้ก็สร้างตามปกติ */ }
     // ตัดบรรทัดคอมเมนต์ก่อน แล้วแยกทีละคำสั่ง (ให้ error ชี้จุดได้)
@@ -149,8 +149,14 @@ function createStore(query, opts) {
     for (const [k, v, d] of SITE_DEFAULTS) await query("INSERT INTO site_settings (key, value, description) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING", [k, v, d]);
   };
 
-  const audit = (actor, action, target, fields) =>
-    query("INSERT INTO audit_log (actor, action, target, fields) VALUES ($1, $2, $3, $4)", [str(actor), str(action), str(target), fields ? JSON.stringify(fields) : null]).catch(() => {});
+  // actor = บทบาท ("admin" / "staff" / "housekeeper" / "web" / "script") หรือ { role, who } เมื่อรู้ว่าใครเป็นคนกด (บัญชีรายคน)
+  const audit = (actor, action, target, fields) => {
+    const obj = actor && typeof actor === "object";
+    return query("INSERT INTO audit_log (actor, who, action, target, fields) VALUES ($1, $2, $3, $4, $5)", [str(obj ? actor.role : actor), str(obj ? actor.who : ""), str(action), str(target), fields ? JSON.stringify(fields) : null]).catch(() => {});
+  };
+  const isoAt = (v) => (v instanceof Date ? v.toISOString() : (v ? String(v) : ""));
+  const userRow = (u) => u && ({ id: u.id, email: u.email, name: u.name, role: u.role, active: !!u.active, must_change: !!u.must_change, created_at: isoAt(u.created_at), last_login: isoAt(u.last_login) });
+  const SESSION_DAYS = 30;
 
   const pick = (cols, row) => cols.map((c) => str(row[c]));
 
@@ -250,15 +256,15 @@ function createStore(query, opts) {
     // ประวัติการแก้ล่าสุด (ใครทำอะไรกับรายการไหน) — หน้า /admin ใช้แสดงในแผงการจอง
     async listAudit(limit = 400) {
       await ensureSchema();
-      const r = await query("SELECT at, actor, action, target, fields FROM audit_log ORDER BY id DESC LIMIT $1", [Math.max(1, Math.min(2000, Number(limit) || 400))]);
-      return r.rows.map((x) => ({ at: x.at instanceof Date ? x.at.toISOString() : String(x.at || ""), actor: x.actor, action: x.action, target: x.target, fields: typeof x.fields === "string" ? (() => { try { return JSON.parse(x.fields); } catch { return null; } })() : x.fields }));
+      const r = await query("SELECT at, actor, who, action, target, fields FROM audit_log ORDER BY id DESC LIMIT $1", [Math.max(1, Math.min(2000, Number(limit) || 400))]);
+      return r.rows.map((x) => ({ at: x.at instanceof Date ? x.at.toISOString() : String(x.at || ""), actor: x.actor, who: x.who || "", action: x.action, target: x.target, fields: typeof x.fields === "string" ? (() => { try { return JSON.parse(x.fields); } catch { return null; } })() : x.fields }));
     },
 
     // สรุปการใช้งานของทีม (เจ้าของ/พนักงาน) รายวัน แยกประเภทงาน — ไม่มีข้อมูลแขก มีแค่จำนวนครั้ง
     async teamActivity(days = 30) {
       await ensureSchema();
       const d = Math.max(1, Math.min(120, Number(days) || 30));
-      const r = await query(`SELECT to_char(at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS day, actor,
+      const r = await query(`SELECT to_char(at AT TIME ZONE 'Asia/Bangkok', 'YYYY-MM-DD') AS day, actor, who,
           CASE
             WHEN action = 'roomclean' THEN 'clean'
             WHEN action = 'orderupdate' THEN 'order'
@@ -271,11 +277,107 @@ function createStore(query, opts) {
             WHEN action = 'update' AND (fields ? 'paid' OR fields ? 'pay_status') THEN 'pay'
             ELSE 'edit' END AS kind,
           count(*)::int AS n, max(at) AS last
-        FROM audit_log WHERE actor IN ('staff', 'admin') AND at > now() - make_interval(days => $1::int)
-        GROUP BY 1, 2, 3 ORDER BY 1`, [d]);
+        FROM audit_log WHERE actor IN ('staff', 'admin', 'housekeeper') AND action NOT LIKE 'user%' AND at > now() - make_interval(days => $1::int)
+        GROUP BY 1, 2, 3, 4 ORDER BY 1`, [d]);
       const since = await query("SELECT min(at) AS first FROM audit_log");
       const iso = (v) => (v instanceof Date ? v.toISOString() : (v ? String(v) : ""));
-      return { days: d, since: iso(since.rows[0] && since.rows[0].first), rows: r.rows.map((x) => ({ day: x.day, actor: x.actor, kind: x.kind, n: x.n, last: iso(x.last) })) };
+      return { days: d, since: iso(since.rows[0] && since.rows[0].first), rows: r.rows.map((x) => ({ day: x.day, actor: x.actor, who: x.who || "", kind: x.kind, n: x.n, last: iso(x.last) })) };
+    },
+
+    /* ── บัญชีพนักงานรายคน ── */
+    async listUsers() {
+      await ensureSchema();
+      const r = await query("SELECT id, email, name, role, active, must_change, created_at, last_login FROM staff_users ORDER BY active DESC, lower(name), id");
+      return r.rows.map(userRow);
+    },
+    // คืนแถวเต็มรวม hash/salt — ใช้ตรวจรหัสผ่านฝั่งเซิร์ฟเวอร์เท่านั้น ห้ามส่งออกไปที่หน้าเว็บ
+    async userByEmail(email) {
+      await ensureSchema();
+      const r = await query("SELECT * FROM staff_users WHERE email = $1", [str(email).toLowerCase()]);
+      return r.rows[0] || null;
+    },
+    async userById(id) {
+      await ensureSchema();
+      const r = await query("SELECT * FROM staff_users WHERE id = $1", [Number(id) || 0]);
+      return r.rows[0] || null;
+    },
+    async addUser(u, actor) {
+      await ensureSchema();
+      const email = str(u.email).toLowerCase();
+      const dup = await query("SELECT 1 FROM staff_users WHERE email = $1", [email]);
+      if (dup.rows.length) return { ok: false, error: "email-exists" };
+      const r = await query("INSERT INTO staff_users (email, name, role, pass_hash, pass_salt, must_change, active) VALUES ($1, $2, $3, $4, $5, true, true) RETURNING id",
+        [email, str(u.name), str(u.role), str(u.pass_hash), str(u.pass_salt)]);
+      await audit(actor || "admin", "useradd", email, { name: str(u.name), role: str(u.role) });
+      return { ok: true, id: r.rows[0].id };
+    },
+    async updateUser(id, fields, actor) {
+      await ensureSchema();
+      const cur = await query("SELECT email FROM staff_users WHERE id = $1", [Number(id) || 0]);
+      if (!cur.rows.length) return { ok: false, error: "not-found" };
+      const sets = [], vals = [Number(id)], done = {};
+      for (const k of ["name", "role", "active"]) {
+        if (!(k in (fields || {}))) continue;
+        vals.push(k === "active" ? !!fields[k] : str(fields[k]));
+        sets.push(`${k} = $${vals.length}`); done[k] = fields[k];
+      }
+      if (!sets.length) return { ok: true, changed: 0 };
+      await query(`UPDATE staff_users SET ${sets.join(", ")} WHERE id = $1`, vals);
+      // ปิดบัญชี หรือเปลี่ยนบทบาท → เซสชันเดิมใช้ต่อไม่ได้ ต้องเข้าใหม่
+      if (done.active === false || "role" in done) await query("DELETE FROM staff_sessions WHERE user_id = $1", [Number(id)]);
+      await audit(actor || "admin", "userset", cur.rows[0].email, done);
+      return { ok: true, changed: 1 };
+    },
+    // keepTokenHash = เซสชันของเครื่องที่กำลังเปลี่ยนรหัสอยู่ (ไม่เตะตัวเองออก) · เครื่องอื่นของคนนี้หลุดทั้งหมด
+    async setUserPassword(id, passHash, passSalt, mustChange, keepTokenHash, actor) {
+      await ensureSchema();
+      const r = await query("UPDATE staff_users SET pass_hash = $2, pass_salt = $3, must_change = $4 WHERE id = $1 RETURNING email", [Number(id) || 0, str(passHash), str(passSalt), !!mustChange]);
+      if (!r.rows.length) return { ok: false, error: "not-found" };
+      await query("DELETE FROM staff_sessions WHERE user_id = $1 AND token_hash <> $2", [Number(id), str(keepTokenHash)]);
+      await audit(actor || "admin", mustChange ? "userreset" : "userpass", r.rows[0].email, null);
+      return { ok: true };
+    },
+    async deleteUser(id, actor) {
+      await ensureSchema();
+      const r = await query("DELETE FROM staff_users WHERE id = $1 RETURNING email", [Number(id) || 0]);
+      if (!r.rows.length) return { ok: false, error: "not-found" };
+      await audit(actor || "admin", "userdel", r.rows[0].email, null);
+      return { ok: true };
+    },
+    async createSession(userId, tokenHash) {
+      await ensureSchema();
+      await query("DELETE FROM staff_sessions WHERE expires_at < now()");
+      await query(`INSERT INTO staff_sessions (token_hash, user_id, expires_at) VALUES ($1, $2, now() + make_interval(days => ${SESSION_DAYS}))`, [str(tokenHash), Number(userId)]);
+      await query("UPDATE staff_users SET last_login = now() WHERE id = $1", [Number(userId)]);
+      return { ok: true };
+    },
+    // คืนผู้ใช้ของเซสชันที่ยังไม่หมดอายุและบัญชียังเปิดอยู่ · ใกล้หมดอายุ (เหลือไม่ถึงครึ่ง) → ต่ออายุให้ คนที่ใช้ทุกวันไม่ต้องเข้าใหม่
+    async sessionUser(tokenHash) {
+      await ensureSchema();
+      const r = await query(`SELECT u.id, u.email, u.name, u.role, u.must_change, (s.expires_at < now() + make_interval(days => ${Math.floor(SESSION_DAYS / 2)})) AS renew
+        FROM staff_sessions s JOIN staff_users u ON u.id = s.user_id
+        WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, [str(tokenHash)]);
+      const u = r.rows[0];
+      if (!u) return null;
+      if (u.renew) await query(`UPDATE staff_sessions SET expires_at = now() + make_interval(days => ${SESSION_DAYS}) WHERE token_hash = $1`, [str(tokenHash)]).catch(() => {});
+      return { id: u.id, email: u.email, name: u.name, role: u.role, must_change: !!u.must_change };
+    },
+    async deleteSession(tokenHash) {
+      await ensureSchema();
+      await query("DELETE FROM staff_sessions WHERE token_hash = $1", [str(tokenHash)]);
+      return { ok: true };
+    },
+    // ค่าตั้งค่าภายในของระบบ (คีย์ขึ้นต้นด้วย _ ไม่ถูกส่งออกทาง /api/site)
+    async getSetting(key) {
+      await ensureSchema();
+      const r = await query("SELECT value FROM site_settings WHERE key = $1", [str(key)]);
+      return r.rows[0] ? str(r.rows[0].value) : "";
+    },
+    async setSetting(key, value, actor) {
+      await ensureSchema();
+      await query("INSERT INTO site_settings (key, value, description) VALUES ($1, $2, '') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value", [str(key), str(value)]);
+      await audit(actor || "admin", "userset", str(key), { value: str(value) });
+      return { ok: true };
     },
 
     async addBooking(row, actor) {

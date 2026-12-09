@@ -16,11 +16,14 @@ module.exports = async (req, res) => {
     return res.status(405).json({ ok: false, error: "method-not-allowed" });
   }
 
-  const { role, demoMode, blocked } = await resolveRole(req);
+  const { role, demoMode, blocked, unavailable, user } = await resolveRole(req);
   if (!role) {
     if (blocked) return res.status(429).json({ ok: false, error: "too-many-attempts", demo: demoMode });
+    if (unavailable) return res.status(503).json({ ok: false, saved: false, error: "db-unavailable" });
     return res.status(401).json({ ok: false, error: "unauthorized", demo: demoMode });
   }
+  // ผู้กด: บทบาท + ชื่อ (เมื่อเข้าด้วยบัญชีของตัวเอง) — เก็บลงประวัติการแก้ไข
+  const actor = { role, who: user ? (user.name || user.email) : "" };
 
   const b = (req.body && typeof req.body === "object") ? req.body : {};
   const action = String(b.action || "");
@@ -28,7 +31,11 @@ module.exports = async (req, res) => {
     return res.status(400).json({ ok: false, error: "unknown-action" });
   }
 
-  if (role === "staff") {
+  // แม่บ้าน: เปลี่ยนได้อย่างเดียวคือสถานะความสะอาดของห้อง
+  if (role === "housekeeper" && action !== "roomclean") {
+    return res.status(403).json({ ok: false, error: "staff-not-allowed" });
+  }
+  if (role !== "admin") {
     if (action === "expadd" || action === "expdel") {
       return res.status(403).json({ ok: false, error: "staff-not-allowed" });
     }
@@ -57,13 +64,13 @@ module.exports = async (req, res) => {
         // รวมรายการซ้ำ: ยอดเงินของรายการที่ถูกยกเลิกตามเข้ามาเอง (ค่าที่เจ้าของส่งมาเองยังชนะ · ของพนักงานถูกตัดไปแล้วข้างบน)
         let fields = (b.fields && typeof b.fields === "object") ? b.fields : {};
         if (b.merge_from && typeof st.mergeMoney === "function") fields = { ...(await st.mergeMoney(b.id, b.merge_from)), ...fields };
-        out = await st.updateBooking(b.id, fields, role);
+        out = await st.updateBooking(b.id, fields, actor);
       }
-      else if (action === "roomclean") out = await st.setRoomClean(b.room, b.clean, b.note, role);
-      else if (action === "add") out = { ok: true, id: await st.addBooking({ ...b, source: b.source || "เว็บไซต์ (จองตรง)" }, role) };
-      else if (action === "expadd") out = (!b.amount || !b.date) ? { ok: false, error: "missing-fields" } : { ok: true, id: await st.addExpense(b, role) };
-      else if (action === "expdel") out = await st.deleteExpense(b.id, role);
-      else if (action === "orderupdate") out = await st.updateOrder(b.id, b.fields || {}, role);
+      else if (action === "roomclean") out = await st.setRoomClean(b.room, b.clean, b.note, actor);
+      else if (action === "add") out = { ok: true, id: await st.addBooking({ ...b, source: b.source || "เว็บไซต์ (จองตรง)" }, actor) };
+      else if (action === "expadd") out = (!b.amount || !b.date) ? { ok: false, error: "missing-fields" } : { ok: true, id: await st.addExpense(b, actor) };
+      else if (action === "expdel") out = await st.deleteExpense(b.id, actor);
+      else if (action === "orderupdate") out = await st.updateOrder(b.id, b.fields || {}, actor);
       // ห้องชนกับการจองอื่น → 409 พร้อมบอกว่าชนกับใคร (ฝั่งหลังบ้านแสดงข้อความให้ผู้ใช้)
       if (out && out.error === "room-taken") return res.status(409).json({ ok: false, saved: false, error: "room-taken", conflict: out.conflict || null });
       if (!out || out.ok !== true) return res.status(502).json({ ok: false, saved: false, error: (out && out.error) || "update-storage-failed" });

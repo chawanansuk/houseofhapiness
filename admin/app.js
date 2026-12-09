@@ -44,6 +44,7 @@ const ICONS = {
   checkCircle:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>',
   arrow:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
   login:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5M15 12H3"/></svg>',
+  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
   users:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 7 0 0 1 14 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M22 20a7 7 0 0 0-5-6.7"/></svg>',
   phone:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6.2 6.2l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg>',
   moon2:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>',
@@ -442,7 +443,11 @@ const state = {
   expMonth: null, hkFlag: false, archiveDays: 30, planDays: 7,
 };
 const role = () => (DATA && DATA.role) || 'admin';
-const isStaff = () => role() === 'staff';
+// "ไม่ใช่เจ้าของ" — พนักงานและแม่บ้านไม่เห็นเรื่องเงินและเครื่องมือของเจ้าของเหมือนกัน
+const isStaff = () => role() !== 'admin';
+// บัญชีรายคนที่ล็อกอินอยู่ (null เมื่อเข้าด้วยรหัสเจ้าของหรือรหัสรวม)
+const me = () => (DATA && DATA.me) || null;
+const ROLE_LABEL = { admin:'เจ้าของ', staff:'เจ้าหน้าที่', housekeeper:'แม่บ้าน' };
 
 /* ---------- toast & sheet ---------- */
 let toastT;
@@ -602,6 +607,7 @@ function renderNav(){
   paintHkLabels();
   document.body.classList.toggle('staff-mode', isStaff());
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hide', isStaff()));
+  document.querySelectorAll('.me-only').forEach(el => el.classList.toggle('hide', !me()));
   // ป้ายแดงของ "วันนี้" = งานที่ทำจบได้วันนี้ ไม่รวม "รอเติมข้อมูล" (มีป้ายของตัวเองที่แท็บรายการจอง)
   // เดิมรวมกัน ป้ายเลยค้างที่ 30 กว่าทุกวันจนไม่มีใครมอง
   const tasks = q.arrivals.length + q.departures.length + q.pending.length + q.dirty.length + q.overdue.length + q.late.length;
@@ -616,8 +622,9 @@ function renderNav(){
   const nav = $('navOrdCnt'); if(nav) nav.classList.toggle('late', late && !!todo.length);
   const ob = $('tabOrdB'); if(ob){ ob.textContent = todo.length; ob.classList.toggle('hide', !todo.length); ob.classList.toggle('warn', !late); }
   const cb = $('tabBookB'); if(cb){ const n = q.pending.length + q.needsInfoRecent.length; cb.textContent = n; cb.classList.toggle('hide', !n); }
-  $('userRole').textContent = isStaff() ? 'เจ้าหน้าที่' : 'เจ้าของ · เห็นทุกเมนู';
-  $('userAvatar').textContent = isStaff() ? 'S' : 'H';
+  // บัญชีรายคน: แสดงชื่อคนที่เข้าอยู่ จะได้รู้ว่าเครื่องนี้เป็นของใคร
+  $('userRole').textContent = me() ? `${me().name || me().email} · ${ROLE_LABEL[role()] || 'เจ้าหน้าที่'}` : isStaff() ? 'เจ้าหน้าที่' : 'เจ้าของ · เห็นทุกเมนู';
+  $('userAvatar').textContent = me() ? String(me().name || me().email || 'S').trim().charAt(0).toUpperCase() : isStaff() ? 'S' : 'H';
   const dark = document.documentElement.dataset.theme==='dark';
   $('themeLbl').textContent = dark ? 'สว่าง' : 'มืด';
   $('themeBtn').querySelector('.ic').innerHTML = ICONS[dark?'sun':'moon'];
@@ -1207,7 +1214,9 @@ function renderAssignBar(){ const bar = $('assignBar'); const b = state.assign &
 
 /* ---------- sheets ---------- */
 /* ประวัติการแก้จาก audit_log (เจ้าของเท่านั้น) — แปลงเป็นประโยคอ่านง่าย */
-const ACTOR_LABEL = { admin:'เจ้าของ', staff:'พนักงาน', web:'แขก (เว็บ)', script:'ระบบ (อีเมล/ชีต)' };
+const ACTOR_LABEL = { admin:'เจ้าของ', staff:'พนักงาน', housekeeper:'แม่บ้าน', web:'แขก (เว็บ)', script:'ระบบ (อีเมล/ชีต)' };
+// ประวัติที่มาจากบัญชีรายคนมีชื่อคนกด — แสดงชื่อแทนคำว่า "พนักงาน"
+const actorName = a => a.who ? a.who : (ACTOR_LABEL[a.actor] || a.actor || '—');
 function auditLine(a){
   const f = a.fields || {}; const parts = [];
   if (a.action === 'add') parts.push('สร้างรายการ' + (f.source ? ` · ${f.source}` : ''));
@@ -1244,7 +1253,7 @@ function openBooking(id){
   if(k==='cancel') log.push(`<div><b>ยกเลิก</b><div class="t">${esc(noteWithoutReq(b))}</div></div>`);
   // ประวัติจริงจากฐานข้อมูล (ใครแก้อะไรเมื่อไหร่) — มีเฉพาะเจ้าของและเมื่อใช้ฐานข้อมูล
   const hist = auditFor(b.id);
-  if (hist.length) log.push(`<div><b>ประวัติการแก้</b>${hist.map(a => `<div class="t">${esc(fmtAt(a.at))} · ${esc(ACTOR_LABEL[a.actor] || a.actor || '—')} · ${esc(auditLine(a))}</div>`).join('')}</div>`);
+  if (hist.length) log.push(`<div><b>ประวัติการแก้</b>${hist.map(a => `<div class="t">${esc(fmtAt(a.at))} · ${esc(actorName(a))} · ${esc(auditLine(a))}</div>`).join('')}</div>`);
   const req = guestReqOf(b), nt = noteWithoutReq(b);
   openSheet({
     title: esc(displayName(b)),
@@ -1597,7 +1606,7 @@ function openMore(){
   const todo = ordersTodo().length, late = ordersTodo().some(orderLate);
   const freeN = sellableRooms() - Math.min(sellableRooms(), occupiedOn(TODAY));
   const items = [['orders','รูมเซอร์วิส','bell', todo ? `<span class="mm-b${late ? ' late' : ''}">${todo}</span>` : ''],['rooms','ผังห้อง','grid', `<span class="mm-n">${freeN} ว่าง</span>`],['calendar','ปฏิทิน','calendar','']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet','']]);
-  openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button><button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button>${isStaff() ? '' : `<button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
+  openSheet({ title:'เพิ่มเติม', body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button><button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button>${isStaff() ? '' : `<button class="item" data-act="accounts">${ic('users')}บัญชีทีมงาน</button><button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}${me() ? `<button class="item" data-act="change-pw">${ic('lock')}เปลี่ยนรหัสผ่าน</button>` : ''}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
 }
 
 /* ---------- ภาษาของงานแม่บ้าน (ไทย / English) — จำไว้ในเครื่องนี้ ใช้กับหน้าแผนแม่บ้านและการ์ดแม่บ้าน ---------- */
@@ -1931,6 +1940,93 @@ async function doDupMergeAll(){
   openDups();
 }
 
+/* ---------- บัญชีทีมงาน (เจ้าของเท่านั้น): พนักงานแต่ละคนเข้าด้วยอีเมลและรหัสของตัวเอง ----------
+   ทำไม: รหัสรวมตัวเดียวทั้งร้าน ทำให้ไม่รู้ว่าใครกด และคนลาออกต้องเปลี่ยนรหัสแล้วแจ้งทุกคนใหม่
+   รหัสชั่วคราวแสดงครั้งเดียวตอนสร้าง/รีเซ็ต — ระบบไม่เก็บรหัสแบบอ่านกลับได้ จึงดูย้อนหลังไม่ได้ */
+const ACCT_ROLES = [['staff', 'เจ้าหน้าที่', 'ทุกเมนูยกเว้นการเงิน']];
+let ACCT = null, ACCT_TEMP = null;
+async function openAccounts(){
+  if (isStaff()) return;
+  // รหัสชั่วคราวแสดงครั้งเดียว: เปิดหน้านี้ใหม่ต้องไม่เห็นรหัสของรอบก่อน
+  ACCT_TEMP = null;
+  openSheet({ title:'บัญชีทีมงาน', sub:'<span class="faint">กำลังโหลด…</span>', body:'<div class="q-empty" style="padding:0">กำลังโหลดรายชื่อ…</div>' });
+  const r = await apiAuth({ action: 'users' });
+  if (!r.ok) { openSheet({ title:'บัญชีทีมงาน', sub:'', body:`<div class="notebox2">${esc(authErr(r))}</div>` }); return; }
+  ACCT = r.j; renderAccounts();
+}
+function acctMessage(t){
+  return `เข้าหลังบ้าน House of Happiness\nลิงก์: ${location.origin}/admin/\nอีเมล: ${t.email}\nรหัสชั่วคราว: ${t.password}\nเข้าครั้งแรกระบบจะให้ตั้งรหัสใหม่ของตัวเอง`;
+}
+function renderAccounts(){
+  const users = (ACCT && ACCT.users) || [], sh = (ACCT && ACCT.sharedStaff) || {};
+  const row = u => {
+    const state = !u.active ? ['ปิดอยู่', 'off'] : u.must_change ? ['ยังไม่ได้ตั้งรหัสของตัวเอง', 'wait'] : ['ใช้งานอยู่', 'on'];
+    return `<div class="acct ${u.active ? '' : 'off'}" data-id="${u.id}">
+      <div class="acct-h"><b>${esc(u.name)}</b><span class="pill plain ${state[1] === 'on' ? 'occ' : state[1] === 'wait' ? 'pend' : ''}">${state[0]}</span></div>
+      <div class="acct-m">${esc(u.email)} · ${ROLE_LABEL[u.role] || esc(u.role)} · ${u.last_login ? 'เข้าล่าสุด ' + esc(fmtAt(u.last_login)) : 'ยังไม่เคยเข้า'}</div>
+      <div class="acct-a"><button class="btn sm" data-act="acct-reset" data-id="${u.id}">ออกรหัสใหม่</button><button class="btn sm" data-act="acct-toggle" data-id="${u.id}" data-on="${u.active ? 1 : 0}">${u.active ? 'ปิดบัญชี' : 'เปิดบัญชี'}</button>${u.active ? '' : `<button class="btn sm ghost danger" data-act="acct-del" data-id="${u.id}">ลบ</button>`}</div>
+    </div>`;
+  };
+  const temp = ACCT_TEMP ? `<div class="notebox2 acct-temp" role="status"><b>รหัสชั่วคราวของ ${esc(ACCT_TEMP.name)}</b> แสดงครั้งเดียว ปิดหน้านี้แล้วดูย้อนหลังไม่ได้
+      <div class="f" style="margin-top:8px"><label for="acctMsg" class="sr-only">ข้อความส่งให้พนักงาน</label><textarea id="acctMsg" rows="5" readonly>${esc(acctMessage(ACCT_TEMP))}</textarea></div>
+      <button class="btn sm primary" data-act="acct-copy" style="margin-top:8px">${ic('copy')}คัดลอกข้อความ</button></div>` : '';
+  const shared = !sh.configured ? '' : `<div class="acct-shared notebox2 plain"><b>รหัสรวมของพนักงาน: ${sh.off ? 'ปิดแล้ว' : 'ยังใช้ได้'}</b><br>
+      ${sh.off ? 'ตอนนี้พนักงานเข้าได้ด้วยบัญชีของตัวเองเท่านั้น' : 'ทุกคนที่รู้รหัสรวมยังเข้าได้ และระบบไม่รู้ว่าใครกด เมื่อทุกคนมีบัญชีของตัวเองแล้วควรปิด'}
+      <div style="margin-top:8px"><button class="btn sm" data-act="acct-shared" data-off="${sh.off ? 0 : 1}" ${!sh.off && !users.some(u => u.active && !u.must_change) ? 'disabled title="ต้องมีอย่างน้อย 1 บัญชีที่ตั้งรหัสแล้ว"' : ''}>${sh.off ? 'เปิดรหัสรวมคืน' : 'ปิดรหัสรวม'}</button></div>
+      ${!sh.off && !users.some(u => u.active && !u.must_change) ? '<div class="faint" style="font-size:12px;margin-top:6px">ปิดได้เมื่อมีอย่างน้อย 1 คนเข้าด้วยบัญชีของตัวเองและตั้งรหัสแล้ว</div>' : ''}</div>`;
+  openSheet({ title:'บัญชีทีมงาน', sub:`<span class="faint">${users.length ? `${users.filter(u => u.active).length} บัญชีที่เปิดอยู่` : 'ยังไม่มีบัญชี'}</span>`,
+    body:`${temp}
+      <div class="acct-list">${users.length ? users.map(row).join('') : '<div class="q-empty" style="padding:0">ยังไม่มีบัญชีพนักงาน เพิ่มคนแรกด้านล่าง</div>'}</div>
+      <h3 class="acct-t">เพิ่มพนักงาน</h3>
+      <div class="f-stack">
+        <div class="f"><label for="acName">ชื่อที่ใช้เรียก</label><input id="acName" maxlength="60" autocomplete="off"></div>
+        <div class="f"><label for="acEmail">อีเมล</label><input id="acEmail" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off"></div>
+        ${ACCT_ROLES.length > 1 ? `<div class="f"><label for="acRole">บทบาท</label><select id="acRole">${ACCT_ROLES.map(([v, l, d]) => `<option value="${v}">${l} · ${d}</option>`).join('')}</select></div>` : ''}
+        <button class="btn primary" data-act="acct-add">สร้างบัญชีและออกรหัสชั่วคราว</button>
+        <p class="faint" style="font-size:12px;margin:0">ระบบไม่ส่งอีเมลให้พนักงาน คุณคัดลอกรหัสชั่วคราวไปส่งเองทาง LINE · พนักงานเข้าครั้งแรกแล้วต้องตั้งรหัสใหม่</p>
+      </div>
+      ${shared}` });
+}
+async function addAccount(){
+  const name = $('acName').value.trim(), email = $('acEmail').value.trim().toLowerCase(), role = $('acRole') ? $('acRole').value : ACCT_ROLES[0][0];
+  if (!name) { toast('ใส่ชื่อก่อน', true); $('acName').focus(); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) { toast('อีเมลไม่ถูกต้อง', true); $('acEmail').focus(); return; }
+  const r = await apiAuth({ action: 'useradd', name, email, role });
+  if (!r.ok) { toast(authErr(r), true); return; }
+  ACCT_TEMP = { name, email, password: r.j.tempPassword };
+  await refreshAccounts(`สร้างบัญชีของ ${name} แล้ว`);
+}
+async function refreshAccounts(msg, warn){
+  const r = await apiAuth({ action: 'users' });
+  if (r.ok) ACCT = r.j;
+  renderAccounts();
+  if (msg) toast(msg, warn);
+}
+async function setAccount(id, fields){
+  const r = await apiAuth({ action: 'userset', id, fields });
+  if (!r.ok) { toast(authErr(r), true); return; }
+  ACCT_TEMP = null;
+  await refreshAccounts('active' in fields ? (fields.active ? 'เปิดบัญชีแล้ว' : 'ปิดบัญชีแล้ว — เครื่องของคนนี้จะหลุดออกภายในครึ่งนาที') : 'บันทึกแล้ว');
+}
+async function resetAccount(id){
+  const u = ((ACCT && ACCT.users) || []).find(x => x.id === id);
+  const r = await apiAuth({ action: 'userreset', id });
+  if (!r.ok) { toast(authErr(r), true); renderAccounts(); return; }
+  ACCT_TEMP = { name: u ? u.name : '', email: u ? u.email : '', password: r.j.tempPassword };
+  await refreshAccounts('ออกรหัสชั่วคราวใหม่แล้ว — รหัสเดิมใช้ไม่ได้');
+}
+async function deleteAccount(id){
+  const r = await apiAuth({ action: 'userdel', id });
+  if (!r.ok) { toast(authErr(r), true); renderAccounts(); return; }
+  ACCT_TEMP = null;
+  await refreshAccounts('ลบบัญชีแล้ว');
+}
+async function setSharedStaff(off){
+  const r = await apiAuth({ action: 'sharedstaff', off });
+  if (!r.ok) { toast(authErr(r), true); renderAccounts(); return; }
+  await refreshAccounts(off ? 'ปิดรหัสรวมแล้ว — คนที่เข้าด้วยรหัสรวมจะหลุดออกภายในครึ่งนาที' : 'เปิดรหัสรวมคืนแล้ว');
+}
+
 /* ---------- การใช้งานของทีม (เจ้าของเท่านั้น) — นับจากการกดบันทึกใน audit_log ไม่นับการเปิดดู ---------- */
 const TEAM_KIND = { checkin:'เช็คอิน', checkout:'เช็คเอาต์', assign:'จัด/ย้ายห้อง', clean:'แม่บ้าน', order:'รูมเซอร์วิส', add:'จองใหม่', noshow:'ไม่มา', pay:'รับเงิน', expense:'รายจ่าย', edit:'แก้ข้อมูล' };
 function teamStats(){
@@ -1938,11 +2034,12 @@ function teamStats(){
   if (isStaff() || !a || !Array.isArray(a.rows)) return null;
   const rows = a.rows, sum = f => rows.filter(f).reduce((n,x) => n + (Number(x.n)||0), 0);
   const from7 = addDays(TODAY, -6), from14 = addDays(TODAY, -13);
-  const staffRows = rows.filter(x => x.actor === 'staff');
+  // พนักงาน = ทุกคนที่ไม่ใช่เจ้าของ (รวมแม่บ้าน)
+  const staffRows = rows.filter(x => x.actor !== 'admin');
   return {
     a, rows,
-    staff7: sum(x => x.actor === 'staff' && x.day >= from7),
-    staff30: sum(x => x.actor === 'staff'),
+    staff7: sum(x => x.actor !== 'admin' && x.day >= from7),
+    staff30: sum(x => x.actor !== 'admin'),
     owner30: sum(x => x.actor === 'admin'),
     staffLast: staffRows.map(x => x.last).filter(Boolean).sort().pop() || '',
     staffDays14: new Set(staffRows.filter(x => x.day >= from14).map(x => x.day)).size,
@@ -1959,7 +2056,8 @@ function openTeam(){
   const t = teamStats();
   if (!t) { toast('ยังไม่มีข้อมูลการใช้งาน (ต้องใช้ฐานข้อมูล และเข้าด้วยรหัสเจ้าของ)', true); return; }
   const byDay = {};
-  t.rows.forEach(x => { const d = byDay[x.day] || (byDay[x.day] = { staff:0, admin:0, kinds:{} }); d[x.actor] = (d[x.actor]||0) + x.n; if (x.actor === 'staff') d.kinds[x.kind] = (d.kinds[x.kind]||0) + x.n; });
+  const side = x => x.actor === 'admin' ? 'admin' : 'staff';
+  t.rows.forEach(x => { const d = byDay[x.day] || (byDay[x.day] = { staff:0, admin:0, kinds:{} }); d[side(x)] = (d[side(x)]||0) + x.n; if (side(x) === 'staff') d.kinds[x.kind] = (d.kinds[x.kind]||0) + x.n; });
   const days = Array.from({ length: 14 }, (_, i) => addDays(TODAY, -i));
   const max = Math.max(1, ...days.map(d => (byDay[d] || {}).staff || 0));
   const dayRows = days.map(d => {
@@ -1968,7 +2066,11 @@ function openTeam(){
     return `<div class="team-day ${d===TODAY?'today':''}"><span>${TH_DOW_AB[dow(d)]} ${fmtD(d)}</span><span class="tbar" aria-hidden="true"><i style="width:${Math.round((v.staff||0)/max*100)}%"></i></span><span class="n ${v.staff?'':'zero'}">${v.staff||0}</span><span class="n ${v.admin?'':'zero'}">${v.admin||0}</span>${kinds ? `<span class="kinds">${esc(kinds)}</span>` : ''}</div>`;
   }).join('');
   const kindTot = {};
-  t.rows.forEach(x => { const k = kindTot[x.kind] || (kindTot[x.kind] = { staff:0, admin:0 }); k[x.actor] = (k[x.actor]||0) + x.n; });
+  t.rows.forEach(x => { const k = kindTot[x.kind] || (kindTot[x.kind] = { staff:0, admin:0 }); k[side(x)] = (k[side(x)]||0) + x.n; });
+  // รายคน: มีเฉพาะงานที่กดจากบัญชีของตัวเอง (รหัสรวมไม่รู้ว่าใครกด จึงรวมอยู่ในแถว "รหัสรวม")
+  const from7 = addDays(TODAY, -6), people = {};
+  t.rows.filter(x => x.actor !== 'admin').forEach(x => { const p = people[x.who || ''] || (people[x.who || ''] = { n7:0, n30:0, last:'' }); p.n30 += x.n; if (x.day >= from7) p.n7 += x.n; if (x.last > p.last) p.last = x.last; });
+  const peopleRows = Object.keys(people).sort((a, b) => people[b].n30 - people[a].n30).map(w => `<tr><td>${w ? esc(w) : '<span class="faint">รหัสรวม (ไม่รู้ว่าใคร)</span>'}</td><td>${people[w].n7}</td><td>${people[w].n30}</td><td>${people[w].last ? esc(fmtAt(people[w].last)) : '—'}</td></tr>`).join('');
   const kindRows = Object.keys(TEAM_KIND).filter(k => kindTot[k]).map(k => `<tr><td>${TEAM_KIND[k]}</td><td>${kindTot[k].staff||0}</td><td>${kindTot[k].admin||0}</td></tr>`).join('');
   const q = todayQueue();
   const dirtyOld = q.dirty.length;
@@ -1979,6 +2081,7 @@ function openTeam(){
   ].filter(Boolean);
   openSheet({ title:'การใช้งานของทีม', sub:`${t.a.days} วันล่าสุด · นับเฉพาะการกดบันทึก`, body:`
     <div class="team-stats"><div><b>${t.staff7}</b><span>งานที่พนักงานบันทึก 7 วัน</span></div><div><b>${t.staffDays14}/14</b><span>วันที่พนักงานใช้ระบบ</span></div><div><b>${t.staffLast ? esc(fmtAt(t.staffLast)) : '—'}</b><span>พนักงานบันทึกล่าสุด</span></div></div>
+    ${Object.keys(people).some(w => w) ? `<h3 style="margin:18px 0 0;font-size:var(--fs-sm)">รายคน</h3><table class="team-kinds team-people"><thead><tr><th>ชื่อ</th><th>7 วัน</th><th>${t.a.days} วัน</th><th>ล่าสุด</th></tr></thead><tbody>${peopleRows}</tbody></table>` : ''}
     <h3 style="margin:18px 0 0;font-size:var(--fs-sm)">14 วันล่าสุด</h3>
     <div class="team-days"><div class="team-day head"><span>วัน</span><span></span><span class="n">พนักงาน</span><span class="n">เจ้าของ</span></div>${dayRows}</div>
     <h3 style="margin:18px 0 0;font-size:var(--fs-sm)">ประเภทงาน (${t.a.days} วัน)</h3>
@@ -2352,6 +2455,17 @@ document.addEventListener('click', e => {
   else if(act==='close-sheet') closeSheet();
   else if(act==='summary'){ e.stopPropagation(); openSummary(); }
   else if(act==='team'){ e.stopPropagation(); openTeam(); }
+  else if(act==='accounts'){ e.stopPropagation(); openAccounts(); }
+  else if(act==='change-pw'){ closeSheet(); showSetPassword(false); }
+  else if(act==='acct-add'){ once('acct-add', addAccount); }
+  else if(act==='acct-copy'){ copyText($('acctMsg').value, 'คัดลอกแล้ว — ส่งให้พนักงานทาง LINE ได้เลย', $('acctMsg')); }
+  else if(act==='acct-toggle'){ once('acct-set', () => setAccount(Number(el.dataset.id), { active: el.dataset.on !== '1' })); }
+  else if(act==='acct-role'){ once('acct-set', () => setAccount(Number(el.dataset.id), { role: el.dataset.role })); }
+  else if(act==='acct-reset' || act==='acct-del' || act==='acct-shared'){
+    // กดสองครั้ง: รีเซ็ตรหัส ลบบัญชี และปิดรหัสรวม ทำให้คนเข้าระบบไม่ได้ทันที
+    if(el.dataset.armed){ el.disabled = true; once(act, () => act==='acct-reset' ? resetAccount(Number(el.dataset.id)) : act==='acct-del' ? deleteAccount(Number(el.dataset.id)) : setSharedStaff(el.dataset.off === '1')); }
+    else { el.dataset.armed='1'; el.classList.add('armed'); el.dataset.label = el.textContent; el.textContent='แตะอีกครั้งเพื่อยืนยัน'; setTimeout(()=>{ if(el.isConnected && el.dataset.armed && !el.disabled){ delete el.dataset.armed; el.classList.remove('armed'); el.textContent = el.dataset.label; } }, 4000); }
+  }
   else if(act==='dups'){ e.stopPropagation(); openDups(); }
   else if(act==='dup-skip'){ doDupSkip(Number(el.dataset.i)); }
   else if(act==='dup-merge'){ if(el.dataset.armed){ el.disabled = true; once('dup-merge', () => doDupMerge(Number(el.dataset.i))); } else { el.dataset.armed='1'; el.classList.add('armed'); el.textContent='แตะอีกครั้งเพื่อยืนยัน'; setTimeout(()=>{ if(el.isConnected && el.dataset.armed && !el.disabled){ delete el.dataset.armed; el.classList.remove('armed'); el.textContent = el.dataset.label; } }, 4000); } }
@@ -2482,7 +2596,10 @@ applyTheme(localStorage.getItem(THEME_KEY) || (matchMedia('(prefers-color-scheme
 
 /* ---------- auth & init ---------- */
 function showApp(){
+  // ยังใช้รหัสชั่วคราวที่เจ้าของออกให้ → ต้องตั้งรหัสของตัวเองก่อนเข้าใช้งาน
+  if (me() && me().must_change) { showSetPassword(true); return; }
   $('splash').style.display = 'none';
+  $('pwView').style.display = 'none';
   $('loginView').style.display = 'none';
   $('appView').style.display = '';
   $('tabbar').style.display = '';
@@ -2491,14 +2608,72 @@ function showApp(){
   if (state.view==='money' && isStaff()) state.view = 'today';
   render();
 }
+const EMAIL_STORE = 'hoh-login-email';
 function showLogin(){
   $('splash').style.display = 'none';
   $('appView').style.display = 'none';
   $('tabbar').style.display = 'none';
+  $('pwView').style.display = 'none';
   $('loginView').style.display = '';
   probeDemoHint();
-  setTimeout(() => { const p = $('passInput'); if(p) p.focus(); }, 50);
+  // จำอีเมลครั้งก่อนไว้ (ไม่จำรหัสผ่าน) — พนักงานพิมพ์แค่รหัส
+  let last = ''; try { last = localStorage.getItem(EMAIL_STORE) || ''; } catch(_){}
+  $('emailInput').value = last;
+  setTimeout(() => { const p = last ? $('passInput') : $('emailInput'); if(p) p.focus(); }, 50);
 }
+async function apiAuth(body, key){
+  try {
+    const r = await fetch('/api/auth', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-admin-key': key === undefined ? getKey() : key }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    return { status: r.status, ok: r.ok && j && j.ok === true, j: j || {} };
+  } catch(_) { return { status: 0, ok: false, j: {} }; }
+}
+const AUTH_ERR = { 'bad-credentials':'อีเมลหรือรหัสผ่านไม่ถูกต้อง', 'too-many-attempts':'ใส่ผิดหลายครั้ง รอ 10 นาทีแล้วลองใหม่', 'accounts-need-database':'ระบบบัญชีรายคนยังไม่พร้อมใช้ ให้เจ้าของตรวจการตั้งค่าฐานข้อมูล', 'password-too-short':'รหัสผ่านใหม่ต้องยาวอย่างน้อย 8 ตัว', 'password-same':'รหัสผ่านใหม่ต้องไม่เหมือนรหัสเดิม', 'email-exists':'อีเมลนี้มีบัญชีอยู่แล้ว', 'bad-email-or-name':'ใส่ชื่อและอีเมลให้ถูกต้อง', 'bad-role':'บทบาทไม่ถูกต้อง', 'owner-only':'เฉพาะเจ้าของ', 'db-unavailable':'ระบบขัดข้องชั่วคราว ลองใหม่อีกครั้ง', 'not-found':'ไม่พบบัญชีนี้ ลองเปิดหน้านี้ใหม่' };
+const authErr = r => r.status === 0 ? 'เชื่อมต่อไม่ได้ — ตรวจอินเทอร์เน็ตแล้วลองใหม่' : (AUTH_ERR[r.j.error] || 'ทำรายการไม่สำเร็จ ลองใหม่อีกครั้ง');
+// รหัสที่เพิ่งพิมพ์ตอนล็อกอิน — เก็บในหน่วยความจำเท่านั้น ใช้เติมช่อง "รหัสปัจจุบัน" ตอนบังคับตั้งรหัสใหม่ทันทีหลังเข้า
+let JUST_TYPED_PW = '';
+async function loginWithEmail(email, password){
+  const r = await apiAuth({ action: 'login', email, password }, '');
+  if (!r.ok) { $('loginErr').textContent = authErr(r); return false; }
+  try { localStorage.setItem(EMAIL_STORE, email); } catch(_){}
+  JUST_TYPED_PW = password;
+  return tryLogin(r.j.token, false);
+}
+/* ตั้งรหัสผ่านใหม่: forced = ยังใช้รหัสชั่วคราว (ยกเลิกไม่ได้ ออกจากระบบได้อย่างเดียว) */
+let PW_FORCED = false;
+function showSetPassword(forced){
+  PW_FORCED = !!forced;
+  $('splash').style.display = 'none';
+  $('loginView').style.display = 'none';
+  $('appView').style.display = 'none';
+  $('tabbar').style.display = 'none';
+  $('pwView').style.display = '';
+  $('pwTitle').textContent = forced ? 'ตั้งรหัสผ่านของคุณ' : 'เปลี่ยนรหัสผ่าน';
+  $('pwSub').textContent = forced ? `${me().name || me().email} · รหัสที่เจ้าของให้มาเป็นรหัสชั่วคราว ตั้งรหัสของคุณเองก่อนเริ่มใช้งาน` : (me() ? (me().name || me().email) : '');
+  $('pwCurLbl').textContent = forced ? 'รหัสชั่วคราวที่ได้รับ' : 'รหัสผ่านปัจจุบัน';
+  $('pwCancel').textContent = forced ? 'ออกจากระบบ' : 'ยกเลิก';
+  $('pwErr').textContent = '';
+  $('pwCur').value = forced ? JUST_TYPED_PW : ''; $('pwNew').value = ''; $('pwNew2').value = '';
+  setTimeout(() => { const p = $('pwCur').value ? $('pwNew') : $('pwCur'); if(p) p.focus(); }, 50);
+}
+$('pwCancel').addEventListener('click', () => { if (PW_FORCED) logout(); else showApp(); });
+$('pwForm').addEventListener('submit', async ev => {
+  ev.preventDefault();
+  const cur = $('pwCur').value, next = $('pwNew').value, again = $('pwNew2').value, err = $('pwErr');
+  err.textContent = '';
+  if (!cur) { err.textContent = 'ใส่รหัสผ่านปัจจุบันก่อน'; $('pwCur').focus(); return; }
+  if (next.length < 8) { err.textContent = AUTH_ERR['password-too-short']; $('pwNew').focus(); return; }
+  if (next !== again) { err.textContent = 'รหัสผ่านใหม่สองช่องไม่ตรงกัน'; $('pwNew2').focus(); return; }
+  const btn = $('pwBtn'); btn.disabled = true; btn.textContent = 'กำลังบันทึก…';
+  const r = await apiAuth({ action: 'password', current: cur, password: next });
+  btn.disabled = false; btn.textContent = 'บันทึกรหัสผ่านใหม่';
+  if (!r.ok) { err.textContent = r.j.error === 'bad-credentials' ? 'รหัสผ่านปัจจุบันไม่ถูกต้อง' : authErr(r); return; }
+  JUST_TYPED_PW = '';
+  if (DATA && DATA.me) DATA.me.must_change = false;
+  try { sessionStorage.setItem(DATA_CACHE, JSON.stringify(DATA)); } catch(_){}
+  showApp();
+  toast('ตั้งรหัสผ่านใหม่แล้ว');
+});
 async function probeDemoHint(){
   try {
     const r = await fetch('/api/data', { cache: 'no-store' });
@@ -2518,7 +2693,7 @@ async function tryLogin(key, silent){
       return true;
     }
     if (j && j.demo) $('demoHint').classList.add('show');
-    if (!silent) $('loginErr').textContent = r.status === 401 ? 'รหัสผ่านไม่ถูกต้อง' : r.status === 429 ? errTh('too-many-attempts') : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
+    if (!silent) $('loginErr').textContent = r.status === 401 ? 'รหัสผ่านไม่ถูกต้อง (ถ้ามีบัญชีของตัวเอง ให้ใส่อีเมลด้วย)' : r.status === 429 ? errTh('too-many-attempts') : 'เกิดข้อผิดพลาด ลองใหม่อีกครั้ง';
   } catch(_) {
     if (!silent) $('loginErr').textContent = 'เชื่อมต่อไม่ได้ — ลองรีเฟรชหน้า';
   }
@@ -2548,6 +2723,9 @@ async function doRefresh(){
   else if (r === 'fail') toast(`รีเฟรชไม่สำเร็จ — ข้อมูลที่เห็นเป็นของเวลา ${SYNC_AT || '—'} ตรวจอินเทอร์เน็ตแล้วลองใหม่`, true);
 }
 function logout(){
+  // บัญชีรายคน: ลบเซสชันฝั่งเซิร์ฟเวอร์ด้วย (ไม่รอผล — ออกจากระบบต้องไม่ค้างเพราะเน็ต)
+  const k = getKey(); if (k.indexOf('s_') === 0) apiAuth({ action: 'logout' }, k);
+  JUST_TYPED_PW = '';
   clearKey();
   sessionStorage.removeItem(DATA_CACHE);
   DATA = null;
@@ -2556,11 +2734,14 @@ function logout(){
 $('loginForm').addEventListener('submit', async ev => {
   ev.preventDefault();
   $('loginErr').textContent = '';
-  const key = $('passInput').value.trim();
-  if (!key) return;
+  const email = $('emailInput').value.trim().toLowerCase();
+  // มีอีเมล = บัญชีรายคน (รหัสผ่านส่งตามที่พิมพ์ ไม่ตัดช่องว่าง) · ไม่มีอีเมล = รหัสเจ้าของหรือรหัสรวมแบบเดิม
+  const key = email ? $('passInput').value : $('passInput').value.trim();
+  if (!key) { $('loginErr').textContent = 'ใส่รหัสผ่านก่อน'; return; }
   const btn = $('loginBtn');
   btn.disabled = true; btn.textContent = 'กำลังเข้าสู่ระบบ…';
-  await tryLogin(key, false);
+  const ok = email ? await loginWithEmail(email, key) : await tryLogin(key, false);
+  if (ok) $('passInput').value = '';
   btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ';
 });
 (async function init(){

@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/assets/fonts.css">
-<link rel="stylesheet" href="app.css?v=58">
+<link rel="stylesheet" href="app.css?v=59">
 </head>
 <body>
 
@@ -31,9 +31,14 @@
     </div>
     <form id="loginForm">
       <div class="f-stack">
+        <div class="f login-f">
+          <label for="emailInput">อีเมล</label>
+          <input type="email" id="emailInput" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" enterkeyhint="next" aria-describedby="emailHelp">
+          <span class="help" id="emailHelp">เจ้าของ: เว้นช่องนี้ว่าง แล้วใส่รหัสเจ้าของ</span>
+        </div>
         <label class="sr-only" for="passInput">รหัสผ่าน</label>
         <div class="pw-wrap">
-          <input type="password" id="passInput" placeholder="รหัสผ่าน" autocomplete="current-password" enterkeyhint="go" autofocus>
+          <input type="password" id="passInput" placeholder="รหัสผ่าน" autocomplete="current-password" enterkeyhint="go">
           <button type="button" class="pw-eye" id="pwEye" aria-label="แสดงรหัสผ่าน"><span class="ic" data-ic="eye"></span></button>
         </div>
         <label class="remember"><input type="checkbox" id="rememberMe" checked> จำเครื่องนี้ไว้ — ไม่ต้องใส่รหัสทุกครั้งที่เปิด</label>
@@ -43,6 +48,27 @@
     <div class="login-err" id="loginErr"></div>
     <div class="login-foot">เฉพาะทีมงาน · ข้อมูลแขกเป็นความลับ · ติดตั้งเป็นแอปได้จากเมนูเบราว์เซอร์</div>
     <div class="notebox demo-note" id="demoHint">โหมดตัวอย่าง — ยังไม่ได้ตั้งรหัสจริง<br>เจ้าของ: <b>demo1234</b> · พนักงาน: <b>staff1234</b></div>
+  </div>
+</div>
+
+<!-- ═══ ตั้งรหัสผ่านใหม่ (บัญชีพนักงาน: ครั้งแรกหลังได้รหัสชั่วคราว หรือเปลี่ยนเองจากเมนูเพิ่มเติม) ═══ -->
+<div class="login-wrap" id="pwView" style="display:none">
+  <div class="login-card">
+    <div class="brand-mark" aria-hidden="true">HOH</div>
+    <div>
+      <h1 id="pwTitle">ตั้งรหัสผ่านใหม่</h1>
+      <div class="sub" id="pwSub"></div>
+    </div>
+    <form id="pwForm" novalidate>
+      <div class="f-stack">
+        <div class="f login-f"><label for="pwCur" id="pwCurLbl">รหัสผ่านปัจจุบัน</label><input type="password" id="pwCur" autocomplete="current-password"></div>
+        <div class="f login-f"><label for="pwNew">รหัสผ่านใหม่</label><input type="password" id="pwNew" autocomplete="new-password" minlength="8" aria-describedby="pwHelp"><span class="help" id="pwHelp">อย่างน้อย 8 ตัว ตั้งเองและอย่าบอกใคร</span></div>
+        <div class="f login-f"><label for="pwNew2">พิมพ์รหัสผ่านใหม่อีกครั้ง</label><input type="password" id="pwNew2" autocomplete="new-password" minlength="8"></div>
+        <button class="btn primary lg" id="pwBtn" type="submit">บันทึกรหัสผ่านใหม่</button>
+        <button class="btn lg" id="pwCancel" type="button">ยกเลิก</button>
+      </div>
+    </form>
+    <div class="login-err" id="pwErr" role="alert"></div>
   </div>
 </div>
 
@@ -79,6 +105,10 @@
           <div class="user-name">House of Happiness</div>
           <div class="user-role" id="userRole"></div>
         </div>
+      </div>
+      <div class="side-acts side-acts-2">
+        <button class="side-act admin-only" data-act="accounts" title="เพิ่ม ปิด หรือออกรหัสใหม่ให้พนักงาน"><span class="ic" data-ic="users"></span>บัญชีทีมงาน</button>
+        <button class="side-act me-only hide" data-act="change-pw" title="เปลี่ยนรหัสผ่านของคุณ"><span class="ic" data-ic="lock"></span>เปลี่ยนรหัสผ่าน</button>
       </div>
       <div class="side-acts">
         <button class="side-act" id="themeBtn" title="สลับโหมดสว่าง/มืด"><span class="ic" data-ic="moon"></span><span id="themeLbl">ธีม</span></button>
@@ -293,6 +323,6 @@
 <div class="assign-bar" id="assignBar"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=58"></script>
+<script src="app.js?v=59"></script>
 </body>
 </html>
