@@ -1277,6 +1277,7 @@ const server = http.createServer((req, res) => {
   check("ตั้งรหัสครั้งแรก: บันทึกแล้วเข้าแอปได้ทันที และรหัสบนเซิร์ฟเวอร์เปลี่ยนจริง", ACC.users[0].password === "my-own-pass-1" && ACC.users[0].must_change === false && await mw.locator("#pwView:visible").count() === 0 && (await mw.locator("#toast").innerText()).includes("ตั้งรหัสผ่านใหม่แล้ว"));
   check("บัญชีรายคน: มุมจอแสดงชื่อคนที่เข้าอยู่ (Mew · เจ้าหน้าที่) และไม่เห็นเมนูการเงิน", (await mw.locator("#userRole").textContent()) === "Mew · เจ้าหน้าที่" && (await mw.locator("#userAvatar").textContent()) === "M" && await mw.locator('.nav a[data-view="money"].hide').count() === 1);
   await mw.locator('#tabbar button[data-view="more"]').click(); await mw.waitForTimeout(300);
+  check("เมนูเพิ่มเติม: บรรทัดบนบอกว่าเครื่องนี้เข้าอยู่ในฐานะใคร (Mew · เจ้าหน้าที่)", (await mw.locator("#moreWho").innerText()) === "เข้าอยู่ในฐานะ: Mew · เจ้าหน้าที่");
   check("บัญชีรายคน: เมนูเพิ่มเติมมีเปลี่ยนรหัสผ่าน แต่ไม่มีบัญชีทีมงาน", await mw.locator('#sheetBody [data-act="change-pw"]').count() === 1 && await mw.locator('#sheetBody [data-act="accounts"]').count() === 0);
   await mw.locator('#sheetBody [data-act="change-pw"]').click();
   await mw.waitForSelector("#pwView", { state: "visible" });
@@ -1289,6 +1290,9 @@ const server = http.createServer((req, res) => {
   // เครื่องที่เข้าด้วยรหัสรวม (ยังใช้ได้อยู่)
   const shd = await (await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "th-TH" })).newPage();
   await login(shd, "staffpass");
+  await shd.locator('#tabbar button[data-view="more"]').click(); await shd.waitForTimeout(300);
+  check("เมนูเพิ่มเติม (รหัสรวม): บอกว่าเข้าอยู่ในฐานะเจ้าหน้าที่ และไม่มีเมนูบัญชีทีมงาน", (await shd.locator("#moreWho").innerText()) === "เข้าอยู่ในฐานะ: เจ้าหน้าที่" && await shd.locator('#sheetBody [data-act="accounts"]').count() === 0);
+  await shd.locator("#sheetClose").click(); await shd.waitForTimeout(200);
   check("รหัสรวม: ยังเข้าได้ และป้ายเขียนว่า เจ้าหน้าที่ (ไม่มีชื่อ) · ไม่มีปุ่มเปลี่ยนรหัสผ่าน", (await shd.locator("#userRole").textContent()) === "เจ้าหน้าที่" && await shd.evaluate(() => !me()));
 
   // เจ้าของ: Mew ตั้งรหัสแล้ว → ปิดรหัสรวมได้ (กดสองครั้ง)
@@ -1460,6 +1464,7 @@ const server = http.createServer((req, res) => {
   const oe1 = await oe.evaluate(() => ({ role: document.getElementById("userRole").textContent, admin: role() === "admin", staffMode: document.body.classList.contains("staff-mode"), key: localStorage.getItem("hoh-admin-key") || "", pw: document.getElementById("pwView").style.display, money: !document.querySelector('.nav a[data-view="money"]').classList.contains("hide") }));
   check("เจ้าของเข้าด้วยอีเมล: ได้สิทธิ์เจ้าของเต็ม เห็นเมนูการเงิน ไม่ถูกบังคับตั้งรหัสใหม่ และมุมจอบอกอีเมล", oe1.admin && !oe1.staffMode && oe1.money && oe1.pw === "none" && oe1.role === "owner@example.com · เจ้าของ" && /^s_/.test(oe1.key));
   await oe.locator('#tabbar button[data-view="more"]').click(); await oe.waitForTimeout(300);
+  check("เมนูเพิ่มเติม: เจ้าของเห็นว่าเข้าอยู่ในฐานะเจ้าของ", (await oe.locator("#moreWho").innerText()) === "เข้าอยู่ในฐานะ: owner@example.com · เจ้าของ");
   check("เจ้าของเข้าด้วยอีเมล: เมนูเพิ่มเติมมีบัญชีทีมงานและเปลี่ยนรหัสผ่าน", await oe.locator('#sheetBody [data-act="accounts"]').count() === 1 && await oe.locator('#sheetBody [data-act="change-pw"]').count() === 1);
   await oe.locator('#sheetBody [data-act="accounts"]').click(); await oe.waitForSelector("#sheetBody #owEmail");
   check("เจ้าของเข้าด้วยอีเมล: หน้าบัญชีเจ้าของไม่มีช่องตั้งรหัส (ต้องไปทางเปลี่ยนรหัสผ่านที่ถามรหัสปัจจุบัน) · แก้อีเมลได้", await oe.locator("#owPass").count() === 0 && (await oe.locator("#sheetBody .acct-owner").innerText()).includes("เปลี่ยนรหัสผ่าน") && (await oe.inputValue("#owEmail")) === "owner@example.com");
