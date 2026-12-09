@@ -14,6 +14,7 @@
  *   userdel   { id }
  *   sharedstaff { off: true|false }           → ปิด/เปิดรหัสรวมของพนักงาน (STAFF_PASSWORD)
  *   ownerset  { email, name?, password? }     → ตั้ง/แก้บัญชีเจ้าของ (อีเมล + รหัสของเจ้าของเอง) มีได้บัญชีเดียว
+ *   masterset { password }                    → เปลี่ยนรหัสเจ้าของ (รหัสหลักที่ใช้เข้าโดยเว้นช่องอีเมล) — ค่าเดิมใช้ไม่ได้อีก
  *
  * เจ้าของเข้าได้ 2 ทาง: อีเมล + รหัสของบัญชีเจ้าของ (ตั้งเองในหน้าบัญชีทีมงาน) หรือรหัสหลัก ADMIN_PASSWORD (ใช้กู้บัญชีได้เสมอ)
  *
@@ -25,6 +26,11 @@ const A = require("./_auth.js");
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const str = (v) => String(v == null ? "" : v).trim();
 const MIN_PASSWORD = 8;
+// เจ้าของเคยตั้งรหัสเจ้าของในหลังบ้านไว้ และยังมีผลอยู่หรือไม่ (ผูกกับ ADMIN_PASSWORD ปัจจุบัน)
+async function masterChanged(st) {
+  try { const j = JSON.parse(await st.getSetting(A.MASTER_KEY)); return Boolean(j && j.hash && j.env === A.hashToken((process.env.ADMIN_PASSWORD || "").trim())); }
+  catch (e) { return false; }
+}
 
 module.exports = async (req, res) => {
   res.setHeader("Cache-Control", "no-store");
@@ -48,7 +54,7 @@ module.exports = async (req, res) => {
         // คนที่ใส่อีเมลมาด้วยแต่ใช้รหัสหลักของเจ้าของ หรือรหัสรวมของพนักงาน: รหัสนั้นเข้าได้อยู่แล้วเมื่อเว้นช่องอีเมล
         // จึงรับเหมือนกัน (ความลับตัวเดิม ไม่ได้เปิดทางเพิ่ม) — หน้าเว็บใช้รหัสนั้นเป็นกุญแจแบบเดิม ไม่มีโทเค็น
         const adminPass = (process.env.ADMIN_PASSWORD || "").trim(), staffPass = (process.env.STAFF_PASSWORD || "").trim();
-        if (A.safeEqual(password.trim(), adminPass)) return res.status(200).json({ ok: true, legacy: true, role: "admin" });
+        if ((await A.isOwnerPassword(password.trim(), adminPass)) === true) return res.status(200).json({ ok: true, legacy: true, role: "admin" });
         if (staffPass && A.safeEqual(password.trim(), staffPass) && !(await A.sharedStaffOff())) return res.status(200).json({ ok: true, legacy: true, role: "staff" });
         const blocked = await guard.fail();
         return fail(blocked ? 429 : 401, blocked ? "too-many-attempts" : "bad-credentials");
@@ -90,6 +96,17 @@ module.exports = async (req, res) => {
 
     if (auth.role !== "admin") return fail(403, "owner-only");
 
+    if (action === "masterset") {
+      const next = String(b.password == null ? "" : b.password).trim();
+      const adminPass = (process.env.ADMIN_PASSWORD || "").trim(), staffPass = (process.env.STAFF_PASSWORD || "").trim();
+      if (next.length < MIN_PASSWORD || next.length > 200) return fail(400, "password-too-short");
+      // เหมือนรหัสรวมของพนักงานไม่ได้: ระบบเช็ครหัสเจ้าของก่อน ทุกคนที่รู้รหัสพนักงานจะกลายเป็นเจ้าของ
+      if (staffPass && A.safeEqual(next, staffPass)) return fail(400, "same-as-staff");
+      await st.setSecretSetting(A.MASTER_KEY, A.masterRecord(next, adminPass), actor, "ownerpass");
+      A.forgetSessions();
+      // เครื่องที่เข้าด้วยรหัสเจ้าของตัวเดิม (ไม่ใช่บัญชีอีเมล) ต้องเปลี่ยนกุญแจเป็นรหัสใหม่ — หน้าเว็บทำให้เองจากค่าที่เพิ่งพิมพ์
+      return res.status(200).json({ ok: true, rekey: !auth.user });
+    }
     if (action === "ownerset") {
       const email = str(b.email).toLowerCase(), name = str(b.name).slice(0, 60), password = String(b.password == null ? "" : b.password);
       if (!EMAIL_RE.test(email) || email.length > 120) return fail(400, "bad-email-or-name");
@@ -106,7 +123,7 @@ module.exports = async (req, res) => {
     }
     if (action === "users") {
       const owner = await st.ownerAccount();
-      return res.status(200).json({ ok: true, users: await st.listUsers(), owner: owner ? { email: owner.email, name: owner.name, last_login: owner.last_login instanceof Date ? owner.last_login.toISOString() : (owner.last_login ? String(owner.last_login) : "") } : null, viaEmail: Boolean(auth.user), sharedStaff: { configured: Boolean((process.env.STAFF_PASSWORD || "").trim()), off: (await st.getSetting(A.SHARED_OFF_KEY)) === "1" } });
+      return res.status(200).json({ ok: true, users: await st.listUsers(), owner: owner ? { email: owner.email, name: owner.name, last_login: owner.last_login instanceof Date ? owner.last_login.toISOString() : (owner.last_login ? String(owner.last_login) : "") } : null, viaEmail: Boolean(auth.user), masterChanged: await masterChanged(st), sharedStaff: { configured: Boolean((process.env.STAFF_PASSWORD || "").trim()), off: (await st.getSetting(A.SHARED_OFF_KEY)) === "1" } });
     }
     if (action === "useradd") {
       const email = str(b.email).toLowerCase(), name = str(b.name).slice(0, 60), role = str(b.role) || "staff";
