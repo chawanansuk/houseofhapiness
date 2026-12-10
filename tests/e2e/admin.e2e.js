@@ -1458,6 +1458,29 @@ const server = http.createServer((req, res) => {
   check("แม่บ้าน: แผ่นห้องของห้องนั้นบอกว่าออกวันนี้ มีแขกใหม่เข้าวันนี้ และเรียกเตียงแบบเดียวกับรายการ", /Checks out today/.test(laterSheet.sub) && /Guest arrives today/.test(laterSheet.sub) && /Double bed|Twin beds/.test(laterSheet.title));
   await hp.locator("#sheetClose").click(); await hp.waitForTimeout(200);
   await hp.evaluate((ids) => { for (const id of ids) { const i = BOOKINGS.findIndex((b) => b.id === id); if (i >= 0) BOOKINGS.splice(i, 1); } renderHK(); }, hkLater.ids);
+  // ลำดับการทำ (แบบ A): แขกเข้าวันนี้เรียงตามเวลามาถึง → ป้ายเขียว (แขกพักอยู่ขอให้ทำ) → ทำทีหลังได้ เรียงตามวันที่แขกถัดไปเข้า · งานเกิน 6 ห้องมีคำเตือน
+  const hkOrder = await hp.evaluate(() => {
+    const savedB = BOOKINGS.slice(), savedC = Object.assign({}, CLEAN);
+    const mk = (id, no, ci, co, st, note) => ({ id, source: "", name: "", checkin: addDays(TODAY, ci), checkout: addDays(TODAY, co), nights: String(co - ci), guests: "", rooms: 1, phone: "", amount: "", status: st, note: note || "", created: "", room_no: no, paid: "", pay_status: "" });
+    const R = ROOMS.slice(0, 8).map((r) => r.no), L = (no) => hkRoom(roomLabel(no));
+    BOOKINGS.length = 0; Object.keys(CLEAN).forEach((k) => delete CLEAN[k]);
+    const OUT = "เช็คเอาต์แล้ว", IN = "เข้าพักอยู่", OK = "ยืนยันแล้ว";
+    [0, 1, 2, 4, 5, 6].forEach((i) => BOOKINGS.push(mk("P" + i, R[i], -2, 0, OUT)));
+    BOOKINGS.push(mk("N0", R[0], 0, 2, OK), mk("N1", R[1], 0, 2, OK, "คำขอแขก: Approximate time of arrival: 08:00"), mk("N2", R[2], 0, 2, OK, "มาถึง: 20:00–22:00"));
+    BOOKINGS.push(mk("G3", R[3], -1, 2, IN), mk("N4", R[4], 1, 3, OK), mk("N5", R[5], 3, 5, OK), mk("L7", R[7], -2, 0, IN));
+    [0, 1, 2, 3, 4, 5, 6].forEach((i) => { CLEAN[R[i]] = "dirty"; });
+    const read = () => ({ order: [...document.querySelectorAll("#hkList .hk-card")].map((c) => c.dataset.no), secs: [...document.querySelectorAll("#hkList .hk-sec")].map((s) => s.innerText.replace(/\s+/g, " ").trim()).join(" | "),
+      titles: [...document.querySelectorAll("#hkList .hk-card .hk-title")].map((t) => t.innerText).join(" | "), cap: (document.querySelector("#hkList .hk-cap") || { innerText: "" }).innerText.replace(/\s+/g, " ").trim(), over: !!document.querySelector("#hkList .hk-cap.over"), green: document.querySelectorAll("#hkList .hk-card.green").length });
+    renderHK(); const a = read();
+    delete CLEAN[R[5]]; delete CLEAN[R[6]]; renderHK(); const six = read();
+    delete CLEAN[R[4]]; renderHK(); const five = read();
+    BOOKINGS.length = 0; savedB.forEach((b) => BOOKINGS.push(b)); Object.keys(CLEAN).forEach((k) => delete CLEAN[k]); Object.assign(CLEAN, savedC); renderHK();
+    return { a, six, five, want: [1, 0, 2, 3, 4, 5, 6].map((i) => R[i]), waitNames: [L(R[6]), L(R[7])].join(", ") };
+  });
+  check("แม่บ้าน: ห้องที่แขกเข้าวันนี้เรียงตามเวลามาถึง (08:00 → ไม่แจ้ง=14:00 → 20:00) แล้วตามด้วยป้ายเขียว และห้องที่ทำทีหลังได้", hkOrder.a.order.join(",") === hkOrder.want.join(",") && hkOrder.a.secs === "Clean first 3 | Green tag · guest in room 1 | Can wait 3");
+  check("แม่บ้าน: หัวข้อบอกเวลาที่แขกมาถึง และห้องป้ายเขียวเขียนว่า Guest asked for cleaning", hkOrder.a.titles.startsWith("Guest arrives 08:00 | Guest arrives today | Guest arrives 20:00 | Guest asked for cleaning | Next guest tomorrow") && hkOrder.a.green === 1);
+  check("แม่บ้าน: งาน 8 ห้อง (เกิน 6) มีคำเตือน บอกห้องที่เลื่อนไปพรุ่งนี้ได้ 2 ห้อง โดยไม่รวมห้องที่แขกเข้าวันนี้/พรุ่งนี้ และป้ายเขียว", hkOrder.a.over && hkOrder.a.cap === `8 rooms today. The team can do 5 to 6. Can wait until tomorrow: ${hkOrder.waitNames}.`);
+  check("แม่บ้าน: งาน 6 ห้อง = เต็มกำลังพอดี (ไม่ใช่คำเตือน) · 5 ห้องไม่มีข้อความ", hkOrder.six.cap === "6 rooms today: a full day." && !hkOrder.six.over && hkOrder.five.cap === "");
   const hkBefore = await hp.locator("#hkList .hk-card").count();
   await hp.locator('#hkList .hk-card[data-no="705"]').click(); await hp.waitForTimeout(300);
   const roomSheet = await hp.evaluate(() => ({ title: document.getElementById("sheetTitle").innerText, acts: [...document.querySelectorAll("#sheetBody [data-act], #sheetFoot [data-act]")].map((b) => b.dataset.act).join(","), txt: document.getElementById("sheet").innerText }));

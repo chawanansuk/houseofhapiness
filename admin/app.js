@@ -428,29 +428,71 @@ function lastStayNights(no){
   const b = roomBookings(no).filter(b => isCheckedOut(b) && isYMD(b.checkin) && isYMD(b.checkout) && b.checkout <= TODAY && diffDays(b.checkout, TODAY) <= 7).sort((a, b) => a.checkout < b.checkout ? 1 : -1)[0];
   return b ? Math.max(0, diffDays(b.checkin, b.checkout)) : 0;
 }
+// กำลังของแม่บ้านต่อวัน (เจ้าของกำหนด ธ.ค. 2569): ปกติ 5 ห้อง แน่นสุด 6 ห้อง — เกินนี้หน้าจอจะบอกว่าห้องไหนเลื่อนไปพรุ่งนี้ได้
+const HK_CAP = 5, HK_CAP_MAX = 6;
+// เวลาที่แขกจะมาถึง จากโน้ตของการจอง: Booking.com "Approximate time of arrival: 08:00" · "Late arrival 21:00" · จองตรง "มาถึง: 14:00–16:00" / "ก่อน 14:00" / "หลัง 22:00"
+// คืน { min, label } หรือ null เมื่อแขกไม่ได้แจ้ง (ถือว่าเข้า 14:00 ตามเวลาเช็คอินปกติ)
+const ARRIVE_DEFAULT_MIN = 14 * 60;
+function arrivalEta(b){
+  const note = String((b && b.note) || '');
+  const direct = (note.match(/มาถึง:[^|]*/) || [''])[0], req = guestReqOf(b || {});
+  const seg = direct || (/arriv|check.?-?in|เช็คอิน|มาถึง/i.test(req) ? req : '');
+  const m = seg.match(/(\d{1,2})[:.](\d{2})/);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  const t = `${String(+m[1]).padStart(2, '0')}:${m[2]}`, before = /ก่อน|before/i.test(seg), after = /หลัง|after/i.test(seg);
+  return { min: +m[1] * 60 + +m[2] - (before ? 1 : 0) + (after ? 1 : 0), label: before ? hk('tBefore', t) : after ? hk('tAfter', t) : t };
+}
 function renderHK(){
   const list = $('hkList'); if(!list) return;
   paintHkLabels();
   const hkUi = isHK();
-  const dirty = ROOMS.filter(r => CLEAN[r.no]==='dirty').map(r => ({r, rs: roomState(r.no)})).sort((a,b) => (b.rs.arriving?2:b.rs.next?1:0) - (a.rs.arriving?2:a.rs.next?1:0));
+  const all = ROOMS.filter(r => CLEAN[r.no]==='dirty').map(r => { const rs = roomState(r.no); return { r, rs, eta: rs.arriving ? arrivalEta(rs.arriving) : null }; });
+  const byLabel = (a, b) => String(roomLabel(a.r.no)).localeCompare(String(roomLabel(b.r.no)), 'th', { numeric:true });
+  // ลำดับการทำ (เจ้าของเลือกแบบ A ธ.ค. 2569):
+  // 1) ห้องที่มีแขกใหม่เข้าวันนี้ เรียงตามเวลาที่แขกจะมาถึง · 2) ป้ายเขียว = แขกยังพักอยู่และขอให้ทำ · 3) ที่เหลือ เรียงตามวันที่แขกถัดไปเข้า
+  const first = all.filter(x => x.rs.arriving).sort((a, b) => (a.eta ? a.eta.min : ARRIVE_DEFAULT_MIN) - (b.eta ? b.eta.min : ARRIVE_DEFAULT_MIN) || byLabel(a, b));
+  const green = all.filter(x => !x.rs.arriving && x.rs.state === 'occ').sort(byLabel);
+  const nextOf = x => (x.rs.next && x.rs.next.checkin) || '9999-12-31';
+  const wait = all.filter(x => !x.rs.arriving && x.rs.state !== 'occ').sort((a, b) => nextOf(a) < nextOf(b) ? -1 : nextOf(a) > nextOf(b) ? 1 : byLabel(a, b));
+  const dirty = first.concat(green, wait);
   $('hkSub').textContent = dirty.length ? hk('dirtyN', dirty.length) : hk('allClean');
-  const card = ({r, rs}) => {
-    const req = guestReqOf(rs.arriving||{}), nights = rs.inHouse ? 0 : lastStayNights(r.no), deep = nights >= DEEP_NIGHTS;
-    const title = rs.arriving ? esc(hkUi ? hk('urgentAnon') : hk('urgent', displayName(rs.arriving))) : (rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext'));
+  const card = ({r, rs, eta}) => {
+    const isGreen = !rs.arriving && rs.state === 'occ';
+    const reqRaw = guestReqOf(rs.arriving||{}), req = eta && /^(approximate time of arrival|late arrival|early check-?in)[:\s]*\d{1,2}[:.]\d{2}$/i.test(reqRaw) ? '' : reqRaw;
+    const nights = rs.inHouse ? 0 : lastStayNights(r.no), deep = nights >= DEEP_NIGHTS;
+    const title = rs.arriving ? esc(hkUi ? (eta ? hk('arrivesAt', eta.label) : hk('urgentAnon')) : hk('urgent', displayName(rs.arriving)) + (eta ? ` · ${eta.label}` : ''))
+      : isGreen ? hk('greenTitle') : (rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext'));
     const bed = hkUi ? hk(r.twin ? 'twin' : 'dbl') : hk(r.twin ? 'tTwin' : 'tDouble');
-    return `<div class="hk-card ${rs.arriving?'urgent':''}" data-act="open-room" data-no="${esc(r.no)}"><div class="hk-no">${esc(hkRoom(roomLabel(r.no)))}</div><div class="hk-main"><div class="hk-title">${title}</div><div class="hk-sub">${bed}${deep ? ` <span class="tg deep">${hk('deepBadge')}</span> ${esc(hk('nightsN', nights))}` : ''}</div>${req ? `<div class="hk-req">⚠ ${esc(req)}</div>` : ''}</div><button class="btn good sm hk-done" data-act="clean-done" data-no="${esc(r.no)}">${ic('check')}${hk('cleanDone')}</button></div>`;
+    return `<div class="hk-card ${rs.arriving?'urgent':''} ${isGreen?'green':''}" data-act="open-room" data-no="${esc(r.no)}"><div class="hk-no">${esc(hkRoom(roomLabel(r.no)))}</div><div class="hk-main"><div class="hk-title">${title}</div><div class="hk-sub">${bed}${isGreen && !hkUi ? ` <span class="tg green">${hk('greenBadge')}</span>` : ''}${deep ? ` <span class="tg deep">${hk('deepBadge')}</span> ${esc(hk('nightsN', nights))}` : ''}</div>${req ? `<div class="hk-req">⚠ ${esc(req)}</div>` : ''}</div><button class="btn good sm hk-done" data-act="clean-done" data-no="${esc(r.no)}">${ic('check')}${hk('cleanDone')}</button></div>`;
   };
   const empty = `<div class="q-empty">${ic('checkCircle')}${hk('noDirty')}</div>`;
+  // ห้องออกวันนี้ที่ยังไม่ได้เช็คเอาต์ (ยังไม่อยู่ในรายการรอทำ) — นับเป็นงานของวันนี้ด้วย
+  const T = planDay(TODAY);
+  const later = T.outs.filter(u => u.no && !u.done && CLEAN[u.no] !== 'dirty').sort((a, b) => (b.rush ? 1 : 0) - (a.rush ? 1 : 0));
+  // งานเกินกำลัง: บอกจำนวน และห้องที่เลื่อนไปพรุ่งนี้ได้ (ห้องออกที่แขกถัดไปเข้าช้าสุดก่อน) · ห้องที่แขกเข้าวันนี้กับป้ายเขียวไม่อยู่ในรายชื่อเลื่อน
+  const total = dirty.length + later.length, must = first.length + later.filter(u => u.rush).length, over = total - HK_CAP_MAX;
+  let cap = '';
+  if (total > HK_CAP_MAX) {
+    const cands = wait.map(x => ({ label: hkRoom(roomLabel(x.r.no)), next: nextOf(x) }))
+      .concat(later.filter(u => !u.rush).map(u => { const nx = roomState(u.no).next; return { label: u.label, next: (nx && nx.checkin) || '9999-12-31' }; }))
+      .filter(c => c.next > addDays(TODAY, 1))
+      .sort((a, b) => a.next < b.next ? 1 : a.next > b.next ? -1 : 0).slice(0, over);
+    const left = over - cands.length;
+    cap = `<div class="hk-cap over">${ic('alert')}<div><b>${esc(hk('capOver', total))}</b> ${must > HK_CAP_MAX ? esc(hk('capMust', must)) : `${cands.length ? esc(hk('capWait', cands.map(c => c.label).join(', '))) : ''}${left > 0 ? ' ' + esc(hk('capTell', left)) : ''}`}</div></div>`;
+  } else if (total > HK_CAP) {
+    cap = `<div class="hk-cap">${ic('clock')}<div>${esc(hk('capFull', total))}</div></div>`;
+  }
   if (hkUi) {
-    // แม่บ้าน: ตัวเลขของวันนี้ → ห้องที่ต้องทำก่อน → ห้องอื่น → ห้องที่จะตามมา (แขกยังไม่ออก) → ปุ่มแจ้งห้องเพิ่ม
-    const T = planDay(TODAY), first = dirty.filter(x => x.rs.arriving), rest = dirty.filter(x => !x.rs.arriving);
-    const later = T.outs.filter(u => u.no && !u.done).sort((a, b) => (b.rush ? 1 : 0) - (a.rush ? 1 : 0));
+    // แม่บ้าน: ตัวเลขของวันนี้ → เตือนถ้างานเกิน → ทำก่อน → ป้ายเขียว → ทำทีหลังได้ → ห้องที่จะตามมา (ยังไม่เช็คเอาต์) → ปุ่มแจ้งห้องเพิ่ม
+    const sec = (cls, key, rows) => rows.length ? `<div class="hk-sec ${cls}">${hk(key)}<i>${rows.length}</i></div>${rows.map(card).join('')}` : '';
+    const plain = !first.length && !green.length; // มีแต่ห้องธรรมดา: ไม่ต้องมีหัวกลุ่ม
     list.innerHTML = `<div class="hk-sum"><div class="${dirty.length ? 'todo' : 'ok'}"><b>${dirty.length}</b><span>${hk('sumClean')}</span></div><div><b>${T.outs.length}</b><span>${hk('sumOut')}</span></div><div><b>${T.ins.length}</b><span>${hk('sumIn')}</span></div></div>`
-      + (dirty.length ? (first.length ? `<div class="hk-sec first">${hk('secFirst')}<i>${first.length}</i></div>${first.map(card).join('')}` : '') + (rest.length ? `${first.length ? `<div class="hk-sec">${hk('secRest')}<i>${rest.length}</i></div>` : ''}${rest.map(card).join('')}` : '') : empty)
+      + cap
+      + (dirty.length ? sec('first', 'secFirst', first) + sec('green', 'secGreen', green) + (plain ? wait.map(card).join('') : sec('', 'secWait', wait)) : empty)
       + (later.length ? `<div class="hk-later"><span>${hk('stillIn')}</span><div>${later.map(u => `<button class="${u.rush ? 'rush' : ''}" data-act="open-room" data-no="${esc(u.no)}"><b>${esc(u.label)}</b>${u.rush ? `<i>${hk('firstBadge')}</i>` : ''}</button>`).join('')}</div></div>` : '')
       + `<button class="hk-add" data-act="hk-toggle" aria-expanded="${!!state.hkFlag}">${ic('broom')}${hk('flagMore')}</button>`;
   } else {
-    list.innerHTML = dirty.length ? dirty.map(card).join('') : empty;
+    list.innerHTML = cap + (dirty.length ? dirty.map(card).join('') : empty);
   }
   $('hkFlag').innerHTML = `<div class="faint" style="font-size:12px;margin-bottom:8px">${hk('flagHint')}</div><div class="hk-clean">${ROOMS.filter(r => CLEAN[r.no]!=='dirty').map(r => { const rs = roomState(r.no); return `<button class="${rs.inHouse?'occ-now':''}" data-act="clean-flag" data-no="${esc(r.no)}">${esc(hkRoom(roomLabel(r.no)))}<small>${rs.inHouse ? hk('occupied') : (rs.arriving ? hk('arrToday') : hk('vacant'))}</small></button>`; }).join('')}</div>`;
   $('hkFlag').classList.toggle('hide', !state.hkFlag);
@@ -1310,7 +1352,7 @@ function openRoomHK(no){
   const who = rs.state === 'dep' ? hk('outToday') : rs.inHouse ? hk('occupied') : rs.arriving ? hk('arrToday') : hk('vacant');
   // ห้องที่ออกวันนี้และมีแขกใหม่เข้าวันเดียวกัน: บอกว่าแขกใหม่มาวันนี้ (สำคัญกว่า "แขกถัดไป")
   const sameDay = rs.state === 'dep' && roomBookings(no).some(b => !isInhouse(b) && !isCheckedOut(b) && b.checkin === TODAY);
-  const next = sameDay ? hk('urgentAnon') : rs.arriving ? '' : rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext');
+  const next = sameDay ? hk('urgentAnon') : rs.arriving ? '' : rs.state === 'occ' ? (rs.dirty ? hk('greenTitle') : '') : rs.next ? hk('nextGuest', hkRel(rs.next.checkin).toLowerCase()) : hk('noNext');
   const req = guestReqOf(rs.arriving || rs.inHouse || {});
   openSheet({
     title: `${hk('roomWord')} ${esc(hkRoom(roomLabel(no)))} <small class="faint" style="font-size:13px;font-weight:400">${hk(r.twin ? 'twin' : 'dbl')}</small>`,
@@ -1685,11 +1727,12 @@ const HK_TXT = {
     rptRush:r => `ทำก่อน: ${r} (มีแขกเข้าต่อวันเดียวกัน)`, rptDeep:r => `ตรวจละเอียด (พัก ${DEEP_NIGHTS} คืนขึ้นไป): ${r}`, rptNote:d => `รายการวัน ${d} อาจเปลี่ยนถ้ามีการจองใหม่`,
     sheetTitle:'แผนแม่บ้านล่วงหน้า', sheetSub:'คัดลอกไปวางในกลุ่ม LINE แม่บ้าน — แก้ข้อความก่อนส่งได้',
     hkHome:'ห้องที่ต้องทำวันนี้', hkTab:'ห้องรอทำ', hkPlanTab:'แผน', more:'เพิ่มเติม', changePw:'เปลี่ยนรหัสผ่าน', theme:'สลับโหมดสว่าง/มืด', refresh:'รีเฟรชข้อมูล', logout:'ออกจากระบบ', save:'บันทึก',
-    urgentAnon:'มีแขกเช็คอินวันนี้', secFirst:'ทำก่อน', secRest:'ห้องอื่น', sumClean:'รอทำ', sumOut:'ออกวันนี้', sumIn:'เข้าวันนี้', stillIn:'ออกวันนี้ · ยังไม่ได้เช็คเอาต์', flagMore:'แจ้งห้องที่ต้องทำเพิ่ม',
+    urgentAnon:'มีแขกเช็คอินวันนี้', secFirst:'ทำก่อน', secGreen:'ป้ายเขียว · แขกพักอยู่', secWait:'ทำทีหลังได้', greenTitle:'แขกขอให้ทำความสะอาด', greenBadge:'ป้ายเขียว', arrivesAt:t => `แขกเข้า ${t}`, tBefore:t => `ก่อน ${t}`, tAfter:t => `หลัง ${t}`,
+    capFull:n => `วันนี้ ${n} ห้อง เต็มกำลังพอดี`, capOver:n => `วันนี้ ${n} ห้อง ทีมทำได้ ${HK_CAP} ถึง ${HK_CAP_MAX} ห้อง`, capWait:r => `เลื่อนไปพรุ่งนี้ได้: ${r}`, capTell:n => `ยังเกินอีก ${n} ห้อง แจ้งเจ้าของ`, capMust:n => `มี ${n} ห้องที่แขกเข้าวันนี้ เกินกำลัง แจ้งเจ้าของทันที`, sumClean:'รอทำ', sumOut:'ออกวันนี้', sumIn:'เข้าวันนี้', stillIn:'ออกวันนี้ · ยังไม่ได้เช็คเอาต์', flagMore:'แจ้งห้องที่ต้องทำเพิ่ม',
     planSubHk:'ห้องออกและห้องเข้า', footHk:'นับจากการจองในระบบ ณ ตอนนี้ · ตัวเลขเปลี่ยนได้ เปิดดูซ้ำทุกเช้า', roomWord:'ห้อง', needsClean:'รอทำความสะอาด', isClean:'สะอาด', roomNote:'บันทึกของห้อง', roomNotePh:'เช่น แอร์เสียงดัง / ก๊อกน้ำรั่ว',
     hk:'แม่บ้าน', planAhead:'แผนล่วงหน้า', flagRoom:'แจ้งห้อง', dirtyN:n => `${n} ห้องรอทำความสะอาด`, allClean:'สะอาดหมดทุกห้อง', noDirty:'ไม่มีห้องค้างทำความสะอาด',
     urgent:nm => `ด่วน — ${nm} เช็คอินวันนี้`, nextGuest:w => `แขกถัดไป ${w}`, noNext:'ยังไม่มีแขกถัดไป', cleanDone:'สะอาดแล้ว', flagClean:'แจ้งทำความสะอาด',
-    flagHint:'แตะห้องเพื่อแจ้ง "รอทำความสะอาด" (แตะสองครั้ง)', occupied:'มีแขกพัก', arrToday:'เช็คอินวันนี้', vacant:'ว่าง', tapAgain:'แตะอีกครั้งเพื่อยืนยัน', tapAgainShort:'แตะอีกครั้ง', outToday:'ออกวันนี้',
+    flagHint:'ห้องแขวนป้ายเขียว หรือห้องที่ต้องทำเพิ่ม: แตะห้องนั้นสองครั้ง', occupied:'มีแขกพัก', arrToday:'เช็คอินวันนี้', vacant:'ว่าง', tapAgain:'แตะอีกครั้งเพื่อยืนยัน', tapAgainShort:'แตะอีกครั้ง', outToday:'ออกวันนี้',
     tDouble:'ดับเบิล', tTwin:'ทวิน', toastDirty:r => `แจ้งทำความสะอาดห้อง ${r} แล้ว`, toastClean:r => `ห้อง ${r} สะอาดแล้ว ✓`,
   },
   en: {
@@ -1709,11 +1752,12 @@ const HK_TXT = {
     rptRush:r => `Clean first: ${r} (new guest the same day)`, rptDeep:r => `Deep check (stayed ${DEEP_NIGHTS}+ nights): ${r}`, rptNote:d => `${d} may change if new bookings come in.`,
     sheetTitle:'Housekeeping plan', sheetSub:'Copy and paste into the housekeeping LINE group. You can edit the text first.',
     hkHome:'Rooms to clean today', hkTab:'To clean', hkPlanTab:'Plan', more:'More', changePw:'Change password', theme:'Light / dark mode', refresh:'Refresh', logout:'Sign out', save:'Save',
-    urgentAnon:'Guest arrives today', secFirst:'Clean first', secRest:'Other rooms', sumClean:'To clean', sumOut:'Out today', sumIn:'In today', stillIn:'Checking out today · not checked out yet', flagMore:'Add a room to clean',
+    urgentAnon:'Guest arrives today', secFirst:'Clean first', secGreen:'Green tag · guest in room', secWait:'Can wait', greenTitle:'Guest asked for cleaning', greenBadge:'Green tag', arrivesAt:t => `Guest arrives ${t}`, tBefore:t => `before ${t}`, tAfter:t => `after ${t}`,
+    capFull:n => `${n} rooms today: a full day.`, capOver:n => `${n} rooms today. The team can do ${HK_CAP} to ${HK_CAP_MAX}.`, capWait:r => `Can wait until tomorrow: ${r}.`, capTell:n => `Still ${n} too many: tell the owner.`, capMust:n => `${n} rooms have a guest arriving today. Too many: tell the owner now.`, sumClean:'To clean', sumOut:'Out today', sumIn:'In today', stillIn:'Checking out today · not checked out yet', flagMore:'Add a room to clean',
     planSubHk:'Check-outs and arrivals', footHk:'Based on bookings in the system right now · Numbers can change, so check again every morning', roomWord:'Room', needsClean:'Needs cleaning', isClean:'Clean', roomNote:'Room note', roomNotePh:'e.g. noisy air-con / leaking tap',
     hk:'Housekeeping', planAhead:'Plan ahead', flagRoom:'Flag room', dirtyN:n => `${n} ${n === 1 ? 'room' : 'rooms'} to clean`, allClean:'All rooms clean', noDirty:'No rooms waiting to be cleaned',
     urgent:nm => `Urgent — ${nm} checks in today`, nextGuest:w => `Next guest ${w}`, noNext:'No next guest yet', cleanDone:'Cleaned', flagClean:'Needs cleaning',
-    flagHint:'Tap a room twice to mark it "needs cleaning"', occupied:'Occupied', arrToday:'Arrives today', vacant:'Vacant', tapAgain:'Tap again to confirm', tapAgainShort:'Tap again', outToday:'Checks out today',
+    flagHint:'Green tag on the door, or a room to clean again: tap the room twice', occupied:'Occupied', arrToday:'Arrives today', vacant:'Vacant', tapAgain:'Tap again to confirm', tapAgainShort:'Tap again', outToday:'Checks out today',
     tDouble:'Double', tTwin:'Twin', toastDirty:r => `Room ${r} marked for cleaning`, toastClean:r => `Room ${r} is clean ✓`,
   },
 };

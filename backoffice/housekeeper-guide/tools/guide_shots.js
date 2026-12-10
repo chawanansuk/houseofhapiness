@@ -65,8 +65,13 @@ const navBar = `<div style="height:${NAV}px;background:#F1ECE5;display:flex;alig
   await p.fill("#pwCur", "temp-1234"); await p.fill("#pwNew", "my-own-pass-1"); await p.fill("#pwNew2", "my-own-pass-1"); await p.click("#pwBtn");
   await p.waitForSelector("#appView", { state: "visible" }); await p.waitForTimeout(3600);
   // 3) หน้า To clean
-  await mark([[".hk-sum", 1, 6, 6], [".hk-sec.first", 2, "L"], ['#hkList .hk-card[data-no="716"] .hk-done', 3, 0, 0], ['#hkList .hk-card[data-no="701"] .tg.deep', 4, -14, 12], [".hk-later span", 5, "L"], ['#tabbar button[data-view="today"]', 6, 30, 4]]);
+  await mark([[".hk-sum", 1, 6, 6], [".hk-cap", 2, "TR"], [".hk-sec.first", 3, "L"], ['#hkList .hk-card[data-no="717"] .hk-done', 4, 0, 0], [".hk-sec.green", 5, "L"], ['#tabbar button[data-view="today"]', 6, 30, 4]]);
   await shot("03-to-clean");
+  // 3b) เลื่อนลง: ทำทีหลังได้ · ตรวจละเอียด · ยังไม่เช็คเอาต์ · แจ้งห้องเพิ่ม
+  await p.evaluate(() => { const h = document.querySelector("#hkList .hk-sec:not(.first):not(.green)"); scrollTo(0, h.getBoundingClientRect().top + scrollY - 110); });
+  await mark([["#hkList .hk-sec:not(.first):not(.green)", 1, "L"], ['#hkList .hk-card[data-no="701"] .tg.deep', 2, -14, 12], [".hk-later span", 3, "L"], [".hk-add .ic", 4, "L"]]);
+  await shot("03b-to-clean-more");
+  await p.evaluate(() => scrollTo(0, 0));
   // 4) แผ่นห้อง (แตะเลขห้อง)
   await p.locator('#hkList .hk-card[data-no="716"] .hk-no').click(); await p.waitForTimeout(400);
   await mark([["#sheet .pill", 1, "L"], ['#sheetBody [data-act="clean-done"]', 2, "R"], ["#roomNote", 3, "TR"], ['#sheetFoot [data-act="save-room-note"]', 4, "L"]]);

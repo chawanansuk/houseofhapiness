@@ -58,7 +58,8 @@ module.exports = async (req, res) => {
   const today = bangkokToday();
   // พนักงานไม่เห็นยอดเงิน — ตัดออกตั้งแต่ฝั่งเซิร์ฟเวอร์ ไม่ใช่แค่ซ่อนใน UI
   // แม่บ้านเห็นแค่ที่ใช้ทำห้อง: วันเข้า-ออก เลขห้อง จำนวนคน สถานะ และคำขอของแขก — ไม่มีชื่อ เบอร์โทร ช่องทางจอง ยอดเงิน หรือโน้ตอื่น
-  const guestReq = (note) => { const m = String(note || "").match(/คำขอแขก:[^|]*/); return m ? m[0].trim() : ""; };
+  // + ช่วงเวลาที่แขกจะมาถึงของการจองตรง ("มาถึง: 14:00–16:00") — ใช้เรียงว่าห้องไหนต้องเสร็จก่อน
+  const guestReq = (note) => [/คำขอแขก:[^|]*/, /มาถึง:[^|]*/].map((re) => { const m = String(note || "").match(re); return m ? m[0].trim() : ""; }).filter(Boolean).join(" | ");
   const forRole = (rows) => role === "admin" ? rows
     : role === "housekeeper" ? rows.map((b) => ({ id: b.id, source: "", name: "", checkin: b.checkin, checkout: b.checkout, nights: b.nights, guests: b.guests, rooms: b.rooms, phone: "", amount: "", status: b.status, note: guestReq(b.note), created: "", room_no: b.room_no, paid: "", pay_status: "" }))
     : rows.map((b) => ({ ...b, amount: "", paid: "", pay_status: "" }));

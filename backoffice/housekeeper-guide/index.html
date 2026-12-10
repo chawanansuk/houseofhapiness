@@ -10,7 +10,7 @@
    COLOUR HOH cream ground, dark brown ink, HOH brown for headings, marker orange for numbers
    TYPE IBM Plex Sans Thai 700 for headings, 400/500 for text (one family, Thai and English)
    LAYOUT laptop: phone left, steps right per section · phone: title, routine, then each section stacks picture above steps */
-:root{color-scheme:light dark;--bg:light-dark(#F5EFE6,#17120E);--card:light-dark(#FFFDFA,#211A14);--ink:light-dark(#2A2118,#F0E7DA);--ink2:light-dark(#6A5A49,#B8A995);--line:light-dark(#E7DCCC,#3A2F25);--brand:light-dark(#8A5A34,#D2A06A);--mark:#C2410C;--red:light-dark(#B12E2E,#F59A9A);--redbg:light-dark(#FBE7E7,#3D1F1F);--amber:light-dark(#8F5A05,#F2C36E);--amberbg:light-dark(#FBF0DC,#3A2A12);--blue:light-dark(#1F55B3,#9FBFF7);--bluebg:light-dark(#E7EFFC,#1B2A45);--violet:light-dark(#5D3FB0,#C3B2F7);--violetbg:light-dark(#EEE9FB,#2C2545)}
+:root{color-scheme:light dark;--bg:light-dark(#F5EFE6,#17120E);--card:light-dark(#FFFDFA,#211A14);--ink:light-dark(#2A2118,#F0E7DA);--ink2:light-dark(#6A5A49,#B8A995);--line:light-dark(#E7DCCC,#3A2F25);--brand:light-dark(#8A5A34,#D2A06A);--mark:#C2410C;--red:light-dark(#B12E2E,#F59A9A);--redbg:light-dark(#FBE7E7,#3D1F1F);--amber:light-dark(#8F5A05,#F2C36E);--amberbg:light-dark(#FBF0DC,#3A2A12);--blue:light-dark(#1F55B3,#9FBFF7);--bluebg:light-dark(#E7EFFC,#1B2A45);--green:light-dark(#1F7A44,#7ED8A2);--greenbg:light-dark(#E6F5EC,#17352A);--violet:light-dark(#5D3FB0,#C3B2F7);--violetbg:light-dark(#EEE9FB,#2C2545)}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -47,6 +47,7 @@ h2 .th{font-size:17px;color:var(--ink2)}
 .c-amber{background:var(--amberbg);color:var(--amber);border:1px solid currentColor}
 .c-blue{background:var(--bluebg);color:var(--blue)}
 .c-violet{background:var(--violetbg);color:var(--violet)}
+.c-green{background:var(--greenbg);color:var(--green)}
 .key{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));margin-top:18px}
 .key div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .key .chip{margin-bottom:6px}
@@ -71,7 +72,7 @@ h2 .th{font-size:17px;color:var(--ink2)}
       <h2 style="font-size:20px">Every day<span class="th" lang="th">ทำทุกวัน</span></h2>
       <ol class="routine">
         <li><div><b>Open the app and tap <i>To clean</i></b><span class="th" lang="th">เปิดแอป แตะ To clean (ห้องรอทำ)</span></div></li>
-        <li><div><b>Clean the rooms under <i>Clean first</i> before 14:00</b><span class="th" lang="th">ทำห้องในกลุ่ม Clean first ให้เสร็จก่อน 14:00 น.</span></div></li>
+        <li><div><b>Clean from the top: <i>Clean first</i>, then <i>Green tag</i>, then <i>Can wait</i></b><span class="th" lang="th">ทำจากบนลงล่าง Clean first → Green tag (ป้ายเขียว) → Can wait</span></div></li>
         <li><div><b>Tap <i>Cleaned</i> when each room is ready</b><span class="th" lang="th">ทำเสร็จแต่ละห้อง กด Cleaned</span></div></li>
         <li><div><b>Look at <i>Plan</i> to prepare linen for tomorrow</b><span class="th" lang="th">เปิด Plan ดูห้องของพรุ่งนี้ เตรียมผ้าปูและผ้าขนหนู</span></div></li>
       </ol>
@@ -102,22 +103,33 @@ h2 .th{font-size:17px;color:var(--ink2)}
 <section class="band sec" id="to-clean">
   <div class="wrap">
     <h2>2. Rooms to clean today<span class="th" lang="th">ห้องที่ต้องทำวันนี้</span></h2>
+    <p class="lead" style="margin-top:6px">The app puts the rooms in the order to clean them. Start at the top.<span class="th" lang="th">แอปเรียงลำดับห้องให้แล้ว ทำจากบนลงล่าง</span></p>
     <div class="row">
-      <figure style="margin:0"><div class="phone"><img src="img/03-to-clean.jpg" alt="To clean screen with parts marked 1 to 6"></div></figure>
-      <ol class="steps">
+      <div class="pair" style="grid-column:1/-1">
+        <figure style="margin:0"><div class="phone"><img src="img/03-to-clean.jpg" alt="Top of the To clean list with parts marked 1 to 6"></div><figcaption class="cap">Top of the list</figcaption></figure>
+        <figure style="margin:0"><div class="phone"><img src="img/03b-to-clean-more.jpg" alt="Lower part of the To clean list with parts marked 1 to 4"></div><figcaption class="cap">Scroll down</figcaption></figure>
+      </div>
+      <ol class="steps" style="grid-column:1/-1;max-width:760px">
         <li><span class="n">1</span><div><b>Today in numbers:</b> rooms waiting for you, rooms checking out, guests arriving.<span class="th" lang="th">ตัวเลขของวันนี้ ห้องรอทำ · ห้องออก · แขกเข้า</span></div></li>
-        <li><span class="n">2</span><div><b><i>Clean first</i>:</b> a new guest arrives today. Do these rooms first.<span class="th" lang="th">มีแขกใหม่เข้าวันนี้ ทำกลุ่มนี้ก่อน</span></div></li>
-        <li><span class="n">3</span><div><b>Tap <i>Cleaned</i></b> when the room is ready. It leaves the list and the front desk sees it is clean.<span class="th" lang="th">ทำเสร็จกด Cleaned ห้องจะหายจากรายการ และหน้าเคาน์เตอร์เห็นว่าห้องพร้อม</span></div></li>
-        <li><span class="n">4</span><div><b><span class="chip c-blue">Deep check</span></b> the last guest stayed 5 nights or more. Check carefully: ants, under the bed, the fridge.<span class="th" lang="th">แขกพัก 5 คืนขึ้นไป ตรวจละเอียด เช่น มด ใต้เตียง ตู้เย็น</span></div></li>
-        <li><span class="n">5</span><div><b>Checking out today, not checked out yet.</b> These rooms come to your list after the front desk checks the guest out. Below them is <i>Add a room to clean</i> (see step 4).<span class="th" lang="th">ห้องที่ออกวันนี้แต่ยังไม่ได้เช็คเอาต์ จะเข้ารายการเมื่อหน้าเคาน์เตอร์กดเช็คเอาต์ ด้านล่างมีปุ่ม Add a room to clean (ดูหัวข้อ 4)</span></div></li>
+        <li><span class="n">2</span><div><b>Too many rooms?</b> The team can do 5 to 6 rooms a day. When there are more, a yellow note says which rooms can wait until tomorrow.<span class="th" lang="th">ทีมทำได้วันละ 5 ถึง 6 ห้อง ถ้าเกิน จะมีข้อความสีเหลืองบอกว่าห้องไหนเลื่อนไปพรุ่งนี้ได้</span></div></li>
+        <li><span class="n">3</span><div><b><i>Clean first</i>:</b> a new guest arrives today. The room whose guest comes earliest is on top. No time shown means from 14:00.<span class="th" lang="th">มีแขกใหม่เข้าวันนี้ ห้องที่แขกมาถึงเร็วสุดอยู่บนสุด ถ้าไม่บอกเวลา คือเข้าตั้งแต่ 14:00 น.</span></div></li>
+        <li><span class="n">4</span><div><b>Tap <i>Cleaned</i></b> when the room is ready. It leaves the list and the front desk sees it is clean.<span class="th" lang="th">ทำเสร็จกด Cleaned ห้องจะหายจากรายการ และหน้าเคาน์เตอร์เห็นว่าห้องพร้อม</span></div></li>
+        <li><span class="n">5</span><div><b><span class="chip c-green">Green tag</span></b> the guest is still staying and hung the green tag on the door. Clean these after <i>Clean first</i>.<span class="th" lang="th">ป้ายเขียว แขกยังพักอยู่และแขวนป้ายเขียวหน้าห้อง ทำต่อจากกลุ่ม Clean first</span></div></li>
         <li><span class="n">6</span><div><b>The red number</b> on <i>To clean</i> is how many rooms are waiting.<span class="th" lang="th">เลขแดงบนปุ่ม To clean คือจำนวนห้องที่รอทำ</span></div></li>
       </ol>
     </div>
+    <p style="margin:18px 0 0;font-weight:600;break-after:avoid">Scroll down<span class="th" lang="th">เลื่อนลง</span></p>
+    <ol class="steps" style="max-width:760px;margin-top:10px">
+      <li><span class="n">1</span><div><b><i>Can wait</i>:</b> the guest has left and no new guest comes today. The room with the nearest next guest is first.<span class="th" lang="th">ทำทีหลังได้ แขกออกแล้วและไม่มีแขกใหม่เข้าวันนี้ ห้องที่แขกถัดไปมาเร็วสุดอยู่ก่อน</span></div></li>
+      <li><span class="n">2</span><div><b><span class="chip c-blue">Deep check</span></b> the last guest stayed 5 nights or more. Check carefully: ants, under the bed, the fridge.<span class="th" lang="th">แขกพัก 5 คืนขึ้นไป ตรวจละเอียด เช่น มด ใต้เตียง ตู้เย็น</span></div></li>
+      <li><span class="n">3</span><div><b>Checking out today, not checked out yet.</b> These rooms come to your list after the front desk checks the guest out.<span class="th" lang="th">ห้องที่ออกวันนี้แต่ยังไม่ได้เช็คเอาต์ จะเข้ารายการเมื่อหน้าเคาน์เตอร์กดเช็คเอาต์</span></div></li>
+      <li><span class="n">4</span><div><b><i>Add a room to clean</i>:</b> for a green tag room, or a room that is not on the list. See step 4.<span class="th" lang="th">ใช้แจ้งห้องป้ายเขียว หรือห้องที่ไม่อยู่ในรายการ ดูหัวข้อ 4</span></div></li>
+    </ol>
     <div class="key">
-      <div><span class="chip c-red">716</span><br>Red room number: guest arrives today<span class="th" lang="th">เลขห้องสีแดง แขกเข้าวันนี้</span></div>
-      <div><span class="chip c-red" style="background:transparent;border:1px solid currentColor">705</span><br>Pink room number: next guest later<span class="th" lang="th">เลขห้องสีชมพู แขกถัดไปมาวันหลัง</span></div>
+      <div><span class="chip c-red">717</span><br>Red: a guest arrives today. Clean first.<span class="th" lang="th">สีแดง แขกเข้าวันนี้ ทำก่อน</span></div>
+      <div><span class="chip c-green">703</span><br>Green: green tag, guest still staying<span class="th" lang="th">สีเขียว ป้ายเขียว แขกยังพักอยู่</span></div>
+      <div><span class="chip c-red" style="background:transparent;border:1px solid currentColor">705</span><br>Pink: guest has left, can wait<span class="th" lang="th">สีชมพู แขกออกแล้ว ทำทีหลังได้</span></div>
       <div><span class="chip c-violet">715</span><br>Purple: checks out today, not checked out yet<span class="th" lang="th">สีม่วง ออกวันนี้ ยังไม่ได้เช็คเอาต์</span></div>
-      <div><span class="chip c-blue">Deep check</span><br>Long stay: clean and check more carefully<span class="th" lang="th">พักนาน ทำและตรวจละเอียดขึ้น</span></div>
     </div>
   </div>
 </section>
@@ -143,7 +155,7 @@ h2 .th{font-size:17px;color:var(--ink2)}
 
 <section class="band sec" id="add-room">
   <div class="wrap">
-    <h2>4. Add a room to clean<span class="th" lang="th">แจ้งห้องที่ต้องทำเพิ่ม</span></h2>
+    <h2>4. Green tag: add a room to clean<span class="th" lang="th">ป้ายเขียว: แจ้งห้องที่ต้องทำเพิ่ม</span></h2>
     <div class="row">
       <figure style="margin:0"><div class="phone"><img src="img/06-add-room.jpg" alt="Room grid opened from Add a room to clean, room 702 showing Tap again"></div></figure>
       <ol class="steps">
@@ -151,7 +163,8 @@ h2 .th{font-size:17px;color:var(--ink2)}
         <li><span class="n">2</span><div><b>Tap the room twice.</b> The first tap shows <i>Tap again</i>; the second tap adds it to your list.<span class="th" lang="th">แตะห้องนั้น 2 ครั้ง ครั้งแรกขึ้นว่า Tap again ครั้งที่สองห้องจะเข้ารายการ</span></div></li>
       </ol>
     </div>
-    <p class="tip"><b>When to use it:</b> a guest left but the room is not on your list, or a room needs cleaning again.<span class="th" lang="th">ใช้เมื่อแขกออกแล้วแต่ห้องไม่ขึ้นในรายการ หรือห้องต้องทำซ้ำ</span></p>
+    <p class="tip"><b>When to use it:</b> a guest hung the <b>green tag</b> on the door (the room shows <i>Occupied</i>), a guest left but the room is not on your list, or a room needs cleaning again.<span class="th" lang="th">ใช้เมื่อแขกแขวนป้ายเขียวหน้าห้อง (ห้องนั้นขึ้นว่า Occupied) · แขกออกแล้วแต่ห้องไม่ขึ้นในรายการ · หรือห้องต้องทำซ้ำ</span></p>
+    <p class="tip"><b>Green tag rooms</b> go into the <i>Green tag</i> group on your list, after <i>Clean first</i>.<span class="th" lang="th">ห้องป้ายเขียวจะเข้าไปอยู่ในกลุ่ม Green tag ต่อจาก Clean first</span></p>
   </div>
 </section>
 
