@@ -1,0 +1,255 @@
+<title>คู่มือหลังบ้าน เจ้าหน้าที่</title>
+<meta name="claude:search" content="คู่มือภาพสำหรับเจ้าหน้าที่หน้าเคาน์เตอร์ของที่พัก ใช้หลังบ้านบนมือถือ: เข้าระบบ หน้าวันนี้ เช็คอิน จัดห้อง เช็คเอาต์ จองใหม่ แก้ไขการจอง ผังห้อง ไทม์ไลน์ แม่บ้าน รูมเซอร์วิส รายการซ้ำ ข้อความถึงแขก แต่ละขั้นมีภาพหน้าจอมือถือพร้อมเลขกำกับ A Thai picture manual for front-desk staff of a small hotel back office.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: a staff manual, calm and exact (Thai only: the staff screens are in Thai)
+   IDEA the procedure binder at a small hotel's front desk: numbered steps beside a picture of the real screen
+   PICTURE the real phone screens, framed, with orange numbered markers that match the numbered steps
+   COLOUR HOH cream ground, dark brown ink, HOH brown for headings, marker orange for numbers
+   TYPE IBM Plex Sans Thai 700 for headings, 400/500 for text (one family, Thai and English)
+   LAYOUT laptop: phone left, steps right per section · phone: title, routine, then each section stacks picture above steps */
+:root{color-scheme:light dark;--bg:light-dark(#F5EFE6,#17120E);--card:light-dark(#FFFDFA,#211A14);--ink:light-dark(#2A2118,#F0E7DA);--ink2:light-dark(#6A5A49,#B8A995);--line:light-dark(#E7DCCC,#3A2F25);--brand:light-dark(#8A5A34,#D2A06A);--mark:#C2410C;--red:light-dark(#B12E2E,#F59A9A);--redbg:light-dark(#FBE7E7,#3D1F1F);--amber:light-dark(#8F5A05,#F2C36E);--amberbg:light-dark(#FBF0DC,#3A2A12);--blue:light-dark(#1F55B3,#9FBFF7);--bluebg:light-dark(#E7EFFC,#1B2A45);--green:light-dark(#1F7A44,#7ED8A2);--greenbg:light-dark(#E6F5EC,#17352A);--violet:light-dark(#5D3FB0,#C3B2F7);--violetbg:light-dark(#EEE9FB,#2C2545)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.3;margin:0;font-weight:700}
+h2{font-size:clamp(23px,3vw,29px);line-height:1.35;margin:0 0 4px;font-weight:700;color:var(--brand)}
+.th{display:block;color:var(--ink2);font-size:15px;line-height:1.6;font-weight:400;letter-spacing:0}
+h1 .th{font-size:clamp(18px,2.4vw,22px);margin-top:6px;color:var(--ink2)}
+h2 .th{font-size:17px;color:var(--ink2)}
+.lead{max-width:62ch;margin:14px 0 0;font-size:17px}
+.url{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-weight:600;overflow-wrap:anywhere}
+.top{display:grid;gap:28px;align-items:start}
+@media(min-width:860px){.top{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.routine{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:r}
+.routine li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;counter-increment:r}
+.routine li::before{content:counter(r);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--brand);color:var(--card);font-weight:700;font-size:20px}
+.routine b{display:block;font-weight:600}
+.phone{display:block;width:100%;max-width:330px;margin:0 auto;border-radius:30px;border:7px solid #15110D;background:#15110D;box-shadow:0 18px 40px -18px rgba(42,33,24,.45)}
+.phone img{display:block;width:100%;height:auto;border-radius:22px}
+.cap{text-align:center;color:var(--ink2);font-size:14px;margin-top:10px}
+.sec{border-top:1px solid var(--line)}
+.row{display:grid;gap:26px;align-items:start;margin-top:22px}
+@media(min-width:760px){.row{grid-template-columns:minmax(240px,330px) minmax(0,1fr);gap:44px}}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px}
+.n{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--mark);color:#fff;font-weight:700;font-size:15px;box-shadow:0 0 0 3px var(--card);margin-top:1px}
+.steps b{font-weight:600}
+.tip{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--amberbg);color:var(--amber);font-size:15px}
+.tip b{font-weight:700}
+.chip{display:inline-block;padding:1px 8px;border-radius:7px;font-weight:600;font-size:14px;white-space:nowrap}
+.c-red{background:var(--redbg);color:var(--red)}
+.c-amber{background:var(--amberbg);color:var(--amber);border:1px solid currentColor}
+.c-blue{background:var(--bluebg);color:var(--blue)}
+.c-violet{background:var(--violetbg);color:var(--violet)}
+.c-green{background:var(--greenbg);color:var(--green)}
+.key{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));margin-top:18px}
+.key div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.key .chip{margin-bottom:6px}
+.faq{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));margin-top:18px}
+.faq div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.faq b{display:block;font-weight:600;margin-bottom:4px}
+.foot{color:var(--ink2);font-size:14px}
+.pair{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));max-width:690px}
+/* พิมพ์ / PDF: หัวข้อละ 1 หน้า (หัวข้อ 1 ต่อจากหัวเรื่องในหน้าแรก) รูปเล็กลงพอให้ขั้นตอนอยู่หน้าเดียวกัน */
+@media print{body{background:#fff;color:#000;font-size:13px}.band{padding:10px 0}.sec{border-top:0;break-before:page}#sign-in{break-before:auto;border-top:1px solid var(--line);margin-top:8px}.row{grid-template-columns:230px 1fr!important;gap:24px;margin-top:12px}.pair{grid-template-columns:repeat(2,200px)!important;gap:28px}.pair .phone{max-width:200px}#sign-in .pair{grid-template-columns:repeat(2,165px)!important}#sign-in .pair .phone{max-width:165px}#sign-in .row{margin-top:6px;gap:12px}header.band{padding-bottom:4px}.phone{max-width:230px;box-shadow:none;border-width:5px;border-radius:22px}.phone img{border-radius:17px}.top{grid-template-columns:1.1fr 1fr!important}.steps{gap:8px}.th{font-size:12.5px}.routine li,.key div,.faq div,.steps li,.tip{break-inside:avoid}.tip{margin-top:10px}.key{margin-top:12px}h1{font-size:32px}h2{font-size:22px}}
+@page{size:A4;margin:14mm}
+.sub{color:var(--ink2);margin:6px 0 0;max-width:62ch}
+.stack{display:grid;gap:26px;align-items:start;margin-top:22px}
+@media(min-width:900px){.stack{grid-template-columns:minmax(0,500px) minmax(0,1fr);gap:40px}}
+h3{font-size:18px;line-height:1.4;margin:26px 0 0;font-weight:600}
+.dont{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px;counter-reset:d}
+.dont li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:start;background:var(--redbg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;counter-increment:d}
+.dont li::before{content:counter(d);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--red);color:var(--card);font-weight:700}
+.dont b{display:block;font-weight:600;color:var(--red)}
+.note{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:15px}
+@media print{.dont li,.note{break-inside:avoid}h3{margin-top:14px}.pair3{grid-template-columns:repeat(3,180px)!important;gap:22px}.pair3 .phone{max-width:180px}
+  .stack{grid-template-columns:356px 1fr!important;gap:22px;margin-top:12px}.stack .pair{grid-template-columns:repeat(2,168px)!important;gap:20px}.stack .pair .phone{max-width:168px}
+  .pb{break-before:page}#help{break-before:auto;border-top:1px solid var(--line);margin-top:10px}.sub{font-size:12.5px}.note{margin-top:10px;font-size:12.5px}.tip{font-size:12.5px}.dont{margin-top:12px}}
+</style>
+
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>คู่มือหลังบ้าน<br>สำหรับเจ้าหน้าที่</h1>
+      <p class="lead">ใช้หลังบ้านบนมือถือเพื่อเช็คอิน เช็คเอาต์ จัดห้อง ลงการจอง และประสานงานกับแม่บ้าน ทุกขั้นตอนมีภาพหน้าจอจริงพร้อมเลขกำกับ</p>
+      <span class="url">houseofhappinessbangkok.com/admin</span>
+    </div>
+    <div>
+      <h2 style="font-size:20px">ทำทุกวัน</h2>
+      <ol class="routine">
+        <li><div><b>เช้า: เปิดหน้า "วันนี้"</b>ดูคิวงาน ใครเข้า ใครออก ห้องไหนยังไม่ได้จัด</div></li>
+        <li><div><b>แขกมาถึง: จัดห้อง แล้วกดเช็คอิน</b>ใช้รายการเดิมของแขก ไม่สร้างรายการใหม่</div></li>
+        <li><div><b>แขกคืนห้อง: กดเช็คเอาต์ทันที</b>ห้องจะเข้ารายการของแม่บ้านเอง</div></li>
+        <li><div><b>ระหว่างวัน: ดูรูมเซอร์วิส และป้ายเขียว</b>ยืนยันออเดอร์ และแจ้งห้องที่แขกขอให้ทำความสะอาด</div></li>
+        <li><div><b>22:00 น.: ส่ง Daily Report</b>หน้า "แผนแม่บ้าน" กด "คัดลอกส่ง LINE" แล้ววางในกลุ่ม</div></li>
+      </ol>
+    </div>
+  </div>
+</header>
+<section class="band sec" id="sign-in">
+  <div class="wrap">
+    <h2>1. เข้าระบบ</h2>
+    <p class="sub">บัญชีเป็นของคุณคนเดียว ระบบบันทึกว่าใครทำอะไร</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/01-login.jpg" alt="หน้าเข้าระบบ มีเลขกำกับ 1 ถึง 3"></div><figcaption class="cap">เข้าระบบ</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/02-set-password.jpg" alt="หน้าตั้งรหัสผ่านครั้งแรก มีเลขกำกับ 1 ถึง 4"></div><figcaption class="cap">ครั้งแรก: ตั้งรหัสของคุณ</figcaption></figure></div>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>อีเมล</b> ที่เจ้าของลงทะเบียนให้</div></li><li><span class="n">2</span><div><b>รหัสผ่าน</b> ครั้งแรกใช้รหัสชั่วคราวจากเจ้าของ</div></li><li><span class="n">3</span><div>กด <b>เข้าสู่ระบบ</b></div></li></ol><h3>ครั้งแรก ระบบจะให้ตั้งรหัสใหม่</h3><ol class="steps" style="margin-top:12px"><li><span class="n">1</span><div>ใส่รหัสชั่วคราวที่ได้รับ</div></li><li><span class="n">2</span><div>ตั้งรหัสใหม่ อย่างน้อย 8 ตัว</div></li><li><span class="n">3</span><div>พิมพ์รหัสใหม่อีกครั้ง</div></li><li><span class="n">4</span><div>กด <b>บันทึกรหัสผ่านใหม่</b></div></li></ol><p class="tip"><b>เปิดให้เร็วขึ้น:</b> ใน Chrome กดเมนู ⋮ แล้วเลือก "เพิ่มไปยังหน้าจอหลัก" จะได้ไอคอนแอปบนมือถือ</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="today">
+  <div class="wrap">
+    <h2>2. หน้า "วันนี้"</h2>
+    <p class="sub">หน้าแรกหลังเข้าระบบ รวมงานทั้งหมดของวัน ทำจากบนลงล่าง</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/03-today.jpg" alt="หน้าวันนี้ มีเลขกำกับ 1 ถึง 5"></div></figure>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>ตัวเลขของวัน:</b> เช็คอิน เช็คเอาต์ รอยืนยัน รอจัดห้อง รอทำความสะอาด แตะตัวเลขเพื่อเลื่อนไปกลุ่มนั้น</div></li><li><span class="n">2</span><div><b>แถบเหลือง:</b> ระบบพบรายการที่น่าจะซ้ำ แตะ "ตรวจรายการซ้ำ" ดูหัวข้อ 10</div></li><li><span class="n">3</span><div><b>คิวงานวันนี้:</b> รายชื่อแขกแบ่งเป็นกลุ่ม แต่ละแถวมีปุ่มของงานที่ต้องทำ</div></li><li><span class="n">4</span><div><b>ปุ่ม +</b> ลงการจองใหม่ ใช้กับแขก walk-in หรือจองทาง LINE ดูหัวข้อ 6</div></li><li><span class="n">5</span><div><b>แถบล่าง:</b> เปลี่ยนหน้า เลขแดงคือจำนวนงานที่รอ</div></li></ol><p class="note"><b>กลุ่มในคิวงาน:</b> เช็คอินวันนี้ · เช็คเอาต์วันนี้ · รอยืนยัน · รอจัดห้อง · ข้อความถึงแขก · รอเติมข้อมูล กลุ่มที่ไม่มีงานจะไม่แสดง</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="check-in">
+  <div class="wrap">
+    <h2>3. แขกมาถึง: จัดห้อง แล้วเช็คอิน</h2>
+    <p class="sub">หาชื่อแขกในกลุ่ม "เช็คอินวันนี้" แต่ละแถวจะเป็นหนึ่งใน 3 แบบ</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/04-checkin-queue.jpg" alt="คิวเช็คอินวันนี้ มีเลขกำกับ 1 ถึง 3"></div></figure>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>ห้องพร้อม:</b> กด <b>เช็คอิน</b> ครั้งเดียว เสร็จ</div></li><li><span class="n">2</span><div><b>ห้องยังไม่สะอาด:</b> ระบบยังไม่ให้เช็คอิน ถ้าไปดูห้องแล้วแม่บ้านทำเสร็จจริง กด <b>สะอาดแล้ว + เช็คอิน</b></div></li><li><span class="n">3</span><div><b>ยังไม่จัดห้อง:</b> กด <b>จัดห้อง</b> ก่อน ดูภาพถัดไป</div></li></ol><p class="tip"><b>แขก Booking.com มาถึง:</b> ชื่อแขกมีอยู่ในระบบแล้ว ให้จัดห้องในรายการเดิม ห้ามกด + สร้างรายการใหม่ เพราะจะได้รายการซ้ำ</p></div>
+    </div>
+    <h3 class="pb">จัดห้อง</h3>
+    <div class="pair pair3" style="margin-top:22px"><figure style="margin:0"><div class="phone"><img src="img/05-assign.jpg" alt="ผังห้องตอนจัดห้อง มีเลขกำกับ 1 ถึง 3"></div><figcaption class="cap">เลือกห้อง</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/05b-assigned.jpg" alt="ข้อความแจ้งว่าจัดห้องแล้ว"></div><figcaption class="cap">จัดห้องแล้ว</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/06-checked-in.jpg" alt="ข้อความแจ้งว่าเช็คอินแล้ว"></div><figcaption class="cap">เช็คอินแล้ว</figcaption></figure></div>
+    <ol class="steps" style="max-width:760px;margin-top:18px"><li><span class="n">1</span><div><b>ห้องที่มีเส้นประ</b> คือห้องที่ว่างตลอดช่วงที่แขกพัก แตะห้องที่ต้องการ</div></li><li><span class="n">2</span><div><b>แถบสีเข้ม</b> บอกว่ากำลังจัดห้องให้ใคร วันไหนถึงวันไหน</div></li><li><span class="n">3</span><div>กด <b>ยกเลิก</b> ถ้ากดเข้ามาผิดคน</div></li><li><span class="n">4</span><div><b>จัดห้องแล้ว:</b> ข้อความสีเข้มด้านล่างจอยืนยันชื่อแขกและเลขห้อง</div></li><li><span class="n">5</span><div><b>กลับไปหน้า "วันนี้"</b> แถวของแขกจะมีปุ่ม <b>เช็คอิน</b> กดแล้วมีข้อความยืนยันเช่นกัน</div></li></ol>
+    <p class="note">ถ้าไม่มีข้อความยืนยันขึ้น แปลว่ายังไม่ได้บันทึก ให้ลองอีกครั้ง</p>
+  </div>
+</section>
+<section class="band sec" id="check-out">
+  <div class="wrap">
+    <h2>4. แขกออก: เช็คเอาต์</h2>
+    <p class="sub">กดทันทีที่แขกคืนห้อง อย่ารอรวมกดตอนเย็น</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/07-checkout.jpg" alt="คิวเช็คเอาต์วันนี้ มีเลขกำกับ 1"></div><figcaption class="cap">ก่อนกด</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/07b-checked-out.jpg" alt="ข้อความแจ้งว่าเช็คเอาต์แล้ว ห้องเข้าคิวทำความสะอาด"></div><figcaption class="cap">หลังกด</figcaption></figure></div>
+      <div><ol class="steps" style="max-width:760px"><li><span class="n">1</span><div>กลุ่ม "เช็คเอาต์วันนี้" กด <b>เช็คเอาต์</b> ที่ชื่อแขก</div></li><li><span class="n">2</span><div><b>หลังกด:</b> ห้องเข้าคิวทำความสะอาดเอง แม่บ้านเห็นในแอปของแม่บ้านทันที</div></li></ol><p class="tip"><b>ถ้าไม่กดเช็คเอาต์:</b> แม่บ้านจะเห็นห้องนั้นเป็น "Guest not checked out yet" และไม่รู้ว่าเข้าไปทำได้หรือยัง แขกคนถัดไปอาจต้องรอห้อง</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="booking">
+  <div class="wrap">
+    <h2>5. รายละเอียดการจอง และการแก้ไข</h2>
+    <p class="sub">แตะชื่อแขกที่ไหนก็ได้ จะเปิดแผ่นรายละเอียดของการจองนั้น</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/08-booking.jpg" alt="แผ่นรายละเอียดการจอง มีเลขกำกับ 1 ถึง 6"></div><figcaption class="cap">รายละเอียด</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/09-edit.jpg" alt="แบบฟอร์มแก้ไขการจอง มีเลขกำกับ 1 ถึง 5"></div><figcaption class="cap">กด "แก้ไข"</figcaption></figure></div>
+      <div><ol class="steps" style="max-width:760px"><li><span class="n">1</span><div><b>เช็คอิน</b></div></li><li><span class="n">2</span><div><b>ไม่มา:</b> แขกไม่มาตามวันที่จอง</div></li><li><span class="n">3</span><div><b>ย้ายห้อง:</b> เลือกห้องใหม่แบบเดียวกับการจัดห้อง</div></li><li><span class="n">4</span><div><b>ข้อความยืนยัน:</b> ข้อความสำเร็จรูปไว้ส่งให้แขก</div></li><li><span class="n">5</span><div><b>แก้ไข:</b> เปลี่ยนชื่อ วันที่ ห้อง จำนวนคน เบอร์โทร</div></li><li><span class="n">6</span><div><b>ยกเลิกการจอง</b></div></li></ol><h3>ในแบบฟอร์มแก้ไข</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div>ชื่อผู้เข้าพัก</div></li><li><span class="n">2</span><div>วันเช็คอิน</div></li><li><span class="n">3</span><div>วันเช็คเอาต์ แขกขอพักต่อให้แก้ตรงนี้</div></li><li><span class="n">4</span><div>ห้อง</div></li><li><span class="n">5</span><div>กด <b>บันทึก</b></div></li></ol><p class="tip"><b>"ไม่มา" และ "ยกเลิกการจอง":</b> ถ้าไม่แน่ใจ ถามเจ้าของก่อนกด รายการที่ยกเลิกไม่ได้ถูกลบ ยังหาเจอในหน้า "รายการจอง" เมื่อเปิดตัวเลือก "แสดงที่ยกเลิก"</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="new">
+  <div class="wrap">
+    <h2>6. จองใหม่</h2>
+    <p class="sub">ใช้กับแขก walk-in โทรจอง หรือจองทาง LINE เท่านั้น การจองจาก Booking.com เข้าระบบเอง</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/10-new.jpg" alt="แบบฟอร์มจองใหม่ ส่วนบน มีเลขกำกับ 1 ถึง 5"></div><figcaption class="cap">กดปุ่ม + มุมขวาบน</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/10b-new-more.jpg" alt="แบบฟอร์มจองใหม่ ส่วนล่าง มีเลขกำกับ 6 ถึง 9"></div><figcaption class="cap">เลื่อนลง</figcaption></figure></div>
+      <div><ol class="steps" style="max-width:760px"><li><span class="n">1</span><div><b>ช่องทาง:</b> จองตรง</div></li><li><span class="n">2</span><div><b>สถานะ:</b> ยืนยันแล้ว ถ้าแขกยังไม่ยืนยัน เลือก รอยืนยัน</div></li><li><span class="n">3</span><div><b>ชื่อผู้เข้าพัก</b></div></li><li><span class="n">4</span><div><b>วันเช็คอิน</b></div></li><li><span class="n">5</span><div><b>วันเช็คเอาต์</b></div></li><li><span class="n">6</span><div><b>ห้อง:</b> ระบบจะเตือนถ้าห้องไม่ว่างในช่วงวันที่เลือก ยังไม่รู้ห้อง เลือก "ยังไม่จัดห้อง" ได้</div></li><li><span class="n">7</span><div><b>จำนวนผู้เข้าพัก</b></div></li><li><span class="n">8</span><div><b>เบอร์โทร</b> ถ้ามี</div></li><li><span class="n">9</span><div>กด <b>สร้างการจอง</b></div></li></ol><p class="tip"><b>ก่อนกด +:</b> ค้นชื่อแขกในช่องค้นหาด้านบนก่อนทุกครั้ง ถ้ามีรายการอยู่แล้ว ให้แก้รายการเดิม</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="rooms">
+  <div class="wrap">
+    <h2>7. ผังห้อง และไทม์ไลน์</h2>
+    <p class="sub">สองหน้านี้ใช้ดูว่าห้องไหนว่าง วันไหน</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/11-rooms.jpg" alt="หน้าผังห้อง มีเลขกำกับ 1 ถึง 4"></div><figcaption class="cap">ผังห้อง (อยู่ในเมนู "เพิ่มเติม")</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/12-timeline.jpg" alt="หน้าไทม์ไลน์ มีเลขกำกับ 1 ถึง 4"></div><figcaption class="cap">ไทม์ไลน์</figcaption></figure></div>
+      <div><h3 style="margin-top:0">ผังห้อง: สถานะตอนนี้</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>ตัวกรอง:</b> ทั้งหมด ว่าง เข้าพักอยู่ เช็คอินวันนี้ เช็คเอาต์วันนี้ รอทำความสะอาด</div></li><li><span class="n">2</span><div><b>สีเหลือง:</b> มีแขกเช็คอินวันนี้</div></li><li><span class="n">3</span><div><b>สีฟ้า:</b> มีแขกเข้าพักอยู่</div></li><li><span class="n">4</span><div><b>สีแดง:</b> รอทำความสะอาด</div></li></ol><p class="note">สีเขียวคือห้องว่าง สีม่วงคือเช็คเอาต์วันนี้ แตะห้องเพื่อดูแขกในห้อง เช็คอิน แจ้งทำความสะอาด จองห้องนี้ หรือจดบันทึกของห้อง เช่น แอร์เสียงดัง</p><h3>ไทม์ไลน์: ล่วงหน้าเป็นวัน</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>ช่วงวัน:</b> กดลูกศรซ้ายขวาเพื่อเลื่อน</div></li><li><span class="n">2</span><div><b>รอจัดห้อง:</b> ตัวเลขคือจำนวนการจองที่ยังไม่มีห้อง</div></li><li><span class="n">3</span><div><b>แถบสีฟ้า:</b> แขกเข้าพักอยู่</div></li><li><span class="n">4</span><div><b>แถบกรอบเหลือง:</b> ยืนยันแล้ว ยังไม่เช็คอิน</div></li></ol><p class="note">แตะแถบเพื่อดูรายละเอียดการจอง แตะช่องว่างเพื่อสร้างการจองในห้องและวันนั้น</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="housekeeping">
+  <div class="wrap">
+    <h2>8. ประสานงานแม่บ้าน</h2>
+    <p class="sub">แม่บ้านมีแอปของตัวเอง เห็นห้องที่ต้องทำตามที่คุณกดในหลังบ้าน</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/13-housekeeping.jpg" alt="การ์ดแม่บ้านในหน้าวันนี้ มีเลขกำกับ 1 ถึง 3"></div><figcaption class="cap">การ์ด "แม่บ้าน" ในหน้า "วันนี้"</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/14-plan.jpg" alt="หน้าแผนแม่บ้าน มีเลขกำกับ 1 ถึง 3"></div><figcaption class="cap">หน้า "แผนแม่บ้าน"</figcaption></figure></div>
+      <div><h3 style="margin-top:0">การ์ดแม่บ้าน</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>สะอาดแล้ว:</b> ปกติแม่บ้านกดเอง ถ้าแม่บ้านบอกด้วยปาก คุณกดแทนได้</div></li><li><span class="n">2</span><div><b>แจ้งห้อง:</b> เปิดรายการห้องทั้งหมด</div></li><li><span class="n">3</span><div><b>ป้ายเขียว:</b> แขกที่ยังพักอยู่แขวนป้ายเขียวขอให้ทำห้อง แตะห้องนั้น 2 ครั้ง ห้องจะเข้ารายการของแม่บ้าน</div></li></ol><h3>แผนแม่บ้าน และ Daily Report</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>คัดลอกส่ง LINE:</b> ตอน 22:00 น. กดปุ่มนี้ แล้ววางในกลุ่ม LINE ของทีม แม่บ้านจะอ่านตอนเช้า</div></li><li><span class="n">2</span><div><b>ตัวเลขของวัน:</b> ออก · เข้า · พักต่อ</div></li><li><span class="n">3</span><div><b>ทำก่อน:</b> ห้องที่แขกออกและมีแขกใหม่เข้าวันเดียวกัน</div></li></ol><p class="tip"><b>ทีมแม่บ้านทำได้วันละ 5 ถึง 6 ห้อง:</b> ถ้างานเกิน การ์ดแม่บ้านจะมีคำเตือนสีเหลืองและบอกห้องที่เลื่อนไปพรุ่งนี้ได้ ให้แจ้งเจ้าของ</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="orders">
+  <div class="wrap">
+    <h2>9. รูมเซอร์วิส</h2>
+    <p class="sub">ออเดอร์อาหารที่แขกสั่งจากเว็บ จ่ายเงินสดตอนส่ง เปิดจากเมนู "เพิ่มเติม"</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/15-orders.jpg" alt="หน้ารูมเซอร์วิส มีเลขกำกับ 1 ถึง 2"></div></figure>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>ออเดอร์ใหม่ (รอยืนยันในแชท):</b> ทักแขกทางช่องทางที่ระบุ ยืนยันรายการและเวลา แล้วกด <b>ยืนยัน</b></div></li><li><span class="n">2</span><div><b>ส่งของและรับเงินแล้ว:</b> กด <b>ส่งแล้ว · รับ ฿…</b> ตัวเลขในปุ่มคือยอดที่ต้องเก็บ</div></li></ol><p class="note">เลขสีส้มบนปุ่ม "เพิ่มเติม" ที่แถบล่าง คือจำนวนออเดอร์ที่ยังไม่เสร็จ</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="dups">
+  <div class="wrap">
+    <h2>10. รายการซ้ำ และข้อมูลที่ยังไม่ครบ</h2>
+    <p class="sub">สองอย่างนี้ทำให้ห้องว่างบนเว็บผิด ควรเก็บให้หมดทุกวัน</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/16-dups.jpg" alt="หน้าตรวจรายการซ้ำ มีเลขกำกับ 1 ถึง 2"></div></figure>
+      <div><h3 style="margin-top:0">ตรวจรายการซ้ำ</h3><p class="sub">ระบบจับคู่รายการที่ชื่อเดียวกันและวันเข้าใกล้กัน ซึ่งน่าจะเป็นแขกคนเดียวที่ถูกลงสองครั้ง</p><ol class="steps" style="margin-top:12px"><li><span class="n">1</span><div><b>รวมเป็นรายการเดียว:</b> กด 2 ครั้ง ระบบเก็บรายการที่มีเลขจอง Booking.com แล้วย้ายห้องและสถานะมาให้</div></li><li><span class="n">2</span><div><b>ไม่ซ้ำ:</b> เป็นแขกคนละคนจริง ระบบจะไม่ถามคู่นี้อีก</div></li></ol><p class="tip"><b>ป้าย "น่าจะซ้ำ ตรวจก่อน":</b> อ่านชื่อ วันที่ และห้องของทั้งสองรายการก่อนกด ถ้าไม่แน่ใจ ถามเจ้าของ</p><h3>รอเติมข้อมูล</h3><p class="sub">การจอง Booking.com บางรายการเข้ามาโดยไม่มีชื่อแขกหรือวันออก เจ้าของจะนำเข้าไฟล์จาก Booking.com เพื่อเติมให้ทุกสัปดาห์ ถ้าแขกของรายการนั้นมาถึงก่อน ให้เปิดรายการนั้นจากหน้า "รายการจอง" กด "เติมข้อมูลจาก Pulse" แล้วใส่ชื่อและวันออกตามแอป Pulse</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="message">
+  <div class="wrap">
+    <h2>11. ข้อความถึงแขก</h2>
+    <p class="sub">ข้อความสำเร็จรูป ระบบไม่ส่งให้เอง คุณคัดลอกไปวางในแชทของแขก</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/17-message.jpg" alt="แผ่นข้อความก่อนวันเข้าพัก มีเลขกำกับ 1 ถึง 3"></div></figure>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>เลือกภาษา:</b> ไทย หรือ English</div></li><li><span class="n">2</span><div><b>ข้อความ:</b> แก้ก่อนส่งได้ เช่น เพิ่มเวลานัด</div></li><li><span class="n">3</span><div>กด <b>คัดลอกข้อความ</b> แล้ววางในแชท Booking.com, LINE หรือ WhatsApp</div></li></ol><p class="note">กลุ่ม "ข้อความถึงแขก" ในคิวงาน คือแขกที่จะเข้าพรุ่งนี้ (ส่งวิธีเดินทางและเวลาเช็คอิน) และแขกที่เพิ่งเช็คเอาต์ (ขอบคุณ)</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="find">
+  <div class="wrap">
+    <h2>12. ค้นหาการจอง</h2>
+    <p class="sub">หน้า "รายการจอง" รวมทุกการจอง ใช้เมื่อหาแขกในหน้า "วันนี้" ไม่เจอ</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/18-bookings.jpg" alt="หน้ารายการจอง มีเลขกำกับ 1 ถึง 3"></div></figure>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>ค้นหา:</b> พิมพ์ชื่อ เบอร์โทร เลขห้อง หรือเลขจอง</div></li><li><span class="n">2</span><div><b>กรองตามสถานะ:</b> รอยืนยัน รอเติมข้อมูล และอื่น ๆ</div></li><li><span class="n">3</span><div><b>แสดงที่ยกเลิก:</b> เปิดเพื่อดูรายการที่ยกเลิก ไม่มา หรือเก็บถาวร</div></li></ol></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="more">
+  <div class="wrap">
+    <h2>13. เมนู "เพิ่มเติม"</h2>
+    <p class="sub">ปุ่มขวาสุดของแถบล่าง</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/19-more.jpg" alt="เมนูเพิ่มเติม มีเลขกำกับ 1 ถึง 6"></div></figure>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>รูมเซอร์วิส</b></div></li><li><span class="n">2</span><div><b>ผังห้อง</b></div></li><li><span class="n">3</span><div><b>ตรวจรายการซ้ำ</b></div></li><li><span class="n">4</span><div><b>เปลี่ยนรหัสผ่าน</b></div></li><li><span class="n">5</span><div><b>รีเฟรชข้อมูล:</b> ดึงข้อมูลล่าสุดทันที</div></li><li><span class="n">6</span><div><b>ออกจากระบบ:</b> กดทุกครั้งถ้าใช้เครื่องร่วมกับคนอื่น</div></li></ol><p class="note">บรรทัดบนสุดของเมนูบอกว่าเครื่องนี้เข้าอยู่ในชื่อใคร ถ้าไม่ใช่ชื่อคุณ ให้ออกจากระบบแล้วเข้าใหม่</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="rules">
+  <div class="wrap">
+    <h2>ข้อห้าม 5 ข้อ</h2>
+    <p class="sub">ห้าข้อนี้คือสาเหตุที่ทำให้ข้อมูลผิดบ่อยที่สุด</p>
+    <ol class="dont">
+      <li><div><b>ห้ามสร้างรายการใหม่ให้แขกที่มีการจองอยู่แล้ว</b>ค้นชื่อก่อนทุกครั้ง แล้วจัดห้องในรายการเดิม</div></li>
+      <li><div><b>ห้ามรอกดเช็คเอาต์</b>แขกคืนห้องเมื่อไร กดเมื่อนั้น แม่บ้านรอข้อมูลนี้อยู่</div></li>
+      <li><div><b>ห้ามใช้บัญชีร่วมกัน หรือบอกรหัสให้คนอื่น</b>ระบบบันทึกทุกการกดในชื่อเจ้าของบัญชี</div></li>
+      <li><div><b>ห้ามกด "ยกเลิกการจอง" หรือ "ไม่มา" ถ้ายังไม่แน่ใจ</b>ถามเจ้าของก่อน</div></li>
+      <li><div><b>ห้ามส่งภาพหน้าจอที่มีชื่อหรือเบอร์โทรแขกออกนอกกลุ่มงาน</b>ข้อมูลแขกเป็นความลับ</div></li>
+    </ol>
+  </div>
+</section>
+<section class="band sec" id="help">
+  <div class="wrap">
+    <h2>ถ้ามีปัญหา</h2>
+    <div class="faq">
+      <div><b>ลืมรหัสผ่าน</b>ขอรหัสชั่วคราวใหม่จากเจ้าของ แล้วตั้งรหัสของคุณอีกครั้ง</div>
+      <div><b>กด "จัดห้อง" แล้วไม่มีห้องขึ้นเส้นประ</b>ไม่มีห้องที่ว่างตลอดช่วงที่แขกพัก แจ้งเจ้าของทันที</div>
+      <div><b>กดผิดคน หรือกดผิดปุ่ม</b>อย่าพยายามแก้ด้วยการสร้างรายการใหม่ แจ้งเจ้าของพร้อมชื่อแขกและห้อง</div>
+      <div><b>ข้อมูลดูไม่อัปเดต</b>กด "เพิ่มเติม" แล้ว "รีเฟรชข้อมูล" ถ้ายังเหมือนเดิม ปิดแอปแล้วเปิดใหม่</div>
+      <div><b>ไม่มีอินเทอร์เน็ต</b>จะมีแถบแจ้งด้านบน ดูข้อมูลล่าสุดได้ แต่การแก้ไขจะบันทึกไม่ได้จนกว่าเน็ตกลับมา</div>
+      <div><b>หน้าจอไม่เหมือนในคู่มือ</b>ภาพในคู่มือเป็นข้อมูลตัวอย่าง จำนวนแขกและห้องของจริงจะต่างไป แต่ปุ่มและลำดับเหมือนกัน</div>
+    </div>
+    <p class="foot" style="margin-top:22px">ชื่อแขก เบอร์โทร และห้องในภาพเป็นข้อมูลสมมติทั้งหมด บัญชีเจ้าหน้าที่ไม่แสดงยอดเงินค่าห้อง</p>
+  </div>
+</section>
