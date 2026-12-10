@@ -1,0 +1,207 @@
+<title>Housekeeping App Guide</title>
+<meta name="claude:search" content="A picture guide for hotel housekeepers on using the back-office app on a phone. It walks through signing in, the rooms-to-clean list, marking a room clean, adding a room, the housekeeping plan and the More menu. Each step has an annotated phone screenshot with numbered markers and short English text with a Thai line under it. A printable staff manual or quick-start card.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: a staff manual, calm and exact
+   IDEA the laminated procedure card a hotel keeps in the linen room: numbered steps beside a picture of the real screen
+   PICTURE the real phone screens, framed, with orange numbered markers that match the numbered steps
+   COLOUR HOH cream ground, dark brown ink, HOH brown for headings, marker orange for numbers
+   TYPE IBM Plex Sans Thai 700 for headings, 400/500 for text (one family, Thai and English)
+   LAYOUT laptop: phone left, steps right per section · phone: title, routine, then each section stacks picture above steps */
+:root{color-scheme:light dark;--bg:light-dark(#F5EFE6,#17120E);--card:light-dark(#FFFDFA,#211A14);--ink:light-dark(#2A2118,#F0E7DA);--ink2:light-dark(#6A5A49,#B8A995);--line:light-dark(#E7DCCC,#3A2F25);--brand:light-dark(#8A5A34,#D2A06A);--mark:#C2410C;--red:light-dark(#B12E2E,#F59A9A);--redbg:light-dark(#FBE7E7,#3D1F1F);--amber:light-dark(#8F5A05,#F2C36E);--amberbg:light-dark(#FBF0DC,#3A2A12);--blue:light-dark(#1F55B3,#9FBFF7);--bluebg:light-dark(#E7EFFC,#1B2A45);--violet:light-dark(#5D3FB0,#C3B2F7);--violetbg:light-dark(#EEE9FB,#2C2545)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.1;letter-spacing:-.02em;margin:0;font-weight:700}
+h2{font-size:clamp(24px,3vw,30px);line-height:1.2;letter-spacing:-.01em;margin:0 0 4px;font-weight:700;color:var(--brand)}
+.th{display:block;color:var(--ink2);font-size:15px;line-height:1.6;font-weight:400;letter-spacing:0}
+h1 .th{font-size:clamp(18px,2.4vw,22px);margin-top:6px;color:var(--ink2)}
+h2 .th{font-size:17px;color:var(--ink2)}
+.lead{max-width:62ch;margin:14px 0 0;font-size:17px}
+.url{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-weight:600;overflow-wrap:anywhere}
+.top{display:grid;gap:28px;align-items:start}
+@media(min-width:860px){.top{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.routine{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:r}
+.routine li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;counter-increment:r}
+.routine li::before{content:counter(r);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--brand);color:var(--card);font-weight:700;font-size:20px}
+.routine b{display:block;font-weight:600}
+.phone{display:block;width:100%;max-width:330px;margin:0 auto;border-radius:30px;border:8px solid #2A2118;background:#2A2118;box-shadow:0 18px 40px -18px rgba(42,33,24,.45)}
+.phone img{display:block;width:100%;height:auto;border-radius:22px}
+.cap{text-align:center;color:var(--ink2);font-size:14px;margin-top:10px}
+.sec{border-top:1px solid var(--line)}
+.row{display:grid;gap:26px;align-items:start;margin-top:22px}
+@media(min-width:760px){.row{grid-template-columns:minmax(240px,330px) minmax(0,1fr);gap:44px}}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px}
+.n{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--mark);color:#fff;font-weight:700;font-size:15px;box-shadow:0 0 0 3px var(--card);margin-top:1px}
+.steps b{font-weight:600}
+.tip{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--amberbg);color:var(--amber);font-size:15px}
+.tip b{font-weight:700}
+.chip{display:inline-block;padding:1px 8px;border-radius:7px;font-weight:600;font-size:14px;white-space:nowrap}
+.c-red{background:var(--redbg);color:var(--red)}
+.c-amber{background:var(--amberbg);color:var(--amber);border:1px solid currentColor}
+.c-blue{background:var(--bluebg);color:var(--blue)}
+.c-violet{background:var(--violetbg);color:var(--violet)}
+.key{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));margin-top:18px}
+.key div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.key .chip{margin-bottom:6px}
+.faq{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));margin-top:18px}
+.faq div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.faq b{display:block;font-weight:600;margin-bottom:4px}
+.foot{color:var(--ink2);font-size:14px}
+.pair{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));max-width:690px}
+/* พิมพ์ / PDF: หัวข้อละ 1 หน้า (หัวข้อ 1 ต่อจากหัวเรื่องในหน้าแรก) รูปเล็กลงพอให้ขั้นตอนอยู่หน้าเดียวกัน */
+@media print{body{background:#fff;color:#000;font-size:13px}.band{padding:10px 0}.sec{border-top:0;break-before:page}#sign-in{break-before:auto;border-top:1px solid var(--line);margin-top:8px}.row{grid-template-columns:230px 1fr!important;gap:24px;margin-top:12px}.pair{grid-template-columns:repeat(2,200px)!important;gap:28px}.pair .phone{max-width:200px}#sign-in .pair{grid-template-columns:repeat(2,165px)!important}#sign-in .pair .phone{max-width:165px}#sign-in .row{margin-top:6px;gap:12px}header.band{padding-bottom:4px}.phone{max-width:230px;box-shadow:none;border-width:5px;border-radius:22px}.phone img{border-radius:17px}.top{grid-template-columns:1.1fr 1fr!important}.steps{gap:8px}.th{font-size:12.5px}.routine li,.key div,.faq div,.steps li,.tip{break-inside:avoid}.tip{margin-top:10px}.key{margin-top:12px}h1{font-size:32px}h2{font-size:22px}}
+@page{size:A4;margin:14mm}
+</style>
+
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>Housekeeping app guide<span class="th" lang="th">คู่มือแอปสำหรับแม่บ้าน · House of Happiness</span></h1>
+      <p class="lead">Use the app on your phone to see which rooms to clean, tell the front desk when a room is ready, and check what is coming tomorrow.<span class="th" lang="th">ใช้แอปบนมือถือดูว่าต้องทำห้องไหน แจ้งเมื่อห้องสะอาดแล้ว และดูงานของวันพรุ่งนี้</span></p>
+      <span class="url">houseofhappinessbangkok.com/admin</span>
+    </div>
+    <div>
+      <h2 style="font-size:20px">Every day<span class="th" lang="th">ทำทุกวัน</span></h2>
+      <ol class="routine">
+        <li><div><b>Open the app and tap <i>To clean</i></b><span class="th" lang="th">เปิดแอป แตะ To clean (ห้องรอทำ)</span></div></li>
+        <li><div><b>Clean the rooms under <i>Clean first</i> before 14:00</b><span class="th" lang="th">ทำห้องในกลุ่ม Clean first ให้เสร็จก่อน 14:00 น.</span></div></li>
+        <li><div><b>Tap <i>Cleaned</i> when each room is ready</b><span class="th" lang="th">ทำเสร็จแต่ละห้อง กด Cleaned</span></div></li>
+        <li><div><b>Look at <i>Plan</i> to prepare linen for tomorrow</b><span class="th" lang="th">เปิด Plan ดูห้องของพรุ่งนี้ เตรียมผ้าปูและผ้าขนหนู</span></div></li>
+      </ol>
+    </div>
+  </div>
+</header>
+
+<section class="band sec" id="sign-in">
+  <div class="wrap">
+    <h2>1. Sign in<span class="th" lang="th">เข้าสู่ระบบ</span></h2>
+    <div class="row">
+      <div class="pair" style="grid-column:1/-1">
+        <figure style="margin:0"><div class="phone"><img src="img/01-login.jpg" alt="Sign-in screen with email, password and Sign in button marked 1 to 3"></div><figcaption class="cap">Sign in</figcaption></figure>
+        <figure style="margin:0"><div class="phone"><img src="img/02-set-password.jpg" alt="Set your password screen with fields marked 1 to 4"></div><figcaption class="cap">First time only</figcaption></figure>
+      </div>
+      <ol class="steps" style="grid-column:1/-1;max-width:760px">
+        <li><span class="n">1</span><div><b>Type your email.</b> The owner gives you your email and a temporary password.<span class="th" lang="th">พิมพ์อีเมลของคุณ เจ้าของจะให้อีเมลและรหัสชั่วคราว</span></div></li>
+        <li><span class="n">2</span><div><b>Type your password.</b> Keep <i>Remember this device</i> ticked on your own phone.<span class="th" lang="th">พิมพ์รหัสผ่าน ถ้าเป็นมือถือของตัวเอง ให้ติ๊ก Remember this device ไว้</span></div></li>
+        <li><span class="n">3</span><div><b>Tap <i>Sign in</i>.</b><span class="th" lang="th">กด Sign in</span></div></li>
+        <li><span class="n">4</span><div><b>First time only: set your own password.</b> Type the temporary password, then your new password twice (at least 8 characters), and tap <i>Save new password</i>.<span class="th" lang="th">ครั้งแรกเท่านั้น ตั้งรหัสของตัวเอง ใส่รหัสชั่วคราว แล้วใส่รหัสใหม่ 2 ครั้ง อย่างน้อย 8 ตัว กด Save new password</span></div></li>
+      </ol>
+    </div>
+    <p class="tip"><b>Tip:</b> Add the app to your home screen. In Chrome: menu ⋮ then <i>Add to Home screen</i>. On iPhone Safari: Share then <i>Add to Home Screen</i>.<span class="th" lang="th">เพิ่มแอปไว้หน้าจอหลัก Chrome กดเมนู ⋮ แล้วเลือก Add to Home screen · iPhone กดปุ่มแชร์ แล้วเลือก Add to Home Screen</span></p>
+  </div>
+</section>
+
+<section class="band sec" id="to-clean">
+  <div class="wrap">
+    <h2>2. Rooms to clean today<span class="th" lang="th">ห้องที่ต้องทำวันนี้</span></h2>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/03-to-clean.jpg" alt="To clean screen with parts marked 1 to 7"></div></figure>
+      <ol class="steps">
+        <li><span class="n">1</span><div><b>Today in numbers:</b> rooms waiting for you, rooms checking out, guests arriving.<span class="th" lang="th">ตัวเลขของวันนี้ ห้องรอทำ · ห้องออก · แขกเข้า</span></div></li>
+        <li><span class="n">2</span><div><b><i>Clean first</i>:</b> a new guest arrives today. Do these rooms first.<span class="th" lang="th">มีแขกใหม่เข้าวันนี้ ทำกลุ่มนี้ก่อน</span></div></li>
+        <li><span class="n">3</span><div><b>Tap <i>Cleaned</i></b> when the room is ready. It leaves the list and the front desk sees it is clean.<span class="th" lang="th">ทำเสร็จกด Cleaned ห้องจะหายจากรายการ และหน้าเคาน์เตอร์เห็นว่าห้องพร้อม</span></div></li>
+        <li><span class="n">4</span><div><b><span class="chip c-blue">Deep check</span></b> the last guest stayed 5 nights or more. Check carefully: ants, under the bed, the fridge.<span class="th" lang="th">แขกพัก 5 คืนขึ้นไป ตรวจละเอียด เช่น มด ใต้เตียง ตู้เย็น</span></div></li>
+        <li><span class="n">5</span><div><b>Checking out today, not checked out yet.</b> These rooms come to your list after the front desk checks the guest out.<span class="th" lang="th">ห้องที่ออกวันนี้แต่ยังไม่ได้เช็คเอาต์ จะเข้ารายการเมื่อหน้าเคาน์เตอร์กดเช็คเอาต์</span></div></li>
+        <li><span class="n">6</span><div><b><i>Add a room to clean</i></b> for a room that is not on the list. See step 4.<span class="th" lang="th">แจ้งห้องที่ไม่อยู่ในรายการ ดูหัวข้อ 4</span></div></li>
+        <li><span class="n">7</span><div><b>The red number</b> on <i>To clean</i> is how many rooms are waiting.<span class="th" lang="th">เลขแดงบนปุ่ม To clean คือจำนวนห้องที่รอทำ</span></div></li>
+      </ol>
+    </div>
+    <div class="key">
+      <div><span class="chip c-red">709</span><br>Red room number: guest arrives today<span class="th" lang="th">เลขห้องสีแดง แขกเข้าวันนี้</span></div>
+      <div><span class="chip c-red" style="background:transparent;border:1px solid currentColor">705</span><br>Pink room number: next guest later<span class="th" lang="th">เลขห้องสีชมพู แขกถัดไปมาวันหลัง</span></div>
+      <div><span class="chip c-violet">701</span><br>Purple: checks out today, not checked out yet<span class="th" lang="th">สีม่วง ออกวันนี้ ยังไม่ได้เช็คเอาต์</span></div>
+      <div><span class="chip c-blue">Deep check</span><br>Long stay: clean and check more carefully<span class="th" lang="th">พักนาน ทำและตรวจละเอียดขึ้น</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="band sec" id="cleaned">
+  <div class="wrap">
+    <h2>3. Mark a room clean, add a note<span class="th" lang="th">แจ้งห้องสะอาด และบันทึกของห้อง</span></h2>
+    <div class="row">
+      <div class="pair" style="grid-column:1/-1">
+        <figure style="margin:0"><div class="phone"><img src="img/05-cleaned.jpg" alt="Message Room 709 is clean after tapping Cleaned, marked 1"></div><figcaption class="cap">After tapping Cleaned</figcaption></figure>
+        <figure style="margin:0"><div class="phone"><img src="img/04-room-sheet.jpg" alt="Room 716 screen with status, Cleaned button, room note and Save marked 1 to 4"></div><figcaption class="cap">Tap a room number</figcaption></figure>
+      </div>
+      <ol class="steps" style="grid-column:1/-1;max-width:760px">
+        <li><span class="n">1</span><div><b>A message at the bottom</b> confirms it, for example <i>Room 709 is clean ✓</i>.<span class="th" lang="th">ข้อความด้านล่างยืนยัน เช่น Room 709 is clean ✓</span></div></li>
+        <li><span class="n">2</span><div><b>Tap a room number</b> to open the room. The red label shows the room still needs cleaning. Guest requests show in yellow.<span class="th" lang="th">แตะเลขห้องเพื่อเปิดหน้าห้อง ป้ายแดงคือยังรอทำ คำขอของแขกแสดงในกล่องสีเหลือง</span></div></li>
+        <li><span class="n">3</span><div><b>Room note:</b> write anything broken or missing, for example <i>noisy air-con</i> or <i>leaking tap</i>.<span class="th" lang="th">บันทึกของห้อง เขียนสิ่งที่เสียหรือขาด เช่น แอร์เสียงดัง ก๊อกน้ำรั่ว</span></div></li>
+        <li><span class="n">4</span><div><b>Tap <i>Save</i>.</b> The owner and front desk see your note.<span class="th" lang="th">กด Save เจ้าของและหน้าเคาน์เตอร์จะเห็นบันทึก</span></div></li>
+      </ol>
+    </div>
+    <p class="tip"><b>Tapped Cleaned by mistake?</b> Tap the room number, then tap <i>Needs cleaning</i> twice.<span class="th" lang="th">กด Cleaned ผิดห้อง แตะเลขห้อง แล้วกด Needs cleaning 2 ครั้ง</span></p>
+  </div>
+</section>
+
+<section class="band sec" id="add-room">
+  <div class="wrap">
+    <h2>4. Add a room to clean<span class="th" lang="th">แจ้งห้องที่ต้องทำเพิ่ม</span></h2>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/06-add-room.jpg" alt="Room grid opened from Add a room to clean, room 702 showing Tap again"></div></figure>
+      <ol class="steps">
+        <li><span class="n">1</span><div><b>Tap <i>Add a room to clean</i></b> at the bottom of the list. All clean rooms appear.<span class="th" lang="th">แตะ Add a room to clean ท้ายรายการ จะเห็นห้องทั้งหมดที่สะอาดอยู่</span></div></li>
+        <li><span class="n">2</span><div><b>Tap the room twice.</b> The first tap shows <i>Tap again</i>; the second tap adds it to your list.<span class="th" lang="th">แตะห้องนั้น 2 ครั้ง ครั้งแรกขึ้นว่า Tap again ครั้งที่สองห้องจะเข้ารายการ</span></div></li>
+      </ol>
+    </div>
+    <p class="tip"><b>When to use it:</b> a guest left but the room is not on your list, or a room needs cleaning again.<span class="th" lang="th">ใช้เมื่อแขกออกแล้วแต่ห้องไม่ขึ้นในรายการ หรือห้องต้องทำซ้ำ</span></p>
+  </div>
+</section>
+
+<section class="band sec" id="plan">
+  <div class="wrap">
+    <h2>5. Plan: the next days<span class="th" lang="th">แผน: งานวันถัดไป</span></h2>
+    <div class="row">
+      <div class="pair" style="grid-column:1/-1">
+        <figure style="margin:0"><div class="phone"><img src="img/07-plan.jpg" alt="Housekeeping plan with parts marked 1 to 7"></div><figcaption class="cap">Today and tomorrow</figcaption></figure>
+        <figure style="margin:0"><div class="phone"><img src="img/08-plan-later.jpg" alt="Later days folded with Show rooms marked 1"></div><figcaption class="cap">Later days</figcaption></figure>
+      </div>
+      <ol class="steps" style="grid-column:1/-1;max-width:760px">
+        <li><span class="n">1</span><div><b>7 days or 14 days</b> ahead.<span class="th" lang="th">ดูล่วงหน้า 7 หรือ 14 วัน</span></div></li>
+        <li><span class="n">2</span><div><b>Out · In · Stay</b> for each day: rooms checking out, guests arriving, rooms with guests staying on.<span class="th" lang="th">ตัวเลขแต่ละวัน ห้องออก · แขกเข้า · ห้องที่แขกพักต่อ</span></div></li>
+        <li><span class="n">3</span><div><b><i>Out</i></b>: rooms to clean that day.<span class="th" lang="th">Out ห้องที่ต้องทำวันนั้น</span></div></li>
+        <li><span class="n">4</span><div><b><span class="chip c-amber">Clean first</span></b> a new guest comes the same day. Ready before 14:00.<span class="th" lang="th">มีแขกใหม่เข้าวันเดียวกัน ต้องเสร็จก่อน 14:00 น.</span></div></li>
+        <li><span class="n">5</span><div><b><span class="chip c-blue">Deep check</span></b> long stay, check carefully.<span class="th" lang="th">แขกพักนาน ตรวจละเอียด</span></div></li>
+        <li><span class="n">6</span><div><b><i>In</i></b>: guests arriving, with the number of guests for towels.<span class="th" lang="th">In แขกที่จะเข้า พร้อมจำนวนคน ไว้เตรียมผ้าขนหนู</span></div></li>
+        <li><span class="n">7</span><div><b>Linen to change</b>: how many double and twin beds.<span class="th" lang="th">ผ้าที่ต้องเปลี่ยน กี่เตียงใหญ่ กี่ 2 เตียง</span></div></li>
+      </ol>
+    </div>
+    <p class="tip"><b>Later days</b> show only the numbers. Tap <i>Show rooms</i> to see room numbers. Plans can change, so check again every morning.<span class="th" lang="th">วันถัดไปแสดงแค่ตัวเลข แตะ Show rooms เพื่อดูเลขห้อง แผนเปลี่ยนได้ ดูใหม่ทุกเช้า</span></p>
+  </div>
+</section>
+
+<section class="band sec" id="more">
+  <div class="wrap">
+    <h2>6. More<span class="th" lang="th">เมนูเพิ่มเติม</span></h2>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/09-more.jpg" alt="More menu with items marked 1 to 5"></div></figure>
+      <ol class="steps">
+        <li><span class="n">1</span><div><b>Change password.</b><span class="th" lang="th">เปลี่ยนรหัสผ่าน</span></div></li>
+        <li><span class="n">2</span><div><b>ภาษาไทย / English:</b> switch the app language.<span class="th" lang="th">สลับภาษาของแอป</span></div></li>
+        <li><span class="n">3</span><div><b>Light / dark mode.</b><span class="th" lang="th">สลับโหมดสว่างและมืด</span></div></li>
+        <li><span class="n">4</span><div><b>Refresh</b> to get the latest rooms now. The app also updates when you open it, and every 5 minutes.<span class="th" lang="th">รีเฟรชข้อมูลทันที แอปอัปเดตเองเมื่อเปิด และทุก 5 นาที</span></div></li>
+        <li><span class="n">5</span><div><b>Sign out</b> on a shared phone.<span class="th" lang="th">ออกจากระบบ ถ้าใช้มือถือร่วมกับคนอื่น</span></div></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section class="band sec" id="help">
+  <div class="wrap">
+    <h2>Problems<span class="th" lang="th">ถ้ามีปัญหา</span></h2>
+    <div class="faq">
+      <div><b>I forgot my password</b>Ask the owner for a new temporary password.<span class="th" lang="th">ลืมรหัส ขอรหัสชั่วคราวใหม่จากเจ้าของ</span></div>
+      <div><b>A guest left but the room is not on my list</b>Tell the front desk to check the guest out, or use <i>Add a room to clean</i>.<span class="th" lang="th">แขกออกแล้วแต่ห้องไม่ขึ้น บอกหน้าเคาน์เตอร์ให้กดเช็คเอาต์ หรือใช้ Add a room to clean</span></div>
+      <div><b>The list looks old</b>Tap <i>More</i> then <i>Refresh</i>. If it still looks old, close the app and open it again.<span class="th" lang="th">ข้อมูลไม่อัปเดต กด More แล้ว Refresh ถ้ายังเหมือนเดิม ปิดแอปแล้วเปิดใหม่</span></div>
+      <div><b>No internet</b>A bar shows at the top. You can read the list, but <i>Cleaned</i> will not save until you are back online.<span class="th" lang="th">ไม่มีเน็ต จะมีแถบแจ้งด้านบน ดูรายการได้ แต่กด Cleaned จะไม่บันทึกจนกว่าเน็ตกลับมา</span></div>
+    </div>
+    <p class="foot" style="margin-top:22px">Screens in this guide use sample rooms. Your list shows the real rooms of the day.<span class="th" lang="th">ภาพในคู่มือเป็นข้อมูลตัวอย่าง รายการจริงจะแสดงห้องของวันนั้น</span></p>
+  </div>
+</section>
