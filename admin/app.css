@@ -1242,3 +1242,6 @@ body.hk-mode #view-today .grid-2{margin-top:0!important}
 .hk-cap.over{background:var(--arr-bg);color:var(--arr-ink)}
 .hk-cap b{font-weight:600}
 #g-dirty .hk-cap{padding-inline:18px}
+/* กันจอซูมเองจากการแตะ 2 ครั้งเร็ว ๆ (เช่น "แตะห้องสองครั้ง" ตอนแจ้งห้อง) — พบจากภาพมือถือจริง ธ.ค. 2569: จอซูมเข้า ขอบขวากับแถบล่างโดนตัด
+   manipulation = ยังเลื่อนและใช้สองนิ้วซูมได้ตามปกติ ปิดเฉพาะการซูมด้วยการแตะสองครั้ง และทำให้การแตะครั้งที่สองนับเป็นการกดทันที */
+html{touch-action:manipulation}
