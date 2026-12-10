@@ -1424,6 +1424,7 @@ const server = http.createServer((req, res) => {
   check("แม่บ้าน: ไม่มีหัวการ์ดเดิม (ปุ่มภาษา · แผนล่วงหน้า) · ปุ่มแจ้งห้องเพิ่มอยู่ท้ายรายการ", !hkUi.head && hkUi.add && hkUi.flagHidden);
   await hp.locator("#hkList .hk-add").click(); await hp.waitForTimeout(200);
   check("แม่บ้าน: กดแจ้งห้องเพิ่ม → เห็นตารางเลขห้องให้แตะ", await hp.locator("#hkFlag .hk-clean button").first().isVisible());
+  check("แตะ 2 ครั้งเร็ว ๆ ไม่ทำให้จอซูม (touch-action: manipulation) และหน้ายังยอมให้ซูมด้วยสองนิ้ว", await hp.evaluate(() => getComputedStyle(document.documentElement).touchAction === "manipulation" && !/user-scalable\s*=\s*no|maximum-scale\s*=\s*1/.test(document.querySelector('meta[name="viewport"]').content)));
   // แตะครั้งแรก = รอยืนยัน: ข้อความต้องอยู่ในปุ่ม ไม่ล้นขอบ (เดิม "Tap again to confirm" ยาว 3 บรรทัดล้นปุ่มสูง 44px)
   const u0 = updates.length;
   await hp.locator("#hkFlag .hk-clean button").first().click(); await hp.waitForTimeout(200);
