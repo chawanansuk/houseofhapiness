@@ -25,7 +25,9 @@ var LABEL_DONE = "HOH-บันทึกแล้ว";
 var MAX_ROOMS_PER_BOOKING = 5;
 var MAX_GUESTS_PER_BOOKING = 20;
 // รุ่นของสคริปต์ — โผล่ในบันทึกทุกรอบสแกนและใน checkSetup() จะได้รู้ว่าโค้ดที่รันอยู่เป็นชุดไหน
-var SCRIPT_VERSION = "v12 (2026-12-09)";
+var SCRIPT_VERSION = "v13 (2026-12-10)";
+// เวลาส่งอีเมลสรุปเช้า (v13: เจ้าของขอ 7 โมง) — Google ส่งภายใน ±15 นาทีของเวลานี้ เปลี่ยนแล้วต้องรัน setupTriggers 1 ครั้ง
+var DIGEST_HOUR = 7;
 var TOKEN_PLACEHOLDER = "เปลี่ยนรหัสลับตรงนี้";
 var SITE_URL = "https://houseofhappinessbangkok.com";
 // Apps Script ตัดการทำงานที่ 6 นาที — หยุดอ่านอีเมลที่ 4.5 นาที ที่เหลือรอรอบถัดไป การแจ้งเตือนท้ายรอบจะได้ถูกส่งเสมอ
@@ -1327,7 +1329,7 @@ function fmtDate_(d) { return Utilities.formatDate(d, "Asia/Bangkok", "yyyy-MM-d
 
 /** รันฟังก์ชันนี้ 1 ครั้งจากเมนู Run:
  *  - สแกนอีเมล Booking.com ทุก 30 นาที
- *  - ส่งสรุปงานเข้าอีเมลทุกเช้า ~08:00 (ตั้ง timezone โปรเจกต์เป็น Bangkok ก่อน:
+ *  - ส่งสรุปงานเข้าอีเมลทุกเช้า ~07:00 ±15 นาที (DIGEST_HOUR · ตั้ง timezone โปรเจกต์เป็น Bangkok ก่อน)
  *    Project Settings ⚙️ → Time zone → (GMT+07:00) Bangkok)
  */
 function setupTriggers() {
@@ -1336,7 +1338,8 @@ function setupTriggers() {
     if (h === "scanBookingEmails" || h === "dailyDigest" || h === "monthlyBackup") ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger("scanBookingEmails").timeBased().everyMinutes(30).create();
-  ScriptApp.newTrigger("dailyDigest").timeBased().everyDays(1).atHour(8).create();
+  // nearMinute(0) = ส่งราว ๆ ต้นชั่วโมง (±15 นาที) ไม่ใช่สุ่มทั้งชั่วโมงเหมือนเดิม
+  ScriptApp.newTrigger("dailyDigest").timeBased().everyDays(1).atHour(DIGEST_HOUR).nearMinute(0).create();
   // สำรองข้อมูลทั้งระบบทุกวันที่ 1 เวลา ~9 โมง (ต้องตั้ง ADMIN_KEY ใน Script Properties ก่อน — ดู SETUP.md v10)
   ScriptApp.newTrigger("monthlyBackup").timeBased().onMonthDay(1).atHour(9).create();
 }
@@ -1388,7 +1391,7 @@ function checkSetup() {
   var handlers = ScriptApp.getProjectTriggers().map(function (t) { return t.getHandlerFunction(); });
   var has = function (h) { return handlers.indexOf(h) >= 0; };
   line(has("scanBookingEmails"), "ตัวตั้งเวลาสแกนอีเมล Booking.com ทุก 30 นาที" + (has("scanBookingEmails") ? "" : " — ยังไม่มี ให้รัน setupTriggers 1 ครั้ง"));
-  line(has("dailyDigest"), "ตัวตั้งเวลาอีเมลสรุปตอนเช้า" + (has("dailyDigest") ? "" : " — ยังไม่มี ให้รัน setupTriggers 1 ครั้ง"));
+  line(has("dailyDigest"), "ตัวตั้งเวลาอีเมลสรุปตอนเช้า" + (has("dailyDigest") ? " (ถ้าเพิ่งอัปจากรุ่นก่อน v13 ให้รัน setupTriggers 1 ครั้ง เพื่อย้ายไปส่งราว " + DIGEST_HOUR + ":00 น.)" : " — ยังไม่มี ให้รัน setupTriggers 1 ครั้ง"));
   line(has("monthlyBackup"), "ตัวตั้งเวลาสำรองข้อมูลรายเดือน" + (has("monthlyBackup") ? "" : " — ยังไม่มี ให้รัน setupTriggers 1 ครั้ง"));
   var stz = Session.getScriptTimeZone();
   line(stz === "Asia/Bangkok", "เขตเวลาของโปรเจกต์: " + stz + (stz === "Asia/Bangkok" ? "" : " — อีเมลสรุปจะไม่ออกตอน 8 โมง ให้ตั้งเป็น (GMT+07:00) Bangkok ที่ Project Settings"));
