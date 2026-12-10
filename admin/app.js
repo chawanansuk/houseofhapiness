@@ -2316,6 +2316,8 @@ function findImportCols(header){
     checkin:  find(/check.?-?in|arrival|เช็ค.?อิน|วันเข้าพัก/),
     checkout: find(/check.?-?out|departure|เช็ค.?เอ|วันออก/),
     name:     find(/guest.?name|booker|ชื่อผู้เข้าพัก|ชื่อลูกค้า|^ชื่อ/),
+    // ไฟล์ Extranet จริง (ธ.ค. 2569) มีคอลัมน์ "Booked by" แยก และบางแถวช่อง "Guest name(s)" ว่าง → ใช้ชื่อผู้จองแทน
+    booker:   find(/booked.?by|ชื่อผู้จอง|ผู้ทำการจอง/),
     status:   find(/^status|สถานะ/),
     price:    find(/^price|total.?(price|amount)|ราคา|ยอดรวม/),
     // คอลัมน์สถานะการชำระ (Payment status / Paid) — ถ้าแขกจ่ายผ่าน Booking.com แล้ว จะได้ไม่ค้างอยู่ใน "ค้างชำระ"
@@ -2328,7 +2330,7 @@ function findImportCols(header){
   };
 }
 const IMPORT_CANCEL_RE = /cancel|ยกเลิก/i, IMPORT_NOSHOW_RE = /no.?show|ไม่มา/i;
-const importPaid = pv => /paid|fully|ชำระแล้ว|จ่ายแล้ว|virtual.?card|payments? by booking/i.test(pv) && !/not.?paid|unpaid|ยังไม่|pay.?at/i.test(pv);
+const importPaid = pv => /paid|fully|ชำระแล้ว|จ่ายแล้ว|virtual.?card|payments? (by|via) booking/i.test(pv) && !/not.?paid|unpaid|ยังไม่|pay.?at/i.test(pv);
 let _xlsxPromise = null;
 function loadXLSX(){
   if (window.XLSX) return Promise.resolve(window.XLSX);
@@ -2374,6 +2376,8 @@ async function handleImportFile(file){
   const byDigits = {};
   BOOKINGS.forEach(b => { const d = digitsOf(b.id); if (d.length >= 6) byDigits[d] = b; });
   const cell = (r, k) => cols[k] >= 0 ? String(r[cols[k]] == null ? '' : r[cols[k]]).trim() : '';
+  // ชื่อแขก: ช่อง Guest name ก่อน · ว่างแล้วใช้ "Booked by" ซึ่ง Extranet เขียนแบบ "นามสกุล, ชื่อ" → กลับเป็น "ชื่อ นามสกุล"
+  const guestName = r => { const g = cell(r, 'name'); if (g || cols.booker < 0 || cols.booker === cols.name) return g; const b = cell(r, 'booker'), m = b.match(/^([^,]+),\s*([^,]+)$/); return m ? `${m[2].trim()} ${m[1].trim()}` : b; };
   // รายการในไฟล์ที่จะมาพัก/พักแล้ว: ออกแล้ว = เช็คเอาต์แล้ว (เป็นประวัติ) · ยังไม่ออก = ยืนยันแล้ว (พนักงานเช็คอินตามปกติ)
   const stayStatus = co => co <= TODAY ? 'เช็คเอาต์แล้ว' : 'ยืนยันแล้ว';
   const jobs = [], seen = new Set();
@@ -2390,7 +2394,7 @@ async function handleImportFile(file){
       if (cancelled || noShow) { skipCancel++; continue; }
       if (!ci || !co || co <= ci) { skipNoDates++; continue; }
       const unit = cell(r, 'unit'), amt = cell(r, 'price').replace(/[^\d.]/g, ''), persons = digitsOf(cell(r, 'persons')), nRooms = digitsOf(cell(r, 'rooms'));
-      const body = { action: 'add', id: 'BDC-' + resno, source: 'Booking.com', name: cell(r, 'name'), checkin: ci, checkout: co,
+      const body = { action: 'add', id: 'BDC-' + resno, source: 'Booking.com', name: guestName(r), checkin: ci, checkout: co,
         status: stayStatus(co), guests: persons, rooms: nRooms && Number(nRooms) > 0 ? nRooms : '1', phone: cell(r, 'phone'), room_no: '',
         note: [unit ? `ประเภทห้อง: ${unit}` : '', `นำเข้าจากไฟล์ Extranet ${TODAY}`].filter(Boolean).join(' | ') };
       if (!isStaff()) { if (amt) body.amount = Math.round(Number(amt)).toLocaleString(); if (cols.pay >= 0 && importPaid(cell(r, 'pay'))) body.pay_status = 'จ่ายผ่าน Booking'; }
@@ -2401,7 +2405,7 @@ async function handleImportFile(file){
     const fields = {};
     if (ci && b.checkin !== ci) fields.checkin = ci;
     if (co && b.checkout !== co) fields.checkout = co;
-    if (cols.name >= 0) { const nm = cell(r, 'name'); if (nm && !String(b.name||'').trim()) fields.name = nm; }
+    if (cols.name >= 0 || cols.booker >= 0) { const nm = guestName(r); if (nm && !String(b.name||'').trim()) fields.name = nm; }
     if (cols.price >= 0 && !isStaff()) {
       const amt = cell(r, 'price').replace(/[^\d.]/g, '');
       if (amt && !String(b.amount||'').trim()) fields.amount = Math.round(Number(amt)).toLocaleString();

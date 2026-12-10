@@ -834,10 +834,11 @@ const server = http.createServer((req, res) => {
   check("เก็บถาวร → update status 'เก็บถาวร' เฉพาะ BDC-3003", arc.length === 1 && arc[0].id === "BDC-3003" && arc[0].fields.status === "เก็บถาวร");
   // ไฟล์ Extranet: 1 รายการเก่าที่เติมวันได้ · 1 รายการใหม่ที่อีเมลตกหล่น · 1 รายการยกเลิกที่ไม่อยู่ในระบบ (ข้าม)
   const csv = [
-    "Book number,Guest name(s),Check-in,Check-out,Status,Price,Persons,Unit type,Payment status",
-    `5550003004,Nadia Rahman,${d(5)},${d(7)},ok,"2,100 THB",2,Standard Double,Fully paid`,
-    `9876543210,Lukas Becker,${d(10)},${d(13)},ok,"3,000 THB",3,Deluxe Double Room,`,
-    `9876543211,Cancel Carl,${d(10)},${d(12)},cancelled_by_guest,0,2,Standard,`,
+    // หัวตารางและค่าแบบไฟล์ Extranet จริง (ธ.ค. 2569): มี "Booked by" แบบ "นามสกุล, ชื่อ" · บางแถวช่อง Guest name(s) ว่าง · จ่ายผ่าน Booking = "Payment via Booking.com"
+    "Book number,Booked by,Guest name(s),Check-in,Check-out,Status,Price,Persons,Unit type,Payment status",
+    `5550003004,"Rahman, Nadia",,${d(5)},${d(7)},ok,"2,100 THB",2,Standard Double,Payment via Booking.com`,
+    `9876543210,"Becker, Lukas",Lukas Becker,${d(10)},${d(13)},ok,"3,000 THB",3,Deluxe Double Room,`,
+    `9876543211,"Carl, Cancel",Cancel Carl,${d(10)},${d(12)},cancelled_by_guest,0,2,Standard,`,
   ].join("\n");
   await lt.locator('#g-info [data-act="open-import"]').click();
   await lt.waitForTimeout(400);
