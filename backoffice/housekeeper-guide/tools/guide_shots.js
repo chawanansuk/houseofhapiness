@@ -67,9 +67,9 @@ const navBar = `<div style="height:${NAV}px;background:#F1ECE5;display:flex;alig
   // 3) หน้า To clean
   await mark([[".hk-sum", 1, 6, 6], [".hk-cap", 2, "TR"], [".hk-sec.first", 3, "L"], ['#hkList .hk-card[data-no="717"] .hk-done', 4, 0, 0], [".hk-sec.green", 5, "L"], ['#tabbar button[data-view="today"]', 6, 30, 4]]);
   await shot("03-to-clean");
-  // 3b) เลื่อนลง: ทำทีหลังได้ · ตรวจละเอียด · ยังไม่เช็คเอาต์ · แจ้งห้องเพิ่ม
+  // 3b) เลื่อนลง: ทำทีหลังได้ · ตรวจละเอียด · ห้องที่ยังไม่เช็คเอาต์ (ปุ่ม Guest left) · แจ้งห้องเพิ่ม
   await p.evaluate(() => { const h = document.querySelector("#hkList .hk-sec:not(.first):not(.green)"); scrollTo(0, h.getBoundingClientRect().top + scrollY - 110); });
-  await mark([["#hkList .hk-sec:not(.first):not(.green)", 1, "L"], ['#hkList .hk-card[data-no="701"] .tg.deep', 2, -14, 12], [".hk-later span", 3, "L"], [".hk-add .ic", 4, "L"]]);
+  await mark([["#hkList .hk-sec:not(.first):not(.green)", 1, "L"], ['#hkList .hk-card[data-no="701"] .tg.deep', 2, -14, 12], ['#hkList .hk-card.pending .hk-left', 3, 0, 0], [".hk-add .ic", 4, "L"]]);
   await shot("03b-to-clean-more");
   await p.evaluate(() => scrollTo(0, 0));
   // 4) แผ่นห้อง (แตะเลขห้อง)
