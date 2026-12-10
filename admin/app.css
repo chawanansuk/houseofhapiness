@@ -1245,8 +1245,10 @@ body.hk-mode #view-today .grid-2{margin-top:0!important}
 /* กันจอซูมเองจากการแตะ 2 ครั้งเร็ว ๆ (เช่น "แตะห้องสองครั้ง" ตอนแจ้งห้อง) — พบจากภาพมือถือจริง ธ.ค. 2569: จอซูมเข้า ขอบขวากับแถบล่างโดนตัด
    manipulation = ยังเลื่อนและใช้สองนิ้วซูมได้ตามปกติ ปิดเฉพาะการซูมด้วยการแตะสองครั้ง และทำให้การแตะครั้งที่สองนับเป็นการกดทันที */
 html{touch-action:manipulation}
-/* ห้องออกวันนี้ที่ยังไม่ได้เช็คเอาต์ อยู่ในแผนของวันด้วย: เลขห้องสีม่วง (ทำก่อน = สีเหลือง) + ปุ่ม "แขกออกแล้ว" */
-.hk-card.pending .hk-no{background:var(--dep-bg);color:var(--dep-ink);border-color:var(--dep-line)}
-.hk-card.pending.urgent .hk-no{background:var(--arr-bg);color:var(--arr-ink);border-color:var(--arr)}
+/* ห้องออกวันนี้ที่ยังไม่ได้เช็คเอาต์ อยู่ในแผนของวันด้วย: เลขห้องสีม่วงเข้ม (ทำก่อน = แดงเข้มเหมือนห้องทำก่อนอื่น) + ปุ่ม "แขกออกแล้ว" สีม่วง
+   (ธ.ค. 2569 เจ้าของ: หน้าจอจริงสีซีดกว่าในคู่มือ เพราะห้องกลุ่มนี้เคยเป็นสีอ่อนทั้งหมด) */
+.hk-card.pending .hk-no{background:var(--dep);color:#fff;border-color:var(--dep)}
+.hk-card.pending.urgent .hk-no{background:var(--dirty);color:#fff;border-color:var(--dirty)}
 .hk-wait{margin-top:2px;font-size:var(--fs-sm);line-height:1.4;color:var(--dep-ink)}
-.hk-left{background:var(--surface);border-color:var(--line-2);color:var(--ink)}
+.hk-left{background:var(--dep-bg);border-color:var(--dep-line);color:var(--dep-ink)}
+.hk-left:hover{filter:brightness(.97)}
