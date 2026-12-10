@@ -130,9 +130,9 @@ const navBar = `<div style="height:${NAV}px;background:#F1ECE5;display:flex;alig
   await mark([['#hkList .hk-card .hk-done', 1, 0, 0], ["#hkToggle", 2, 0, 0], ['#hkFlag .hk-clean button.occ-now', 3, "TR"]]);
   await shot("13-housekeeping");
   await p.locator("#hkToggle").click(); await p.waitForTimeout(200);
-  // 14) แผนแม่บ้าน + ปุ่มคัดลอกส่ง LINE
+  // 14) แผนแม่บ้าน (เจ้าของยกเลิกการส่ง Daily Report เข้า LINE ธ.ค. 2569 แม่บ้านดูแผนเองในแอป จึงไม่ชี้ปุ่มคัดลอก)
   await p.locator('#tabbar button[data-view="plan"]').click(); await p.waitForTimeout(700); await p.evaluate(() => scrollTo(0, 0));
-  await mark([['#planPage [data-act="plan-copy"]', 1, 0, 0], ["#planPage .plan-day.today .plan-nums", 2, 0, 0], ["#planPage .plan-day.today .plan-chip.rush", 3, "TR"]]);
+  await mark([["#planPage .plan-day.today .plan-nums", 1, 0, 0], ["#planPage .plan-day.today .plan-chip.rush", 2, "TR"]]);
   await shot("14-plan");
   // 15) รูมเซอร์วิส
   await p.evaluate(() => { location.hash = "#orders"; }); await p.waitForTimeout(600); await p.evaluate(() => scrollTo(0, 0));
