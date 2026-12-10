@@ -1232,3 +1232,13 @@ body.hk-mode #view-today .grid-2{margin-top:0!important}
   .plan-day.nomove .plan-nums b{font-size:17px}
   .plan-day.nomove .plan-nums>div{padding:3px 4px}
 }
+/* ── ป้ายเขียว (แขกพักอยู่ ขอให้ทำ) + เตือนงานเกินกำลัง (ธ.ค. 2569) ── */
+.hk-card.green .hk-no{background:var(--free-bg);color:var(--free-ink);border-color:var(--free-line)}
+.tg.green{padding:0 6px;border-radius:6px;background:var(--free-bg);color:var(--free-ink);border:1px solid var(--free-line)}
+.hk-sec.green{color:var(--free-ink)}
+.hk-sec.green i{background:var(--free-bg);color:var(--free-ink)}
+.hk-cap{display:flex;align-items:flex-start;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line-soft);font-size:var(--fs-sm);line-height:1.5;color:var(--ink-2)}
+.hk-cap .ic{flex:none;width:17px;height:17px;margin-top:2px}
+.hk-cap.over{background:var(--arr-bg);color:var(--arr-ink)}
+.hk-cap b{font-weight:600}
+#g-dirty .hk-cap{padding-inline:18px}

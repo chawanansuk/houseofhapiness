@@ -220,6 +220,11 @@ const d = (off) => new Date(Date.now() + off * 86400000).toISOString().slice(0, 
     const seen = r.body.bookings.find((x) => x.id === webId);
     assert.deepEqual([seen.name, seen.phone, seen.source, seen.amount, seen.paid, seen.created], ["", "", "", "", "", ""], "แม่บ้านต้องไม่ได้รับชื่อ เบอร์โทร ช่องทางจอง หรือยอดเงิน");
     assert.equal(seen.note, "คำขอแขก: เตียงเสริม", "โน้ตเหลือเฉพาะคำขอของแขก");
+    // เวลาที่แขกจะมาถึงของการจองตรง ("มาถึง: …") ส่งให้แม่บ้านด้วย — ใช้เรียงว่าห้องไหนต้องเสร็จก่อน · ส่วนอื่นของโน้ตยังไม่ส่ง
+    await call(update, { method: "POST", headers: admin, body: { action: "update", id: webId, fields: { note: "มาถึง: 14:00–16:00 | อีเมล: guest@example.com (ตอบทางอีเมล) | คำขอแขก: เตียงเสริม | โทรมาต่อราคา" } } });
+    r = await call(data, { headers: hk });
+    assert.equal(r.body.bookings.find((x) => x.id === webId).note, "คำขอแขก: เตียงเสริม | มาถึง: 14:00–16:00", "แม่บ้านได้คำขอแขกกับเวลามาถึง ไม่ได้อีเมลหรือโน้ตอื่น");
+    await call(update, { method: "POST", headers: admin, body: { action: "update", id: webId, fields: { note: "คำขอแขก: เตียงเสริม | โทรมาต่อราคา" } } });
     assert.ok(seen.checkin && seen.room_no && seen.status, "แม่บ้านยังเห็นวันเข้า เลขห้อง และสถานะ");
     assert.ok(!JSON.stringify(r.body.bookings).includes("Somchai") && !JSON.stringify(r.body.bookings).includes("0812345678"));
     assert.deepEqual(r.body.orders, []); assert.deepEqual(r.body.expenses, []); assert.equal(r.body.audit.length, 0); assert.equal(r.body.activity, undefined);
