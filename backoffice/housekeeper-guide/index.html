@@ -30,7 +30,7 @@ h2 .th{font-size:17px;color:var(--ink2)}
 .routine li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;counter-increment:r}
 .routine li::before{content:counter(r);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--brand);color:var(--card);font-weight:700;font-size:20px}
 .routine b{display:block;font-weight:600}
-.phone{display:block;width:100%;max-width:330px;margin:0 auto;border-radius:30px;border:8px solid #2A2118;background:#2A2118;box-shadow:0 18px 40px -18px rgba(42,33,24,.45)}
+.phone{display:block;width:100%;max-width:330px;margin:0 auto;border-radius:30px;border:7px solid #15110D;background:#15110D;box-shadow:0 18px 40px -18px rgba(42,33,24,.45)}
 .phone img{display:block;width:100%;height:auto;border-radius:22px}
 .cap{text-align:center;color:var(--ink2);font-size:14px;margin-top:10px}
 .sec{border-top:1px solid var(--line)}
@@ -94,6 +94,7 @@ h2 .th{font-size:17px;color:var(--ink2)}
         <li><span class="n">4</span><div><b>First time only: set your own password.</b> Type the temporary password, then your new password twice (at least 8 characters), and tap <i>Save new password</i>.<span class="th" lang="th">ครั้งแรกเท่านั้น ตั้งรหัสของตัวเอง ใส่รหัสชั่วคราว แล้วใส่รหัสใหม่ 2 ครั้ง อย่างน้อย 8 ตัว กด Save new password</span></div></li>
       </ol>
     </div>
+    <p class="tip"><b>Phone in Thai?</b> The sign-in page is in Thai. Tap <i>English</i> at the bottom, or sign in as it is. After you sign in, the app is in English.<span class="th" lang="th">ถ้ามือถือตั้งภาษาไทย หน้าเข้าระบบจะเป็นภาษาไทย กด English ด้านล่าง หรือเข้าระบบได้เลย หลังเข้าระบบแอปจะเป็นภาษาอังกฤษ</span></p>
     <p class="tip"><b>Tip:</b> Add the app to your home screen. In Chrome: menu ⋮ then <i>Add to Home screen</i>. On iPhone Safari: Share then <i>Add to Home Screen</i>.<span class="th" lang="th">เพิ่มแอปไว้หน้าจอหลัก Chrome กดเมนู ⋮ แล้วเลือก Add to Home screen · iPhone กดปุ่มแชร์ แล้วเลือก Add to Home Screen</span></p>
   </div>
 </section>
@@ -102,21 +103,20 @@ h2 .th{font-size:17px;color:var(--ink2)}
   <div class="wrap">
     <h2>2. Rooms to clean today<span class="th" lang="th">ห้องที่ต้องทำวันนี้</span></h2>
     <div class="row">
-      <figure style="margin:0"><div class="phone"><img src="img/03-to-clean.jpg" alt="To clean screen with parts marked 1 to 7"></div></figure>
+      <figure style="margin:0"><div class="phone"><img src="img/03-to-clean.jpg" alt="To clean screen with parts marked 1 to 6"></div></figure>
       <ol class="steps">
         <li><span class="n">1</span><div><b>Today in numbers:</b> rooms waiting for you, rooms checking out, guests arriving.<span class="th" lang="th">ตัวเลขของวันนี้ ห้องรอทำ · ห้องออก · แขกเข้า</span></div></li>
         <li><span class="n">2</span><div><b><i>Clean first</i>:</b> a new guest arrives today. Do these rooms first.<span class="th" lang="th">มีแขกใหม่เข้าวันนี้ ทำกลุ่มนี้ก่อน</span></div></li>
         <li><span class="n">3</span><div><b>Tap <i>Cleaned</i></b> when the room is ready. It leaves the list and the front desk sees it is clean.<span class="th" lang="th">ทำเสร็จกด Cleaned ห้องจะหายจากรายการ และหน้าเคาน์เตอร์เห็นว่าห้องพร้อม</span></div></li>
         <li><span class="n">4</span><div><b><span class="chip c-blue">Deep check</span></b> the last guest stayed 5 nights or more. Check carefully: ants, under the bed, the fridge.<span class="th" lang="th">แขกพัก 5 คืนขึ้นไป ตรวจละเอียด เช่น มด ใต้เตียง ตู้เย็น</span></div></li>
-        <li><span class="n">5</span><div><b>Checking out today, not checked out yet.</b> These rooms come to your list after the front desk checks the guest out.<span class="th" lang="th">ห้องที่ออกวันนี้แต่ยังไม่ได้เช็คเอาต์ จะเข้ารายการเมื่อหน้าเคาน์เตอร์กดเช็คเอาต์</span></div></li>
-        <li><span class="n">6</span><div><b><i>Add a room to clean</i></b> for a room that is not on the list. See step 4.<span class="th" lang="th">แจ้งห้องที่ไม่อยู่ในรายการ ดูหัวข้อ 4</span></div></li>
-        <li><span class="n">7</span><div><b>The red number</b> on <i>To clean</i> is how many rooms are waiting.<span class="th" lang="th">เลขแดงบนปุ่ม To clean คือจำนวนห้องที่รอทำ</span></div></li>
+        <li><span class="n">5</span><div><b>Checking out today, not checked out yet.</b> These rooms come to your list after the front desk checks the guest out. Below them is <i>Add a room to clean</i> (see step 4).<span class="th" lang="th">ห้องที่ออกวันนี้แต่ยังไม่ได้เช็คเอาต์ จะเข้ารายการเมื่อหน้าเคาน์เตอร์กดเช็คเอาต์ ด้านล่างมีปุ่ม Add a room to clean (ดูหัวข้อ 4)</span></div></li>
+        <li><span class="n">6</span><div><b>The red number</b> on <i>To clean</i> is how many rooms are waiting.<span class="th" lang="th">เลขแดงบนปุ่ม To clean คือจำนวนห้องที่รอทำ</span></div></li>
       </ol>
     </div>
     <div class="key">
-      <div><span class="chip c-red">709</span><br>Red room number: guest arrives today<span class="th" lang="th">เลขห้องสีแดง แขกเข้าวันนี้</span></div>
+      <div><span class="chip c-red">716</span><br>Red room number: guest arrives today<span class="th" lang="th">เลขห้องสีแดง แขกเข้าวันนี้</span></div>
       <div><span class="chip c-red" style="background:transparent;border:1px solid currentColor">705</span><br>Pink room number: next guest later<span class="th" lang="th">เลขห้องสีชมพู แขกถัดไปมาวันหลัง</span></div>
-      <div><span class="chip c-violet">701</span><br>Purple: checks out today, not checked out yet<span class="th" lang="th">สีม่วง ออกวันนี้ ยังไม่ได้เช็คเอาต์</span></div>
+      <div><span class="chip c-violet">715</span><br>Purple: checks out today, not checked out yet<span class="th" lang="th">สีม่วง ออกวันนี้ ยังไม่ได้เช็คเอาต์</span></div>
       <div><span class="chip c-blue">Deep check</span><br>Long stay: clean and check more carefully<span class="th" lang="th">พักนาน ทำและตรวจละเอียดขึ้น</span></div>
     </div>
   </div>
@@ -169,7 +169,7 @@ h2 .th{font-size:17px;color:var(--ink2)}
         <li><span class="n">3</span><div><b><i>Out</i></b>: rooms to clean that day.<span class="th" lang="th">Out ห้องที่ต้องทำวันนั้น</span></div></li>
         <li><span class="n">4</span><div><b><span class="chip c-amber">Clean first</span></b> a new guest comes the same day. Ready before 14:00.<span class="th" lang="th">มีแขกใหม่เข้าวันเดียวกัน ต้องเสร็จก่อน 14:00 น.</span></div></li>
         <li><span class="n">5</span><div><b><span class="chip c-blue">Deep check</span></b> long stay, check carefully.<span class="th" lang="th">แขกพักนาน ตรวจละเอียด</span></div></li>
-        <li><span class="n">6</span><div><b><i>In</i></b>: guests arriving, with the number of guests for towels.<span class="th" lang="th">In แขกที่จะเข้า พร้อมจำนวนคน ไว้เตรียมผ้าขนหนู</span></div></li>
+        <li><span class="n">6</span><div><b><i>In</i></b>: rooms with guests arriving. If the booking has the number of guests, it shows under the room number.<span class="th" lang="th">In ห้องที่แขกจะเข้า ถ้าการจองมีจำนวนคน จะแสดงใต้เลขห้อง</span></div></li>
         <li><span class="n">7</span><div><b>Linen to change</b>: how many double and twin beds.<span class="th" lang="th">ผ้าที่ต้องเปลี่ยน กี่เตียงใหญ่ กี่ 2 เตียง</span></div></li>
       </ol>
     </div>
