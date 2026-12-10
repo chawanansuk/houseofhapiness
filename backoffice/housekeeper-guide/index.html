@@ -107,7 +107,7 @@ h2 .th{font-size:17px;color:var(--ink2)}
     <div class="row">
       <div class="pair" style="grid-column:1/-1">
         <figure style="margin:0"><div class="phone"><img src="img/03-to-clean.jpg" alt="Top of the To clean list with parts marked 1 to 6"></div><figcaption class="cap">Top of the list</figcaption></figure>
-        <figure style="margin:0"><div class="phone"><img src="img/03b-to-clean-more.jpg" alt="Lower part of the To clean list with parts marked 1 to 4"></div><figcaption class="cap">Scroll down</figcaption></figure>
+        <figure style="margin:0"><div class="phone"><img src="img/03b-to-clean-more.jpg" alt="Lower part of the To clean list with parts marked 1 to 4, including a room with the Guest left button"></div><figcaption class="cap">Scroll down</figcaption></figure>
       </div>
       <ol class="steps" style="grid-column:1/-1;max-width:760px">
         <li><span class="n">1</span><div><b>Today in numbers:</b> rooms waiting for you, rooms checking out, guests arriving.<span class="th" lang="th">ตัวเลขของวันนี้ ห้องรอทำ · ห้องออก · แขกเข้า</span></div></li>
@@ -122,14 +122,14 @@ h2 .th{font-size:17px;color:var(--ink2)}
     <ol class="steps" style="max-width:760px;margin-top:10px">
       <li><span class="n">1</span><div><b><i>Can wait</i>:</b> the guest has left and no new guest comes today. The room with the nearest next guest is first.<span class="th" lang="th">ทำทีหลังได้ แขกออกแล้วและไม่มีแขกใหม่เข้าวันนี้ ห้องที่แขกถัดไปมาเร็วสุดอยู่ก่อน</span></div></li>
       <li><span class="n">2</span><div><b><span class="chip c-blue">Deep check</span></b> the last guest stayed 5 nights or more. Check carefully: ants, under the bed, the fridge.<span class="th" lang="th">แขกพัก 5 คืนขึ้นไป ตรวจละเอียด เช่น มด ใต้เตียง ตู้เย็น</span></div></li>
-      <li><span class="n">3</span><div><b>Checking out today, not checked out yet.</b> These rooms come to your list after the front desk checks the guest out.<span class="th" lang="th">ห้องที่ออกวันนี้แต่ยังไม่ได้เช็คเอาต์ จะเข้ารายการเมื่อหน้าเคาน์เตอร์กดเช็คเอาต์</span></div></li>
+      <li><span class="n">3</span><div><b><i>Guest not checked out yet</i>:</b> the room checks out today, but the guest may still be inside. When you see the guest has left, tap <b><i>Guest left</i></b> twice. The button changes to <i>Cleaned</i>.<span class="th" lang="th">ห้องออกวันนี้ แต่แขกอาจยังอยู่ในห้อง เมื่อเห็นว่าแขกออกแล้ว กด Guest left 2 ครั้ง ปุ่มจะเปลี่ยนเป็น Cleaned</span></div></li>
       <li><span class="n">4</span><div><b><i>Add a room to clean</i>:</b> for a green tag room, or a room that is not on the list. See step 4.<span class="th" lang="th">ใช้แจ้งห้องป้ายเขียว หรือห้องที่ไม่อยู่ในรายการ ดูหัวข้อ 4</span></div></li>
     </ol>
     <div class="key">
       <div><span class="chip c-red">717</span><br>Red: a guest arrives today. Clean first.<span class="th" lang="th">สีแดง แขกเข้าวันนี้ ทำก่อน</span></div>
       <div><span class="chip c-green">703</span><br>Green: green tag, guest still staying<span class="th" lang="th">สีเขียว ป้ายเขียว แขกยังพักอยู่</span></div>
       <div><span class="chip c-red" style="background:transparent;border:1px solid currentColor">705</span><br>Pink: guest has left, can wait<span class="th" lang="th">สีชมพู แขกออกแล้ว ทำทีหลังได้</span></div>
-      <div><span class="chip c-violet">715</span><br>Purple: checks out today, not checked out yet<span class="th" lang="th">สีม่วง ออกวันนี้ ยังไม่ได้เช็คเอาต์</span></div>
+      <div><span class="chip c-violet">715</span><br>Purple: guest not checked out yet<span class="th" lang="th">สีม่วง แขกยังไม่ได้เช็คเอาต์</span></div>
     </div>
   </div>
 </section>
@@ -211,7 +211,8 @@ h2 .th{font-size:17px;color:var(--ink2)}
     <h2>Problems<span class="th" lang="th">ถ้ามีปัญหา</span></h2>
     <div class="faq">
       <div><b>I forgot my password</b>Ask the owner for a new temporary password.<span class="th" lang="th">ลืมรหัส ขอรหัสชั่วคราวใหม่จากเจ้าของ</span></div>
-      <div><b>A guest left but the room is not on my list</b>Tell the front desk to check the guest out, or use <i>Add a room to clean</i>.<span class="th" lang="th">แขกออกแล้วแต่ห้องไม่ขึ้น บอกหน้าเคาน์เตอร์ให้กดเช็คเอาต์ หรือใช้ Add a room to clean</span></div>
+      <div><b>A guest left but the room has no <i>Cleaned</i> button</b>Tap <i>Guest left</i> twice on that room. If the room is not on the list at all, use <i>Add a room to clean</i>.<span class="th" lang="th">แขกออกแล้วแต่ห้องไม่มีปุ่ม Cleaned กด Guest left ที่ห้องนั้น 2 ครั้ง ถ้าห้องไม่อยู่ในรายการเลย ใช้ Add a room to clean</span></div>
+      <div><b>My list looks different from the pictures</b>The pictures show a busy day. Your list shows only the groups that have rooms today. On a quiet day it can be two or three rooms.<span class="th" lang="th">รายการไม่เหมือนในรูป รูปเป็นวันที่งานเยอะ รายการจริงแสดงเฉพาะกลุ่มที่มีห้องในวันนั้น วันที่งานน้อยอาจมีแค่ 2 ถึง 3 ห้อง</span></div>
       <div><b>The list looks old</b>Tap <i>More</i> then <i>Refresh</i>. If it still looks old, close the app and open it again.<span class="th" lang="th">ข้อมูลไม่อัปเดต กด More แล้ว Refresh ถ้ายังเหมือนเดิม ปิดแอปแล้วเปิดใหม่</span></div>
       <div><b>No internet</b>A bar shows at the top. You can read the list, but <i>Cleaned</i> will not save until you are back online.<span class="th" lang="th">ไม่มีเน็ต จะมีแถบแจ้งด้านบน ดูรายการได้ แต่กด Cleaned จะไม่บันทึกจนกว่าเน็ตกลับมา</span></div>
     </div>
