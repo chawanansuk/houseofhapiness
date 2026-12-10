@@ -677,6 +677,19 @@ const mail = (subject, body, id, opts) => Object.assign({ getSubject: () => subj
   assert.equal(sb.mails[sb.mails.length - 1].to, "owner@test");
 }
 
+/* ── v13: setupTriggers ตั้งอีเมลสรุปเช้าราว 7:00 (±15 นาที) · ไม่สร้างตัวซ้ำเมื่อรันซ้ำ ── */
+{
+  const sb = fresh();
+  let triggers = [];
+  const mk = (h) => { const t = { h, spec: [] , getHandlerFunction: () => h }; const b = { timeBased: () => b, everyMinutes: (n) => (t.spec.push("every" + n + "m"), b), everyDays: (n) => (t.spec.push("days" + n), b), atHour: (n) => (t.spec.push("h" + n), b), nearMinute: (n) => (t.spec.push("m" + n), b), onMonthDay: (n) => (t.spec.push("md" + n), b), create: () => (triggers.push(t), t) }; return b; };
+  sb.ScriptApp = { getProjectTriggers: () => triggers.slice(), deleteTrigger: (t) => { triggers = triggers.filter((x) => x !== t); }, newTrigger: mk };
+  sb.setupTriggers(); sb.setupTriggers();
+  const dig = triggers.filter((t) => t.h === "dailyDigest");
+  assert.equal(dig.length, 1, "รัน setupTriggers ซ้ำต้องไม่เกิดตัวตั้งเวลาซ้ำ");
+  assert.deepEqual(dig[0].spec, ["days1", "h7", "m0"], "อีเมลสรุปเช้า: ทุกวัน 7 โมง ราวต้นชั่วโมง");
+  assert.equal(triggers.length, 3);
+}
+
 /* ── ข้อความแจ้งเตือน: หัวข้อเดิมไม่เปลี่ยนเมื่อไม่มีรายการแก้ไข ── */
 {
   const sb = fresh();
