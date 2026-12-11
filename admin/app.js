@@ -179,6 +179,8 @@ const roomsCount = b => { const n = Number(b.rooms); return Number.isFinite(n) &
    จนกว่าจะกดเช็คเอาต์ (ไม่งั้นห้องขึ้น "ว่าง" และจัดแขกใหม่ทับได้) — กฎเดียวกับ roomConflict ใน api/_store.js */
 const stayEnd = b => (isInhouse(b) && isYMD(b.checkin) && b.checkin <= TODAY && (!isYMD(b.checkout) || b.checkout < TODAY)) ? addDays(TODAY, 1) : effCheckout(b);
 const isOverdue = b => isInhouse(b) && isYMD(b.checkout) && b.checkout < TODAY;
+// เวลาเช็คเอาต์ของที่พัก: เลยเวลานี้ในวันออกแล้วยังไม่กดเช็คเอาต์ ไทม์ไลน์จะเตือน (แม่บ้านรอข้อมูลนี้อยู่)
+const CHECKOUT_HM = '12:00';
 const coversNight = (b, ymd) => active(b) && isYMD(b.checkin) && b.checkin <= ymd && stayEnd(b) > ymd && !(isCheckedOut(b) && ymd >= TODAY);
 const stayingOn = ymd => BOOKINGS.filter(b => coversNight(b, ymd));
 const occupiedOn = ymd => stayingOn(ymd).reduce((s,b) => s + roomsCount(b), 0);
@@ -891,7 +893,10 @@ function renderTimeline(){
   wrap.classList.toggle('compact', state.tlCompact);
   wrap.style.setProperty('--cell', cell+'px');
   const assignB = state.assign && bookingById(state.assign);
-  const head = `<div class="tl-head"><div class="tl-corner">ห้อง</div><div class="tl-days">${days.map(d => `<div class="tl-day ${d===TODAY?'today':''} ${dow(d)===0||dow(d)===6?'we':''}"><div class="dn">${toD(d).getDate()} ${TH_MON_AB[toD(d).getMonth()]}</div><div class="dw">${TH_DOW_AB[dow(d)]}</div><div class="oc" title="ห้องที่มีแขกพักคืนนั้น">${occupiedOn(d)}<span class="oc-w"> พัก</span></div></div>`).join('')}</div></div>`;
+  // เลขใต้วันที่ = ห้องที่ยังขายได้คืนนั้น (นิยามเดียวกับ "ว่างคืนนี้ N จาก 15 ห้อง" ในหน้าวันนี้) — เดิมเป็นเลขจำนวนห้องที่มีแขก ไม่มีคำกำกับบนมือถือ
+  const ocCell = d => { const occ = occupiedOn(d), free = Math.max(0, sellableRooms() - occ); return `<div class="oc ${free ? '' : 'full'} ${d < TODAY ? 'past' : ''}" title="มีแขกพัก ${occ} ห้อง · ว่าง ${free} จาก ${sellableRooms()} ห้องที่ขาย">${free ? `<span class="oc-w">ว่าง </span>${free}` : 'เต็ม'}</div>`; };
+  const hm = nowHM().replace(/^24/, '00'), ti = days.indexOf(TODAY); // บางเบราว์เซอร์คืน "24:xx" ตอนเที่ยงคืน
+  const head = `<div class="tl-head"><div class="tl-corner">ห้อง</div><div class="tl-days">${days.map(d => `<div class="tl-day ${d===TODAY?'today':''} ${dow(d)===0||dow(d)===6?'we':''}"><div class="dn">${toD(d).getDate()} ${TH_MON_AB[toD(d).getMonth()]}</div><div class="dw">${TH_DOW_AB[dow(d)]}</div>${ocCell(d)}</div>`).join('')}</div></div>`;
   const rows = ROOMS.map(r => {
     const rs = roomState(r.no);
     const bars = roomBookings(r.no).filter(b => overlaps(b, state.tlStart, end)).map(b => {
@@ -903,12 +908,31 @@ function renderTimeline(){
       const x1 = contL ? 0 : (s + 0.5) * cell;
       const x2 = Math.min(contR ? e*cell : (e + 0.5) * cell, state.tlDays * cell);
       const left = x1, width = x2 - x1 - 2;
-      const cls = isInhouse(b) ? 'occ' : isCheckedOut(b) ? 'done' : isPending(b) ? 'pend' : 'arr';
+      // แขกที่ต้องออกวันนี้ (หรือเลยวันออกแล้ว) = สีม่วง ตรงกับจุดหน้าเลขห้อง · ที่เหลือเหมือนเดิม
+      const out = effCheckout(b), leaving = isInhouse(b) && out <= TODAY;
+      const cls = isInhouse(b) ? (leaving ? 'dep' : 'occ') : isCheckedOut(b) ? 'done' : isPending(b) ? 'pend' : 'arr';
+      // เตือน: เลยเวลาเช็คเอาต์แล้วยังไม่กดเช็คเอาต์ · เลยวันเข้าแล้วยังไม่กดเช็คอิน (กฎเดียวกับกลุ่ม "เลยวันเข้า" ในหน้าวันนี้)
+      // วันเข้าเองไม่เตือน: แขกที่มาหลัง 18:00 เช็คอินเอง เจ้าหน้าที่กดให้เช้าวันถัดไป
+      const lateOut = leaving && (out < TODAY || hm >= CHECKOUT_HM);
+      const lateIn = (isConfirmedSt(b) || isPending(b)) && b.checkin < TODAY;
+      const lateTxt = lateOut ? `เลยเวลาเช็คเอาต์ ${CHECKOUT_HM} น. ยังไม่ได้กดเช็คเอาต์` : lateIn ? 'เลยวันเข้าแล้ว ยังไม่ได้กดเช็คอิน' : '';
       const w = Math.max(width, 28);
       const req = guestReqOf(b);
-      const label = w < 40 ? '' : (w < 120 ? esc(displayName(b).split(' ')[0]) : (req?'⚠ ':'')+esc(displayName(b)));
-      return `<button class="bar ${cls} ${contL?'cont-l':''} ${contR?'cont-r':''}" style="left:${left}px;width:${w}px" data-act="open-booking" data-id="${esc(b.id)}" title="${esc(displayName(b))} · ${fmtD(b.checkin)}–${fmtD(effCheckout(b))} · ${esc(b.status||'')}${req?' · ⚠ '+esc(req):''}" aria-label="${esc(displayName(b))}"><span class="nm">${label}</span>${w >= 150 ? `<span class="nt">${nightsOf(b)} คืน</span>` : ''}</button>`;
+      const label = w < (lateTxt ? 60 : 40) ? '' : (w < 120 ? esc(displayName(b).split(' ')[0]) : (req?'⚠ ':'')+esc(displayName(b)));
+      return `<button class="bar ${cls} ${lateTxt?'late':''} ${contL?'cont-l':''} ${contR?'cont-r':''}" style="left:${left}px;width:${w}px" data-act="open-booking" data-id="${esc(b.id)}" title="${esc(displayName(b))} · ${fmtD(b.checkin)}–${fmtD(out)} · ${esc(b.status||'')}${lateTxt?' · '+lateTxt:''}${req?' · ⚠ '+esc(req):''}" aria-label="${esc(displayName(b))}${lateTxt?' · '+lateTxt:''}"><span class="nm">${label}</span>${w >= 150 ? `<span class="nt">${nightsOf(b)} คืน</span>` : ''}${lateTxt ? '<i class="lt" aria-hidden="true">!</i>' : ''}</button>`;
     }).join('');
+    // ออกและเข้าวันเดียวกัน (วันนี้เป็นต้นไป): จุดที่รอยต่อของสองแถบ = ห้องที่ต้องทำให้ทันในวันนั้น กฎเดียวกับ "ทำก่อน" ของแม่บ้าน
+    // วันนี้: หายไปเมื่อห้องพร้อมแล้ว (แขกเก่าเช็คเอาต์และห้องสะอาด) หรือแขกใหม่เช็คอินแล้ว
+    const dirty = CLEAN[r.no] === 'dirty', rb = roomBookings(r.no).filter(b => isYMD(b.checkin));
+    const turns = rb.map(nx => {
+      const d = nx.checkin, i = diffDays(state.tlStart, d);
+      if (d < TODAY || i < 0 || i >= state.tlDays || isInhouse(nx) || isCheckedOut(nx)) return '';
+      const prev = rb.find(p => p !== nx && effCheckout(p) === d && p.checkin < d);
+      if (!prev || (d === TODAY && isCheckedOut(prev) && !dirty)) return '';
+      return `<span class="tl-turn ${d === TODAY ? 'now' : ''}" style="left:${(i + 0.5) * cell - 1}px" title="ออกและเข้าวันเดียวกัน ${fmtD(d)}: ทำห้องนี้ก่อน"></span>`;
+    }).join('');
+    // ห้องรอทำความสะอาด: ช่องของวันนี้มีพื้นแดงอ่อน + ขีดแดงที่ช่องเลขห้อง (จุดสีหน้าเลขห้องบอกแค่สถานะหลัก ห้องที่มีแขกเข้าวันนี้จึงไม่เคยขึ้นแดง)
+    const dirtyCell = dirty && ti >= 0 ? `<div class="tl-dirty" style="left:${ti*cell}px;width:${cell}px" title="รอทำความสะอาด"></div>` : '';
     let ghost = '';
     if(assignB && isYMD(assignB.checkin) && roomFreeFor(r.no, assignB.checkin, effCheckout(assignB), assignB.id) && overlaps(assignB, state.tlStart, end)){
       const s = Math.max(0, diffDays(state.tlStart, assignB.checkin)), e = Math.min(state.tlDays, diffDays(state.tlStart, effCheckout(assignB)));
@@ -916,12 +940,13 @@ function renderTimeline(){
     }
     const cells = assignB ? '' : days.map((d,i) => `<button class="tl-cellbtn" style="left:${i*cell}px" data-act="new-at" data-no="${esc(r.no)}" data-d="${d}" aria-label="จองห้อง ${esc(roomLabel(r.no))} วันที่ ${fmtD(d)}"></button>`).join('');
     const we = days.map((d,i) => (dow(d)===0||dow(d)===6) ? `<div class="we" style="left:${i*cell}px;width:${cell}px"></div>` : '').join('');
-    const ti = days.indexOf(TODAY);
     const todayline = ti>=0 ? `<div class="todayline" style="left:${ti*cell+cell*0.5}px"></div>` : '';
-    return `<div class="tl-row" data-rowno="${esc(r.no)}"><div class="tl-roomcell" data-act="open-room" data-no="${esc(r.no)}" style="cursor:pointer"><i class="dot ${rs.state}" title="${ST_LABEL[rs.state]}"></i><span class="rn"><span class="rl">${esc(roomLabel(r.no))}</span>${r.twin || r.tag ? `<span class="tag">${[r.twin ? 'TWIN' : '', r.tag ? esc(r.tag) : ''].filter(Boolean).join(' · ')}</span>` : ''}</span></div><div class="tl-track" style="width:${state.tlDays*cell}px">${we}${todayline}${cells}${bars}${ghost}</div></div>`;
+    // ป้ายใต้เลขห้อง: ช่องบนมือถือกว้าง 62px "จองตรง" จึงถูกตัดเป็น "จองต…" → ใช้คำสั้น "ตรง" · "ตึกงิ้ว" ซ้ำกับชื่อห้อง (งิ้ว2) จึงไม่แสดง
+    const tags = [r.twin ? 'TWIN' : '', phone ? (r.tag === 'จองตรง' ? 'ตรง' : '') : (r.tag || '')].filter(Boolean);
+    return `<div class="tl-row ${dirty?'is-dirty':''}" data-rowno="${esc(r.no)}"><div class="tl-roomcell" data-act="open-room" data-no="${esc(r.no)}" style="cursor:pointer"><i class="dot ${rs.state}" title="${ST_LABEL[rs.state]}${dirty && rs.state !== 'dirty' ? ' · รอทำความสะอาด' : ''}"></i><span class="rn"><span class="rl">${esc(roomLabel(r.no))}</span>${tags.length ? `<span class="tag">${esc(tags.join(' · '))}</span>` : ''}</span></div><div class="tl-track" style="width:${state.tlDays*cell}px">${we}${dirtyCell}${todayline}${cells}${bars}${turns}${ghost}</div></div>`;
   }).join('');
   // ท้ายตาราง (มือถือ): คำอธิบายสีและวิธีใช้ ย้ายมาอยู่ใต้ห้องสุดท้าย — ด้านบนเหลือแต่ปุ่มเลื่อนวัน ตารางจึงได้ที่เกือบเต็มจอ
-  const foot = `<div class="tl-foot"><div class="legend"><span><i class="dot occ"></i>เข้าพักอยู่</span><span><i class="dot arr"></i>ยืนยันแล้ว</span><span><i class="dot pend"></i>รอยืนยัน</span><span><i class="dot dirty"></i>รอทำความสะอาด</span></div><p>ตัวเลขใต้วันที่ = จำนวนห้องที่มีแขกพักคืนนั้น · แตะช่องว่าง = สร้างการจอง · แตะแถบ = ดูรายละเอียด · จัดห้อง: กดปุ่ม ${ic('move')} ด้านบน เลือกชื่อ แล้วแตะช่วงเส้นประ</p></div>`;
+  const foot = `<div class="tl-foot"><div class="legend"><span><i class="dot occ"></i>เข้าพักอยู่</span><span><i class="dot dep"></i>ออกวันนี้</span><span><i class="dot arr"></i>ยืนยันแล้ว</span><span><i class="dot pend"></i>รอยืนยัน</span><span><i class="lt">!</i>เลยเวลา ยังไม่ได้กด</span><span><i class="tl-turn lg"></i>ออกและเข้าวันเดียวกัน</span><span><i class="dot dirty"></i>รอทำความสะอาด</span></div><p>ว่าง N ใต้วันที่ = ห้องที่ยังขายได้คืนนั้น (จาก ${sellableRooms()} ห้อง) · แตะช่องว่าง = สร้างการจอง · แตะแถบ = ดูรายละเอียด · ◆ สีแดง = ต้องทำห้องให้ทันวันนี้ · จัดห้อง: กดปุ่มรอจัดห้องด้านบน เลือกชื่อ แล้วแตะช่วงเส้นประ</p></div>`;
   wrap.innerHTML = head + rows + foot;
   wrap.dataset.cell = cell;
   fitTimeline();
@@ -1717,7 +1742,7 @@ const HK_LANG_KEY = 'hoh-hk-lang';
 let hkLang = (() => { try { return localStorage.getItem(HK_LANG_KEY) === 'en' ? 'en' : 'th'; } catch(_) { return 'th'; } })();
 const HK_TXT = {
   th: {
-    planTab:'แผนแม่บ้าน', plan:'แผนแม่บ้าน', planSub:'ห้องเข้า-ออกล่วงหน้า · ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู', planMore:'แผนแม่บ้าน (ล่วงหน้า)',
+    plan:'แผนแม่บ้าน', planSub:'ห้องเข้า-ออกล่วงหน้า · ใช้เตรียมผ้าปู ผ้าห่ม ผ้าขนหนู', planMore:'แผนแม่บ้าน (ล่วงหน้า)',
     days:'วัน', range:'ช่วงวัน', lang:'ภาษา', copyLine:'คัดลอกส่ง LINE', print:'พิมพ์', copy:'คัดลอก', share:'แชร์', close:'ปิด',
     out:'ออก', in:'เข้า', stay:'พักต่อ', today:'วันนี้', tomorrow:'พรุ่งนี้', inDays:n => `อีก ${n} วัน`,
     dbl:'เตียงใหญ่', twin:'2 เตียง', none:'ยังไม่จัดห้อง', guests:n => `${n} คน`,
@@ -1742,7 +1767,7 @@ const HK_TXT = {
     tDouble:'ดับเบิล', tTwin:'ทวิน', toastDirty:r => `แจ้งทำความสะอาดห้อง ${r} แล้ว`, toastClean:r => `ห้อง ${r} สะอาดแล้ว ✓`,
   },
   en: {
-    planTab:'Housekeeping', plan:'Housekeeping plan', planSub:'Check-outs and arrivals ahead · for preparing sheets, duvets and towels', planMore:'แผนแม่บ้าน · Housekeeping plan',
+    plan:'Housekeeping plan', planSub:'Check-outs and arrivals ahead · for preparing sheets, duvets and towels', planMore:'แผนแม่บ้าน · Housekeeping plan',
     days:'days', range:'Days ahead', lang:'Language', copyLine:'Copy for LINE', print:'Print', copy:'Copy', share:'Share', close:'Close',
     out:'Out', in:'In', stay:'Stay', today:'Today', tomorrow:'Tomorrow', inDays:n => `In ${n} days`,
     dbl:'Double bed', twin:'Twin beds', none:'No room yet', guests:n => `${n} ${Number(n) === 1 ? 'guest' : 'guests'}`,
@@ -1787,7 +1812,9 @@ function setHkLang(l){
 // ป้ายคงที่ใน index.html ที่เป็นของงานแม่บ้าน (เมนู · หัวการ์ด) เปลี่ยนตามภาษาที่เลือก
 function paintHkLabels(){
   const set = (id, t) => { const el = $(id); if (el) el.textContent = t; };
-  set('navPlanLbl', hk('plan')); set('tabPlanLbl', isHK() ? hk('hkPlanTab') : hk('planTab'));
+  // เมนูของเจ้าของ/เจ้าหน้าที่เป็นภาษาไทยเสมอ: ปุ่ม EN บนการ์ดแม่บ้านเปลี่ยนเฉพาะเนื้อหาที่ส่งให้แม่บ้านอ่าน
+  // (ธ.ค. 2569 ภาพจากมือถือเจ้าของ: แถบล่างเป็นไทยทุกปุ่ม ยกเว้นปุ่มนี้ที่ขึ้น "Housekeeping")
+  set('navPlanLbl', isHK() ? hk('plan') : 'แผนแม่บ้าน'); set('tabPlanLbl', isHK() ? hk('hkPlanTab') : 'แผนแม่บ้าน');
   // แม่บ้าน (เจ้าของเลือก ธ.ค. 2569): ปุ่มแรก = ไม้กวาด + "ห้องรอทำ" (เลขแดงคือจำนวนห้องรอทำ) · ปุ่มสอง = ปฏิทิน + "แผน" — บทบาทอื่นคงพระอาทิตย์ "วันนี้" กับไม้กวาด "แผนแม่บ้าน"
   const tabIc = (view, name) => document.querySelectorAll(`#tabbar button[data-view="${view}"] .ic, .nav a[data-view="${view}"] .ic`).forEach(el => { if (el.dataset.cur !== name) { el.dataset.cur = name; el.innerHTML = ICONS[name]; } });
   tabIc('today', isHK() ? 'broom' : 'sun'); tabIc('plan', isHK() ? 'calendar' : 'broom');

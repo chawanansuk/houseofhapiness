@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/assets/fonts.css">
-<link rel="stylesheet" href="app.css?v=74">
+<link rel="stylesheet" href="app.css?v=75">
 </head>
 <body>
 
@@ -188,7 +188,7 @@
           <div class="tl-range" id="tlRange"></div>
           <button class="btn icon" id="tlNext" aria-label="ถัดไป"><span class="ic" data-ic="chevR"></span></button>
           <button class="btn" id="tlToday">วันนี้</button>
-          <button class="btn tl-traybtn" id="tlTrayBtn" data-act="toggle-tray" aria-label="รอจัดห้อง" aria-expanded="false"><span class="ic" data-ic="move"></span><span class="n">0</span></button>
+          <button class="btn tl-traybtn" id="tlTrayBtn" data-act="toggle-tray" aria-label="รอจัดห้อง" aria-expanded="false"><span class="ic" data-ic="move"></span><span class="lbl">รอจัด</span><span class="n">0</span></button>
           <div class="seg" role="group" aria-label="ช่วงเวลา">
             <button data-days="7">7 วัน</button>
             <button data-days="14" class="on">14 วัน</button>
@@ -197,14 +197,17 @@
           <span class="grow"></span>
           <div class="legend">
             <span><i class="dot occ"></i>เข้าพักอยู่</span>
+            <span><i class="dot dep"></i>ออกวันนี้</span>
             <span><i class="dot arr"></i>ยืนยันแล้ว<span class="lg-x"> (ยังไม่เช็คอิน)</span></span>
             <span><i class="dot pend"></i>รอยืนยัน</span>
+            <span><i class="lt">!</i>เลยเวลา ยังไม่ได้กด</span>
+            <span><i class="tl-turn lg"></i>ออกและเข้าวันเดียวกัน</span>
             <span><i class="dot dirty"></i>รอทำความสะอาด</span>
           </div>
         </div>
         <div class="card tray" id="tlTray"></div>
         <div class="tl-wrap" id="tl"></div>
-        <p class="faint tl-help" style="font-size:var(--fs-xs);margin-top:10px">แตะช่องว่าง = สร้างการจองในห้อง/วันนั้น · แตะแถบ = ดูรายละเอียด · เลือกชื่อใน "รอจัดห้อง" แล้วแตะช่วงเส้นประเพื่อจัดห้อง<span class="tl-hint-desktop"> · (คอม) ลากแถบขึ้น-ลง = ย้ายห้อง · ลากขอบขวา = เลื่อนวันออก</span></p>
+        <p class="faint tl-help" style="font-size:var(--fs-xs);margin-top:10px">ว่าง N ใต้วันที่ = ห้องที่ยังขายได้คืนนั้น · แตะช่องว่าง = สร้างการจองในห้อง/วันนั้น · แตะแถบ = ดูรายละเอียด · เลือกชื่อใน "รอจัดห้อง" แล้วแตะช่วงเส้นประเพื่อจัดห้อง<span class="tl-hint-desktop"> · (คอม) ลากแถบขึ้น-ลง = ย้ายห้อง · ลากขอบขวา = เลื่อนวันออก</span></p>
       </section>
 
       <!-- ================= ROOMS ================= -->
@@ -325,6 +328,6 @@
 <div class="assign-bar" id="assignBar"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<script src="app.js?v=74"></script>
+<script src="app.js?v=75"></script>
 </body>
 </html>
