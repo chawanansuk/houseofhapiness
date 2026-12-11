@@ -333,6 +333,21 @@ ul{margin:0;padding:0;list-style:none}
 .bar.cont-r{border-top-right-radius:2px;border-bottom-right-radius:2px}
 .tl-ghost{position:absolute;top:7px;height:30px;border-radius:7px;border:2px dashed var(--brand);background:var(--brand-tint);color:var(--brand-strong);font-size:var(--fs-sm);font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;z-index:2}
 .tl-ghost:hover{background:var(--brand-soft)}
+/* ไทม์ไลน์บอกงาน (ธ.ค. 2569): ออกวันนี้ = ม่วง · เลยเวลายังไม่กด = ขอบแดง + ! · ออกและเข้าวันเดียวกัน = จุดที่รอยต่อ · รอทำความสะอาด = พื้นแดงอ่อนในช่องวันนี้ */
+.bar.late{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--dirty)}
+.bar .lt,.legend .lt{flex:none;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--dirty);color:#fff;font:700 11px/1 var(--mono);font-style:normal}
+.bar .lt{margin-left:auto;box-shadow:0 0 0 1.5px #fff}
+.bar .nt + .lt{margin-left:0}
+/* รอยต่อออก-เข้าวันเดียวกัน: สี่เหลี่ยมข้าวหลามตัด (ไม่ใช่จุดกลม จะได้ไม่ปนกับจุดสถานะห้อง) · เหลือง = วันถัดไป · แดง = วันนี้ */
+.tl-turn{position:absolute;top:50%;width:11px;height:11px;margin:-5.5px 0 0 -5.5px;border-radius:2px;transform:rotate(45deg);background:var(--arr);box-shadow:0 0 0 2px var(--surface);pointer-events:none;z-index:3}
+.tl-turn.now{background:var(--dirty)}
+.legend .tl-turn.lg{position:static;margin:0 2px;display:inline-block;width:8px;height:8px;box-shadow:none;flex:none}
+.tl-dirty{position:absolute;top:0;bottom:0;background:var(--dirty-bg);pointer-events:none}
+.tl-row.is-dirty .tl-roomcell{box-shadow:inset 3px 0 0 var(--dirty)}
+.tl-day .oc{color:var(--free-ink)}
+.tl-day .oc.full{color:var(--dirty-ink);font-weight:700}
+.tl-day .oc.past,.tl-day .oc.past.full{color:var(--ink-3);font-weight:400}
+.tl-traybtn .lbl{display:none}
 .tl-wrap.compact{--cell:56px;--rowh:36px}
 .tl-wrap.compact .bar{top:5px;height:26px;font-size:12px;padding:0 7px}
 .tl-wrap.compact .tl-ghost{top:5px;height:26px;font-size:12px}
@@ -1044,6 +1059,9 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
   .tl-traybtn .n{font-family:var(--mono);font-size:12px;font-weight:600;background:var(--arr-bg);color:var(--arr-ink);padding:0 7px;border-radius:99px;line-height:20px}
   .tl-traybtn.zero .n{background:var(--surface-3);color:var(--ink-3)}
   .tl-traybtn.on{background:var(--brand-tint);border-color:var(--brand)}
+  /* มีรายการรอจัดห้อง: เขียนคำว่า "รอจัด" แทนไอคอน (ไอคอนอย่างเดียวไม่บอกว่าปุ่มนี้คืออะไร) · จอแคบกว่า 380px คงไอคอนไว้ให้ช่วงวันที่ไม่ถูกบีบ */
+  .tl-traybtn:not(.zero) .lbl{display:inline;font-size:var(--fs-sm);font-weight:600}
+  .tl-traybtn:not(.zero) .ic{display:none}
   #view-timeline .tray:not(.open){display:none}
   #view-timeline .tray{margin-bottom:6px}
   /* ตารางแน่นขึ้น: แถว 34px เห็นได้ราว 16 ถึง 18 ห้องต่อจอ · หัววันที่เหลือ 2 บรรทัด */
@@ -1054,8 +1072,8 @@ body.offline .sync-chip i,body.offline .sync i{background:var(--dirty);box-shado
   .tl-roomcell .rn{line-height:1.1}
   .tl-day{padding:4px 0 4px;line-height:1.2}
   .tl-day .dw,.tl-day .oc{display:inline;margin:0;font-size:10px}
-  .tl-day .oc::before{content:" · "}
-  .tl-day .oc-w{display:none}
+  .tl-day .oc::before{content:" "}
+  .tl-day .oc{font-family:inherit;font-weight:600}
   .tl-day{white-space:nowrap}
   .tl-corner{padding:0 8px 4px;font-size:10px}
   /* ท้ายตาราง */
@@ -1252,3 +1270,7 @@ html{touch-action:manipulation}
 .hk-wait{margin-top:2px;font-size:var(--fs-sm);line-height:1.4;color:var(--dep-ink)}
 .hk-left{background:var(--dep-bg);border-color:var(--dep-line);color:var(--dep-ink)}
 .hk-left:hover{filter:brightness(.97)}
+@media (max-width:379px){
+  .tl-traybtn:not(.zero) .lbl{display:none}
+  .tl-traybtn:not(.zero) .ic{display:inline-flex}
+}

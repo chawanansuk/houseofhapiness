@@ -8,7 +8,7 @@ const CLOCK = "9:30";
 const W = 390, STATUS = 47, NAV = 47, H = 844, APP_H = H - STATUS - NAV;
 
 // แถบบนแบบ Android: เวลา ซ้าย · สัญญาณ wifi แบตเตอรี่ ขวา · แถบล่าง: ปุ่มสี่เหลี่ยม วงกลม สามเหลี่ยม
-const statusBar = `<div style="height:${STATUS}px;background:#15110D;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 22px 0 26px;font:600 17px/1 system-ui,sans-serif">
+const statusBar = (CLOCK) => `<div style="height:${STATUS}px;background:#15110D;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 22px 0 26px;font:600 17px/1 system-ui,sans-serif">
   <span>${CLOCK}</span>
   <span style="display:flex;align-items:center;gap:7px">
     <svg width="20" height="14" viewBox="0 0 20 14"><rect x="0" y="10" width="3" height="4" rx="1" fill="#fff"/><rect x="5" y="7" width="3" height="7" rx="1" fill="#fff"/><rect x="10" y="4" width="3" height="10" rx="1" fill="#fff"/><rect x="15" y="0" width="3" height="14" rx="1" fill="#fff" opacity=".45"/></svg>
@@ -45,11 +45,11 @@ const navBar = `<div style="height:${NAV}px;background:#F1ECE5;display:flex;alig
     }
   }, items);
   p.on("console", (m) => { if (/missing marker/.test(m.text())) console.log(m.text()); });
-  const shot = async (name) => {
+  const shot = async (name, clock) => {
     await p.waitForTimeout(250);
     const app = await p.screenshot({ type: "png" });
     await p.evaluate(() => document.querySelectorAll(".gmark").forEach((e) => e.remove()));
-    await cp.setContent(`<body style="margin:0;width:${W}px;height:${H}px;overflow:hidden">${statusBar}<img src="data:image/png;base64,${app.toString("base64")}" style="display:block;width:${W}px;height:${APP_H}px">${navBar}</body>`);
+    await cp.setContent(`<body style="margin:0;width:${W}px;height:${H}px;overflow:hidden">${statusBar(clock || CLOCK)}<img src="data:image/png;base64,${app.toString("base64")}" style="display:block;width:${W}px;height:${APP_H}px">${navBar}</body>`);
     await cp.waitForTimeout(100);
     await cp.screenshot({ path: OUT + name + ".jpg", type: "jpeg", quality: 82 });
   };
@@ -121,10 +121,12 @@ const navBar = `<div style="height:${NAV}px;background:#F1ECE5;display:flex;alig
   await p.evaluate(() => { location.hash = "#rooms"; }); await p.waitForTimeout(600); await p.evaluate(() => scrollTo(0, 0));
   await mark([["#roomFilters", 1, 6, 4], ['#roomGrid [data-no="701"]', 2, "TR"], ['#roomGrid [data-no="702"]', 3, "TR"], ['#roomGrid [data-no="703"]', 4, "TR"]]);
   await shot("11-rooms");
-  // 12) ไทม์ไลน์
+  // 12) ไทม์ไลน์ — ถ่ายตอน 13:05 น. (เลยเวลาเช็คเอาต์ 12:00) เพื่อให้เห็นแถบเตือนของห้องที่ยังไม่ได้กดเช็คเอาต์ แล้วตั้งเวลากลับ
   await p.locator('#tabbar button[data-view="timeline"]').click(); await p.waitForTimeout(700);
-  await mark([["#tlRange", 1, 40, -2], ["#tlTrayBtn", 2, -8, 28], ['#tl .bar[data-id="BDC-6000006070"]', 3, 20, 0], ['#tl .bar[data-id="BDC-6000006114"]', 4, 20, 0]]);
-  await shot("12-timeline");
+  await ctx.clock.setFixedTime(new Date(`${today}T13:05:00+07:00`)); await p.evaluate(() => renderTimeline()); await p.waitForTimeout(250);
+  await mark([["#tl .tl-day.today .oc", 1, -9, 32], ["#tlTrayBtn", 2, -2, 0], ['#tl .bar[data-id="BDC-6000006070"]', 3, 150, -4], ['#tl .bar[data-id="BDC-6000006091"]', 4, 0, -14], ['#tl .bar[data-id="BDC-6000006110"]', 5, 100, -4], ['#tl .tl-row[data-rowno="716"] .tl-turn', 6, 2, -22]]);
+  await shot("12-timeline", "13:05");
+  await ctx.clock.setFixedTime(new Date(`${today}T09:30:00+07:00`));
   // 13) การ์ดแม่บ้านในหน้า "วันนี้"
   await goToday(); await p.locator("#hkToggle").click(); await p.waitForTimeout(300); await top("#g-dirty", 110);
   await mark([['#hkList .hk-card .hk-done', 1, 0, 0], ["#hkToggle", 2, 0, 0], ['#hkFlag .hk-clean button.occ-now', 3, "TR"]]);

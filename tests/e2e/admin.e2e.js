@@ -698,7 +698,7 @@ const server = http.createServer((req, res) => {
     const enPage = await pl.locator("#planPage").innerText();
     check("EN: หน้าแผนเป็นภาษาอังกฤษ (Out/In/Stay · Twin beds · No room yet · ready before 14:00)", /\bOut\b/.test(enPage) && /\bStay\b/.test(enPage) && enPage.includes("Twin beds") && enPage.includes("No room yet") && enPage.includes("ready before 14:00") && enPage.includes("Linen to change") && enPage.includes("Today") && enPage.includes("Tomorrow"));
     check("EN: ไม่เหลือข้อความไทยในหน้าแผน", !/[฀-๿]/.test(enPage.replace(/ไทย/g, "")));
-    check("EN: หัวหน้าและเมนูซ้ายเปลี่ยนเป็น Housekeeping plan", (await pl.locator("#vTitle").innerText()) === "Housekeeping plan" && (await pl.locator("#navPlanLbl").innerText()) === "Housekeeping plan");
+    check("EN: หัวหน้าเปลี่ยนเป็น Housekeeping plan แต่เมนูซ้ายของเจ้าของ/เจ้าหน้าที่ยังเป็นไทย", (await pl.locator("#vTitle").innerText()) === "Housekeeping plan" && (await pl.locator("#navPlanLbl").innerText()) === "แผนแม่บ้าน");
     check("EN: วันที่เป็นแบบอังกฤษ", /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat) \d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/.test((await pl.locator(`#planPage .plan-day[data-d="${d(0)}"] .plan-date b`).innerText()).trim()));
     check("EN: ตัวเลขเท่าเดิม (วันนี้ ออก 1 · เข้า 2 · พักต่อ 1)", await dayNums(0) === "1/2/1");
     await pl.locator('#planPage [data-act="plan-copy"]').click();
@@ -765,7 +765,8 @@ const server = http.createServer((req, res) => {
     check("มือถือ: กดดูเลขห้องของวันที่พับไว้ → เห็นเลขห้อง", await pl.locator(`#planPage .plan-day[data-d="${d(4)}"] .plan-line`).first().isVisible() && await pl.locator(`#planPage .plan-day[data-d="${d(4)}"]`).evaluate((e) => !e.classList.contains("fold")));
     check("มือถือ: หน้าแผนแม่บ้านไม่มี horizontal scroll", await pl.evaluate(() => document.documentElement.scrollWidth - (window.innerWidth + 1)) <= 0);
     if (process.env.PSHOT) await pl.screenshot({ path: process.env.PSHOT + "-m.png", fullPage: true });
-    check("มือถือ: แท็บแผนแม่บ้านบนแถบล่างใช้ชื่อตามภาษาที่เลือก", (await pl.locator("#tabPlanLbl").innerText()).trim() === "Housekeeping");
+    // ธ.ค. 2569 ภาพจากมือถือเจ้าของ: แถบล่างเป็นไทยทุกปุ่ม ยกเว้นปุ่มนี้ขึ้น "Housekeeping" เพราะมีคนกด EN ที่การ์ดแม่บ้าน → เมนูต้องเป็นไทยเสมอ
+    check("มือถือ: เลือก EN ที่แผนแม่บ้านแล้ว แท็บบนแถบล่างยังเป็นไทยทุกปุ่ม", await pl.evaluate(() => hkLang) === "en" && (await pl.locator("#tabPlanLbl").innerText()).trim() === "แผนแม่บ้าน" && !/[A-Za-z]/.test(await pl.evaluate(() => [...document.querySelectorAll("#tabbar button")].filter((b) => b.getClientRects().length).map((b) => b.innerText).join(""))));
     check("หน้าแผนแม่บ้านไม่มี JavaScript error", plErr.length === 0);
     if (plErr.length) console.log(plErr.join("\n"));
     await pl.close();
@@ -1104,6 +1105,74 @@ const server = http.createServer((req, res) => {
   check("ไม่มี JavaScript error ในหน้าไทม์ไลน์แบบใหม่", tlErr.length === 0);
   if (tlErr.length) console.log(tlErr.join("\n"));
   await tl.close();
+
+  // ── ไทม์ไลน์บอกงานที่ต้องทำ (ธ.ค. 2569 จากภาพ 21:10 น. ของเจ้าของ: 5 ห้องยังไม่เช็คเอาต์ แต่แถบเหมือนห้องที่พักต่อ) ──
+  resetDB(); staleNext = null;
+  DB.bookings.length = 0;
+  DB.rooms.forEach((r) => { r.clean = r.room === "710" ? "รอทำความสะอาด" : "สะอาด"; });
+  DB.bookings.push(
+    mkB("BDC-9000000001", "Ido Leaving", -2, 0, "Booking.com", "เข้าพักอยู่", { room_no: "703" }),            // ออกวันนี้ ยังไม่เช็คเอาต์
+    mkB("BDC-9000000002", "Carla Staying", -1, 3, "Booking.com", "เข้าพักอยู่", { room_no: "702" }),           // พักต่อ
+    mkB("BDC-9000000003", "Olga Overstay", -4, -1, "Booking.com", "เข้าพักอยู่", { room_no: "704" }),          // เลยวันออก
+    mkB("BDC-9000000004", "Kim Notin", -1, 2, "Booking.com", "ยืนยันแล้ว", { room_no: "718" }),                 // เลยวันเข้า ยังไม่เช็คอิน
+    mkB("BDC-9000000005", "Gary Today", 0, 3, "Booking.com", "ยืนยันแล้ว", { room_no: "701" }),                 // เข้าวันนี้ (ไม่เตือน)
+    mkB("BDC-9000000006", "Octave Out", -2, 0, "Booking.com", "เข้าพักอยู่", { room_no: "717" }),              // ออกวันนี้ + มีแขกใหม่เข้าวันนี้
+    mkB("BDC-9000000007", "Ray In", 0, 2, "Booking.com", "ยืนยันแล้ว", { room_no: "717" }),
+    mkB("BDC-9000000008", "Luke Long", -3, 2, "Booking.com", "เข้าพักอยู่", { room_no: "708twin" }),           // ออกอีก 2 วัน + มีแขกเข้าวันเดียวกัน
+    mkB("BDC-9000000009", "Max Next", 2, 5, "Booking.com", "ยืนยันแล้ว", { room_no: "708twin" }),
+    mkB("BDC-9000000010", "Sam Gone", -2, 0, "Booking.com", "เช็คเอาต์แล้ว", { room_no: "710" }),              // ออกแล้ว ห้องยังไม่สะอาด + แขกใหม่เข้าวันนี้
+    mkB("BDC-9000000011", "Lena In", 0, 2, "Booking.com", "ยืนยันแล้ว", { room_no: "710" }),
+    mkB("BDC-9000000012", "Pat Gone", -2, 0, "Booking.com", "เช็คเอาต์แล้ว", { room_no: "709" }),              // ออกแล้ว ห้องสะอาดแล้ว + แขกใหม่เข้าวันนี้ = ไม่ต้องเตือน
+    mkB("BDC-9000000013", "Quin In", 0, 2, "Booking.com", "ยืนยันแล้ว", { room_no: "709" }),
+    mkB("WEB-9000000014", "Dee Direct", 1, 3, "เว็บไซต์ (จองตรง)", "ยืนยันแล้ว", { room_no: "714-จองตรง" }),
+    mkB("BDC-9000000015", "Una Noroom", 3, 5, "Booking.com", "ยืนยันแล้ว"));
+  const tw = await browser.newContext({ viewport: { width: 393, height: 800 }, locale: "th-TH", timezoneId: "Asia/Bangkok", hasTouch: true });
+  const tk = await tw.newPage(); const tkErr = []; tk.on("pageerror", (e) => tkErr.push(String(e)));
+  const readTl = () => tk.evaluate(() => {
+    const cls = (id) => { const b = document.querySelector(`#tl .bar[data-id="${id}"]`); return b ? [...b.classList].filter((c) => /^(occ|dep|arr|done|pend|late)$/.test(c)).sort().join(" ") + (b.querySelector(".lt") ? " !" : "") : "none"; };
+    const ids = ["BDC-9000000001", "BDC-9000000002", "BDC-9000000003", "BDC-9000000004", "BDC-9000000005", "BDC-9000000006"];
+    const day = (ymd) => { const i = diffDays(state.tlStart, ymd), el = document.querySelectorAll("#tl .tl-day")[i]; return el ? el.querySelector(".oc").innerText.trim() + (el.querySelector(".oc").classList.contains("full") ? " [full]" : "") : ""; };
+    return { bars: Object.fromEntries(ids.map((id) => [id.slice(-2), cls(id)])), aria: document.querySelector('#tl .bar[data-id="BDC-9000000001"]').getAttribute("aria-label"), ariaIn: document.querySelector('#tl .bar[data-id="BDC-9000000004"]').getAttribute("aria-label"),
+      turns: [...document.querySelectorAll("#tl .tl-track .tl-turn")].map((x) => x.closest(".tl-row").dataset.rowno + (x.classList.contains("now") ? "*" : "")).sort().join(","),
+      dirtyRows: [...document.querySelectorAll("#tl .tl-row.is-dirty")].map((x) => x.dataset.rowno).join(","), dirtyCells: document.querySelectorAll("#tl .tl-dirty").length,
+      today: day(TODAY), occ: occupiedOn(TODAY), sell: sellableRooms(), tag714: (document.querySelector('.tl-row[data-rowno="714-จองตรง"] .tag') || { innerText: "" }).innerText, tagNiu: !!document.querySelector('.tl-row[data-rowno="งิ้ว2"] .tag'),
+      tray: document.getElementById("tlTrayBtn").innerText.replace(/\s+/g, " ").trim(), trayIc: getComputedStyle(document.querySelector("#tlTrayBtn .ic")).display, over: document.documentElement.scrollWidth - innerWidth,
+      rangeFits: (() => { const r = document.getElementById("tlRange"); return r.scrollWidth <= r.clientWidth + 1; })(), legend: document.querySelector("#tl .tl-foot").innerText.replace(/\s+/g, " ") };
+  });
+  await tk.clock.setFixedTime(new Date(`${today}T04:30:00Z`)); // 11:30 น. เวลาไทย: ยังไม่ถึงเวลาเช็คเอาต์
+  await login(tk, "staffpass");
+  await tk.locator('#tabbar button[data-view="timeline"]').click(); await tk.waitForTimeout(500);
+  const am = await readTl();
+  check("ไทม์ไลน์: แขกที่ออกวันนี้เป็นแถบสีม่วง (dep) · แขกพักต่อยังเป็นสีฟ้า (occ) · แขกเข้าวันนี้เป็นกรอบเหลือง (arr)", am.bars["01"] === "dep" && am.bars["02"] === "occ" && am.bars["05"] === "arr" && am.bars["06"] === "dep");
+  check("ไทม์ไลน์ 11:30 น.: ก่อนเวลาเช็คเอาต์ยังไม่เตือนห้องที่ออกวันนี้ · เตือนเฉพาะที่เลยวันออก และที่เลยวันเข้าแล้วยังไม่เช็คอิน", am.bars["03"] === "dep late !" && am.bars["04"] === "arr late !" && /เลยวันเข้าแล้ว ยังไม่ได้กดเช็คอิน/.test(am.ariaIn) && !/เลยเวลา/.test(am.aria));
+  await tk.clock.setFixedTime(new Date(`${today}T14:10:00Z`)); // 21:10 น. เวลาไทย เหมือนภาพของเจ้าของ
+  await tk.evaluate(() => renderTimeline()); await tk.waitForTimeout(200);
+  const pm = await readTl();
+  check("ไทม์ไลน์ 21:10 น.: ห้องที่ออกวันนี้แต่ยังไม่กดเช็คเอาต์ มีขอบแดงและเครื่องหมาย ! พร้อมคำบอกเหตุผล", pm.bars["01"] === "dep late !" && pm.bars["06"] === "dep late !" && /เลยเวลาเช็คเอาต์ 12:00 น\. ยังไม่ได้กดเช็คเอาต์/.test(pm.aria));
+  check("ไทม์ไลน์ 21:10 น.: แขกที่เข้าวันนี้และแขกที่พักต่อไม่ถูกเตือน (เข้าหลัง 18:00 เช็คอินเอง)", pm.bars["05"] === "arr" && pm.bars["02"] === "occ");
+  check("ไทม์ไลน์: ห้องที่ออกและเข้าวันเดียวกันมีเครื่องหมายที่รอยต่อ (วันนี้ = แดง: 717 ยังไม่ออก · 710 ออกแล้วห้องยังไม่สะอาด · วันถัดไป = 708) ห้องที่พร้อมแล้ว (709) ไม่มี", pm.turns === "708twin,710*,717*");
+  check("ไทม์ไลน์: ห้องรอทำความสะอาดมีขีดแดงที่เลขห้องและพื้นแดงอ่อนในช่องวันนี้ แม้ห้องนั้นมีแขกเข้าวันนี้", pm.dirtyRows === "710" && pm.dirtyCells === 1);
+  check("ไทม์ไลน์: เลขใต้วันที่บอกห้องที่ยังว่างคืนนั้น (ห้องที่ขาย ลบ ห้องที่มีแขก) มีคำว่า ว่าง กำกับบนมือถือ", pm.today === `ว่าง ${pm.sell - pm.occ}` && pm.sell - pm.occ > 0 && /ว่าง N ใต้วันที่ = ห้องที่ยังขายได้คืนนั้น/.test(pm.legend));
+  check("ไทม์ไลน์ (มือถือ): ป้ายห้อง 714 เป็นคำสั้น \"ตรง\" ไม่ถูกตัด · ห้องงิ้วไม่มีป้ายซ้ำชื่อ", pm.tag714 === "ตรง" && !pm.tagNiu);
+  check("ไทม์ไลน์ (มือถือ): ปุ่มรอจัดห้องเขียนว่า \"รอจัด 1\" แทนไอคอนอย่างเดียว · ช่วงวันที่ไม่ถูกบีบ · หน้าไม่ล้นจอ", pm.tray === "รอจัด 1" && pm.trayIc === "none" && pm.rangeFits && pm.over <= 0);
+  check("ไทม์ไลน์: คำอธิบายท้ายตารางมี ออกวันนี้ · เลยเวลา · ออกและเข้าวันเดียวกัน", /ออกวันนี้/.test(pm.legend) && /เลยเวลา ยังไม่ได้กด/.test(pm.legend) && /ออกและเข้าวันเดียวกัน/.test(pm.legend));
+  // เต็มทุกห้อง → "เต็ม" · จอแคบกว่า 380px ปุ่มรอจัดห้องกลับเป็นไอคอน · ช่วงวันข้ามเดือนยังไม่ล้น
+  const edge = await tk.evaluate(() => {
+    const saved = BOOKINGS.slice(), free = ROOMS.map((r) => r.no).filter((no) => !roomBookings(no).some((b) => coversNight(b, TODAY)));
+    while (occupiedOn(TODAY) < sellableRooms() && free.length) BOOKINGS.push({ id: "T-FULL" + free.length, source: "", name: "Fill", checkin: TODAY, checkout: addDays(TODAY, 1), nights: "1", guests: "", rooms: 1, phone: "", amount: "", status: "ยืนยันแล้ว", note: "", created: "", room_no: free.pop(), paid: "", pay_status: "" });
+    renderTimeline(); const el = document.querySelectorAll("#tl .tl-day")[diffDays(state.tlStart, TODAY)].querySelector(".oc"), full = el.innerText.trim() + "|" + el.classList.contains("full");
+    BOOKINGS.length = 0; saved.forEach((b) => BOOKINGS.push(b));
+    const s0 = state.tlStart; state.tlStart = "2026-12-28"; renderTimeline(); const r = document.getElementById("tlRange"), cross = { txt: r.textContent, fits: r.scrollWidth <= r.clientWidth + 1 };
+    state.tlStart = s0; renderTimeline(); return { full, cross };
+  });
+  check("ไทม์ไลน์: คืนที่ไม่เหลือห้องขายขึ้นคำว่า เต็ม", edge.full === "เต็ม|true");
+  check("ไทม์ไลน์ (มือถือ): ช่วงวันที่ข้ามเดือนยังอยู่ในบรรทัดเดียว ไม่ล้น", /ธ\.ค\..*ม\.ค\./.test(edge.cross.txt) && edge.cross.fits);
+  await tk.setViewportSize({ width: 360, height: 760 }); await tk.evaluate(() => renderTimeline()); await tk.waitForTimeout(200);
+  const narrow = await tk.evaluate(() => ({ lbl: getComputedStyle(document.querySelector("#tlTrayBtn .lbl")).display, ic: getComputedStyle(document.querySelector("#tlTrayBtn .ic")).display, over: document.documentElement.scrollWidth - innerWidth, fits: (() => { const r = document.getElementById("tlRange"); return r.scrollWidth <= r.clientWidth + 1; })() }));
+  check("ไทม์ไลน์ (จอ 360px): ปุ่มรอจัดห้องกลับเป็นไอคอน ช่วงวันที่ไม่ล้น หน้าไม่ล้นจอ", narrow.lbl === "none" && narrow.ic !== "none" && narrow.fits && narrow.over <= 0);
+  check("ไม่มี JavaScript error ในไทม์ไลน์ที่บอกงาน", tkErr.length === 0);
+  if (tkErr.length) console.log(tkErr.join("\n"));
+  await tw.close();
 
   /* ── จัดห้อง: ไม่มีห้องว่างเลยในช่วงนั้น → หน้าจอต้องบอกเหตุผล (เดิมทุกห้องจางและกดไม่ติดเฉย ๆ) ── */
   resetDB(); staleNext = null;
