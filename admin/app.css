@@ -1274,3 +1274,14 @@ html{touch-action:manipulation}
   .tl-traybtn:not(.zero) .lbl{display:none}
   .tl-traybtn:not(.zero) .ic{display:inline-flex}
 }
+/* ══ ใช้เป็นแอปบนมือถือ (ธ.ค. 2569 รีวิว UI/UX วัดจากหน้าจอเจ้าหน้าที่ที่ 390px) ══
+   ช่องกรอก 16px: ต่ำกว่านี้ iPhone จะซูมหน้าเองทุกครั้งที่แตะช่อง (เดิม 13 ถึง 15px)
+   ปุ่มท้ายแผ่นและปุ่มเครื่องมือ 44px: เดิม 36px ต่ำกว่าขนาดนิ้ว · ป้ายแถบล่าง 12px (เดิม 11px) */
+@media (max-width:600px){
+  .f input,.f select,.f textarea,.search input,.select,#loginView input:not([type=checkbox]),#pwView input{font-size:16px}
+  .f input,.f select,.select{height:44px}
+  .sheet-f .btn,.bk-tools .btn,.plan-tools .btn,.plan-acts .btn{height:44px;padding:0 16px}
+  .pw-eye{width:44px;height:44px;right:2px}
+  .tabbar button{font-size:12px}
+}
+.install-steps{margin:0;padding-left:22px;display:grid;gap:10px;font-size:var(--fs-md);line-height:1.6}

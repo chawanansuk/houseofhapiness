@@ -1170,6 +1170,30 @@ const server = http.createServer((req, res) => {
   await tk.setViewportSize({ width: 360, height: 760 }); await tk.evaluate(() => renderTimeline()); await tk.waitForTimeout(200);
   const narrow = await tk.evaluate(() => ({ lbl: getComputedStyle(document.querySelector("#tlTrayBtn .lbl")).display, ic: getComputedStyle(document.querySelector("#tlTrayBtn .ic")).display, over: document.documentElement.scrollWidth - innerWidth, fits: (() => { const r = document.getElementById("tlRange"); return r.scrollWidth <= r.clientWidth + 1; })() }));
   check("ไทม์ไลน์ (จอ 360px): ปุ่มรอจัดห้องกลับเป็นไอคอน ช่วงวันที่ไม่ล้น หน้าไม่ล้นจอ", narrow.lbl === "none" && narrow.ic !== "none" && narrow.fits && narrow.over <= 0);
+  // ── ใช้เป็นแอปบนมือถือ (ธ.ค. 2569 รีวิว UI/UX): ช่องกรอก 16px · ปุ่มท้ายแผ่น 44px · ป้ายแถบล่าง 12px · เมนูติดตั้งเป็นแอป ──
+  await tk.setViewportSize({ width: 390, height: 780 });
+  await tk.locator('#tabbar button[data-view="today"]').click(); await tk.waitForTimeout(400);
+  await tk.locator("#newBtn").click(); await tk.waitForTimeout(400);
+  const formUi = await tk.evaluate(() => ({ fs: Math.min(...[...document.querySelectorAll("#sheetBody input, #sheetBody select, #sheetBody textarea")].map((e) => parseFloat(getComputedStyle(e).fontSize))), btnH: Math.min(...[...document.querySelectorAll("#sheetFoot .btn")].map((e) => e.getBoundingClientRect().height)), tab: parseFloat(getComputedStyle(document.querySelector("#tabbar button")).fontSize), over: document.documentElement.scrollWidth - innerWidth }));
+  check("มือถือ: ช่องกรอกในแบบฟอร์มใช้ตัวอักษร 16px ขึ้นไป (iPhone ไม่ซูมหน้าเองตอนแตะช่อง) และปุ่มท้ายแผ่นสูง 44px ขึ้นไป", formUi.fs >= 16 && formUi.btnH >= 44 && formUi.over <= 0);
+  check("มือถือ: ป้ายบนแถบล่างใช้ตัวอักษร 12px ขึ้นไป", formUi.tab >= 12);
+  await tk.locator("#sheetClose").click(); await tk.waitForTimeout(300);
+  await tk.locator('#tabbar button[data-view="more"]').click(); await tk.waitForTimeout(400);
+  const moreInstall = await tk.locator('#sheetBody [data-act="install"]').innerText();
+  await tk.locator('#sheetBody [data-act="install"]').click(); await tk.waitForTimeout(400);
+  const inst = await tk.evaluate(() => ({ title: document.getElementById("sheetTitle").innerText, steps: [...document.querySelectorAll("#sheetBody .install-steps li")].map((l) => l.innerText) }));
+  check("เมนูเพิ่มเติม: มีรายการ ติดตั้งเป็นแอป · เบราว์เซอร์ที่ไม่มีหน้าต่างติดตั้งให้ จะบอกขั้นตอนของ Chrome ทีละข้อ", moreInstall.trim() === "ติดตั้งเป็นแอป" && inst.title === "ติดตั้งเป็นแอป" && inst.steps.length === 3 && /เพิ่มลงในหน้าจอหลัก/.test(inst.steps[1]));
+  await tk.locator("#sheetClose").click(); await tk.waitForTimeout(300);
+  // เบราว์เซอร์ส่งหน้าต่างติดตั้งมาให้ (Android) → กดแล้วเรียกหน้าต่างนั้นทันที ไม่ต้องอ่านขั้นตอน
+  await tk.evaluate(() => { window.__prompted = 0; const ev = new Event("beforeinstallprompt", { cancelable: true }); ev.prompt = () => { window.__prompted++; }; ev.userChoice = Promise.resolve({ outcome: "accepted" }); window.dispatchEvent(ev); });
+  await tk.locator('#tabbar button[data-view="more"]').click(); await tk.waitForTimeout(400);
+  await tk.locator('#sheetBody [data-act="install"]').click(); await tk.waitForTimeout(400);
+  check("ติดตั้งเป็นแอป (Android): กดแล้วเรียกหน้าต่างติดตั้งของเบราว์เซอร์ และปิดเมนู", await tk.evaluate(() => window.__prompted === 1 && !document.getElementById("sheet").classList.contains("on")));
+  // เปิดจากไอคอนแอปอยู่แล้ว (standalone) → ไม่มีรายการนี้ในเมนู
+  await tk.evaluate(() => { const mm = window.matchMedia; window.matchMedia = (q) => /display-mode: standalone/.test(q) ? { matches: true, addEventListener() {}, removeEventListener() {} } : mm.call(window, q); });
+  await tk.locator('#tabbar button[data-view="more"]').click(); await tk.waitForTimeout(400);
+  check("เปิดจากไอคอนแอปอยู่แล้ว: เมนูเพิ่มเติมไม่มีรายการติดตั้ง", await tk.locator('#sheetBody [data-act="install"]').count() === 0 && await tk.locator('#sheetBody [data-act="logout"]').count() === 1);
+  await tk.locator("#sheetClose").click(); await tk.waitForTimeout(200);
   check("ไม่มี JavaScript error ในไทม์ไลน์ที่บอกงาน", tkErr.length === 0);
   if (tkErr.length) console.log(tkErr.join("\n"));
   await tw.close();
@@ -1594,7 +1618,7 @@ const server = http.createServer((req, res) => {
   await hp.locator("#sheetClose").click(); await hp.waitForTimeout(200);
   await hp.locator('#tabbar button[data-view="more"]').click(); await hp.waitForTimeout(300);
   const moreHk = await hp.evaluate(() => [...document.querySelectorAll("#sheetBody .item")].map((b) => b.dataset.act + ":" + b.innerText.trim()).join("|"));
-  check("แม่บ้าน: เมนูเพิ่มเติมมีแค่เปลี่ยนรหัส ภาษา ธีม รีเฟรช ออกจากระบบ (เป็นอังกฤษ)", moreHk === "change-pw:Change password|hk-lang:ภาษาไทย|theme:Light / dark mode|refresh:Refresh|logout:Sign out");
+  check("แม่บ้าน: เมนูเพิ่มเติมมีแค่เปลี่ยนรหัส ภาษา ติดตั้งเป็นแอป ธีม รีเฟรช ออกจากระบบ (เป็นอังกฤษ)", moreHk === "change-pw:Change password|hk-lang:ภาษาไทย|install:Install as an app|theme:Light / dark mode|refresh:Refresh|logout:Sign out");
   await hp.locator('#sheetBody [data-act="hk-lang"]').click(); await hp.waitForTimeout(300);
   check("แม่บ้าน: สลับเป็นภาษาไทยได้จากเมนูเพิ่มเติม", (await hp.locator("#tabTodayLbl").innerText()) === "ห้องรอทำ" && (await hp.locator("#tabPlanLbl").innerText()) === "แผน" && (await hp.locator("#tabMoreLbl").innerText()) === "เพิ่มเติม");
   await hp.goto("http://127.0.0.1:8899/admin/#bookings"); await hp.waitForSelector("#appView", { state: "visible" }); await hp.waitForTimeout(300);
