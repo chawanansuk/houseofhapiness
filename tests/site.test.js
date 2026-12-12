@@ -85,8 +85,8 @@ assert.match(adminJs, /visibilitychange/, "admin must re-sync when the tab becom
 assert.match(adminJs, /function buildDailySummary/, "admin must offer a daily summary text for the staff LINE group");
 assert.match(admin, /id="pwEye"/, "login must have a show-password toggle");
 assert.match(admin, /id="offlineBar"/, "admin must show an offline banner");
-assert.match(admin, /app\.js\?v=75/, "admin cache-bust version must be bumped with app changes");
-assert.match(read("admin/sw.js"), /hoh-admin-v54/, "service worker CACHE ต้องบัมป์คู่กับ ?v= (README หลังบ้าน)");
+assert.match(admin, /app\.js\?v=76/, "admin cache-bust version must be bumped with app changes");
+assert.match(read("admin/sw.js"), /hoh-admin-v55/, "service worker CACHE ต้องบัมป์คู่กับ ?v= (README หลังบ้าน)");
 // เจ้าของยืนยัน (ก.ย. 2569): ไม่มีมัดจำกุญแจ ฿1,000 — ห้ามโผล่ที่ไหนอีก (เว็บ · ข้อความยืนยัน · ป้ายในห้อง · llms)
 for (const f of ["index.html", "room-standard.html", "room-studio.html", "room-deluxe.html", "booking.html", "assets/i18n.js", "admin/app.js", "llms.txt", "print/guest-board.html"]) {
   assert.doesNotMatch(read(f), /มัดจำกุญแจ|key deposit|มัดจำ (<b>)?฿1,000|฿1,000<\/b> refundable deposit|฿1,000 (refundable )?deposit|มีมัดจำ 1,000/i, f + " must not mention the ฿1,000 key deposit (there is none)");
@@ -641,4 +641,16 @@ console.log("ARTICLE TEMPLATE TESTS PASSED");
     assert.ok(text.length <= 75, `${f}: หัวเรื่อง h1 ยาว ${text.length} ตัวอักษร (ไม่ควรเกิน 75)`);
   }
   console.log("ARTICLE H1 LENGTH TESTS PASSED");
+}
+
+// ไอคอนแอปหลังบ้าน (ธ.ค. 2569): icon-512 เดิมเป็นรูป 180px วางมุมซ้ายบนของพื้น 512px → ไอคอนบน Android เป็นบ้านจิ๋วมุมจอ
+// ไฟล์ต้องมีขนาดจริงตรงกับที่ manifest ประกาศ และต้องมี 192, 512 และแบบ maskable
+{
+  const man = JSON.parse(read("admin/manifest.webmanifest"));
+  const pngSize = (p) => { const b = fs.readFileSync(path.join(__dirname, "..", p)); return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`; };
+  for (const ic of man.icons) assert.strictEqual(pngSize(ic.src.replace(/^\//, "")), ic.sizes, `icon ${ic.src} must really be ${ic.sizes}`);
+  assert.ok(man.icons.some((i) => i.sizes === "192x192") && man.icons.some((i) => i.sizes === "512x512" && i.purpose === "any") && man.icons.some((i) => i.purpose === "maskable"), "manifest needs 192, 512 and a maskable icon");
+  assert.strictEqual(man.display, "standalone");
+  // ภาพ 512 ต้องมีเนื้อหากลางภาพ ไม่ใช่พื้นเปล่า (ไฟล์เดิมหนัก 2.7KB เพราะเกือบทั้งภาพเป็นสีพื้น)
+  assert.ok(fs.statSync(path.join(__dirname, "..", "images/icon-512.png")).size > 10000, "icon-512 looks empty");
 }

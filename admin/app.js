@@ -1723,9 +1723,26 @@ async function deleteExpense(id){
   if(!r1) return;
   await afterAction(() => { DATA.expenses = (DATA.expenses||[]).filter(x => x.id !== id); }, 'ลบรายจ่ายแล้ว');
 }
+/* ติดตั้งเป็นแอป (ธ.ค. 2569 เจ้าหน้าที่ขอใช้เป็นแอป): Android/Chrome มีหน้าต่างติดตั้งของเบราว์เซอร์ให้เรียกได้ปุ่มเดียว
+   iPhone และเบราว์เซอร์ในแอป LINE ไม่มี จึงบอกขั้นตอนตามเครื่องที่ใช้อยู่ · เปิดจากไอคอนแอปอยู่แล้วไม่แสดงปุ่ม */
+let installEvt = null;
+const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; });
+window.addEventListener('appinstalled', () => { installEvt = null; toast(L('ติดตั้งแอปแล้ว เปิดจากไอคอนบนหน้าจอมือถือได้เลย', 'App installed. Open it from your home screen.')); });
+const installItem = () => isStandalone() ? '' : `<button class="item" data-act="install">${ic('download')}${L('ติดตั้งเป็นแอป', 'Install as an app')}</button>`;
+async function installApp(){
+  if (installEvt) { const ev = installEvt; installEvt = null; closeSheet(); try { ev.prompt(); await ev.userChoice; } catch(_){} return; }
+  const ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua), inApp = /\bLine\/|FBAN|FBAV|Instagram/i.test(ua);
+  const steps = inApp ? [L('แตะเมนู ⋮ หรือ ⋯ ของหน้านี้ แล้วเลือก "เปิดในเบราว์เซอร์"', 'Tap the ⋮ or ⋯ menu of this page and choose "Open in browser"'), L('เมื่อเปิดใน Chrome หรือ Safari แล้ว กลับมาที่เมนูนี้อีกครั้ง', 'Once it opens in Chrome or Safari, come back to this menu')]
+    : ios ? [L('เปิดหน้านี้ใน Safari', 'Open this page in Safari'), L('แตะปุ่มแชร์ (สี่เหลี่ยมมีลูกศรชี้ขึ้น)', 'Tap the Share button (a square with an arrow)'), L('เลือก "เพิ่มไปยังหน้าจอโฮม" แล้วแตะ "เพิ่ม"', 'Choose "Add to Home Screen", then tap "Add"')]
+    : [L('แตะเมนู ⋮ มุมขวาบนของ Chrome', 'Tap the ⋮ menu at the top right of Chrome'), L('เลือก "เพิ่มลงในหน้าจอหลัก" หรือ "ติดตั้งแอป"', 'Choose "Add to Home screen" or "Install app"'), L('แตะ "ติดตั้ง" เพื่อยืนยัน', 'Tap "Install" to confirm')];
+  openSheet({ title: L('ติดตั้งเป็นแอป', 'Install as an app'), sub: L('ได้ไอคอนบนหน้าจอมือถือ เปิดเต็มจอ ไม่ต้องพิมพ์ที่อยู่เว็บ', 'An icon on your home screen. Opens full screen, no web address to type.'),
+    body: `<ol class="install-steps">${steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol><p class="faint" style="font-size:var(--fs-sm);margin-top:12px">${L('ชื่อเมนูอาจต่างกันเล็กน้อยตามรุ่นมือถือ', 'Menu names can differ slightly between phones.')}</p>`,
+    foot: `<button class="btn" data-act="close-sheet">${L('ปิด', 'Close')}</button>` });
+}
 function openMore(){
   if (isHK()) {
-    openSheet({ title: hk('more'), sub:`<span class="faint" id="moreWho">${esc(me() ? (me().name || me().email) : '')}</span>`, body:`<div class="more-menu" style="display:block">${me() ? `<button class="item" data-act="change-pw">${ic('lock')}${hk('changePw')}</button>` : ''}<button class="item" data-act="hk-lang" data-l="${hkLang === 'en' ? 'th' : 'en'}">${ic('globe')}${hkLang === 'en' ? 'ภาษาไทย' : 'English'}</button><button class="item" data-act="theme">${ic('moon')}${hk('theme')}</button><button class="item" data-act="refresh">${ic('refresh')}${hk('refresh')}</button><button class="item" data-act="logout">${ic('logout')}${hk('logout')}</button></div>`, foot:`<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
+    openSheet({ title: hk('more'), sub:`<span class="faint" id="moreWho">${esc(me() ? (me().name || me().email) : '')}</span>`, body:`<div class="more-menu" style="display:block">${me() ? `<button class="item" data-act="change-pw">${ic('lock')}${hk('changePw')}</button>` : ''}<button class="item" data-act="hk-lang" data-l="${hkLang === 'en' ? 'th' : 'en'}">${ic('globe')}${hkLang === 'en' ? 'ภาษาไทย' : 'English'}</button>${installItem()}<button class="item" data-act="theme">${ic('moon')}${hk('theme')}</button><button class="item" data-act="refresh">${ic('refresh')}${hk('refresh')}</button><button class="item" data-act="logout">${ic('logout')}${hk('logout')}</button></div>`, foot:`<button class="btn" data-act="close-sheet">${hk('close')}</button>` });
     return;
   }
   // แถบล่างของมือถือ: วันนี้ · ไทม์ไลน์ · แผนแม่บ้าน · รายการจอง — ที่เหลืออยู่ในเมนูนี้ (รูมเซอร์วิสและผังห้องย้ายมาตามที่เจ้าของขอ ธ.ค. 2569)
@@ -1734,7 +1751,7 @@ function openMore(){
   const items = [['orders','รูมเซอร์วิส','bell', todo ? `<span class="mm-b${late ? ' late' : ''}">${todo}</span>` : ''],['rooms','ผังห้อง','grid', `<span class="mm-n">${freeN} ว่าง</span>`],['calendar','ปฏิทิน','calendar','']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet','']]);
   // บนมือถือไม่มีแถบข้าง จึงไม่มีที่ไหนบอกว่าเครื่องนี้เข้าอยู่ในฐานะอะไร — เจ้าของที่เข้าด้วยรหัสพนักงานจะหาเมนูของเจ้าของไม่เจอ
   const asWho = me() ? `${role() === 'admin' ? me().email : (me().name || me().email)} · ${ROLE_LABEL[role()] || 'เจ้าหน้าที่'}` : (ROLE_LABEL[role()] || 'เจ้าหน้าที่');
-  openSheet({ title:'เพิ่มเติม', sub:`<span class="faint" id="moreWho">เข้าอยู่ในฐานะ: ${esc(asWho)}</span>`, body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button><button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button>${isStaff() ? '' : `<button class="item" data-act="accounts">${ic('users')}บัญชีทีมงาน</button><button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}${me() ? `<button class="item" data-act="change-pw">${ic('lock')}เปลี่ยนรหัสผ่าน</button>` : ''}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
+  openSheet({ title:'เพิ่มเติม', sub:`<span class="faint" id="moreWho">เข้าอยู่ในฐานะ: ${esc(asWho)}</span>`, body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button><button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button>${isStaff() ? '' : `<button class="item" data-act="accounts">${ic('users')}บัญชีทีมงาน</button><button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}${me() ? `<button class="item" data-act="change-pw">${ic('lock')}เปลี่ยนรหัสผ่าน</button>` : ''}${installItem()}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
 }
 
 /* ---------- ภาษาของงานแม่บ้าน (ไทย / English) — จำไว้ในเครื่องนี้ ใช้กับหน้าแผนแม่บ้านและการ์ดแม่บ้าน ---------- */
@@ -2660,6 +2677,7 @@ document.addEventListener('click', e => {
   else if(act==='copy-msg'){ const t = $('msgBox').value; (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(()=>{ toast('คัดลอกแล้ว — ไปวางในแชทลูกค้าได้เลย'); noteGuestMsgSent(); }).catch(()=>{ try { $('msgBox').select(); document.execCommand('copy'); toast('คัดลอกแล้ว'); } catch(_) { toast('คัดลอกไม่ได้ — เลือกข้อความแล้วคัดลอกเอง', true); } }); }
   else if(act==='close-sheet') closeSheet();
   else if(act==='summary'){ e.stopPropagation(); openSummary(); }
+  else if(act==='install'){ e.stopPropagation(); installApp(); }
   else if(act==='team'){ e.stopPropagation(); openTeam(); }
   else if(act==='accounts'){ e.stopPropagation(); openAccounts(); }
   else if(act==='change-pw'){ closeSheet(); showSetPassword(false); }
