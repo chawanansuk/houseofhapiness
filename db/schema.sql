@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS staff_users (
   id          serial PRIMARY KEY,
   email       text NOT NULL UNIQUE,            -- ตัวพิมพ์เล็กเสมอ
   name        text NOT NULL DEFAULT '',
-  role        text NOT NULL DEFAULT 'staff',   -- staff / housekeeper
+  role        text NOT NULL DEFAULT 'staff',   -- staff / assistant / housekeeper
   pass_hash   text NOT NULL DEFAULT '',
   pass_salt   text NOT NULL DEFAULT '',
   must_change boolean NOT NULL DEFAULT true,   -- รหัสชั่วคราวที่เจ้าของออกให้ ต้องตั้งใหม่เมื่อเข้าครั้งแรก

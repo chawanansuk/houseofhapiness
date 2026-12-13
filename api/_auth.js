@@ -73,9 +73,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SESSION_PREFIX = "s_";
 const SESSION_CACHE_MS = 30 * 1000;   // จำผลตรวจเซสชันไว้ครู่หนึ่ง — ไม่ต้องถามฐานข้อมูลทุกคำขอ (ปิดบัญชีมีผลภายในครึ่งนาที)
 const SHARED_OFF_KEY = "_shared_staff_off";
-const ROLES = ["staff", "housekeeper"];                 // บทบาทที่เจ้าของสร้าง/แก้ให้พนักงานได้
+const ROLES = ["staff", "assistant", "housekeeper"]; // assistant = ผู้ช่วยเจ้าหน้าที่: เห็นเท่าเจ้าหน้าที่ แต่แก้ไขอะไรไม่ได้ (ธ.ค. 2569)
+                // บทบาทที่เจ้าของสร้าง/แก้ให้พนักงานได้
 // บัญชีเจ้าของ (role admin) มีได้บัญชีเดียว สร้างผ่าน action ownerset เท่านั้น — ไม่มีทางสร้างจากฟอร์มเพิ่มพนักงาน
-const SESSION_ROLES = ["admin", "staff", "housekeeper"];
+const SESSION_ROLES = ["admin", "staff", "assistant", "housekeeper"];
 const sessionCache = new Map();        // sha256(token) → { at, user }
 let sharedOff = { at: 0, value: false };
 

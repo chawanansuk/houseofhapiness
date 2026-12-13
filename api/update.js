@@ -31,6 +31,10 @@ module.exports = async (req, res) => {
     return res.status(400).json({ ok: false, error: "unknown-action" });
   }
 
+  // ผู้ช่วยเจ้าหน้าที่: ดูได้อย่างเดียว — ปฏิเสธทุกคำสั่งที่ฝั่งเซิร์ฟเวอร์ ไม่ใช่แค่ซ่อนปุ่มในหน้าจอ
+  if (role === "assistant") {
+    return res.status(403).json({ ok: false, error: "read-only" });
+  }
   // แม่บ้าน: เปลี่ยนได้อย่างเดียวคือสถานะความสะอาดของห้อง
   if (role === "housekeeper" && action !== "roomclean") {
     return res.status(403).json({ ok: false, error: "staff-not-allowed" });

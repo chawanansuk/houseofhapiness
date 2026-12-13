@@ -236,6 +236,26 @@ const d = (off) => new Date(Date.now() + off * 86400000).toISOString().slice(0, 
     assert.ok(r.body.audit.some((a) => a.action === "roomclean" && a.target === "709" && a.actor === "housekeeper" && a.who === "Thunym"));
     await call(update, { method: "POST", headers: admin, body: { action: "roomclean", room: "709", clean: "สะอาด" } });
 
+    // ผู้ช่วยเจ้าหน้าที่ (ธ.ค. 2569): เห็นเท่าเจ้าหน้าที่ (ไม่มียอดเงิน) แต่เซิร์ฟเวอร์ปฏิเสธทุกคำสั่งบันทึก
+    r = await post(admin, { action: "useradd", name: "Aide", email: "aide@example.com", role: "assistant" }); assert.equal(r.code, 200, JSON.stringify(r.body));
+    const aideTemp = r.body.tempPassword;
+    r = await post({}, { action: "login", email: "aide@example.com", password: aideTemp }); assert.equal(r.code, 200); assert.equal(r.body.role, "assistant");
+    const aide = { "x-admin-key": r.body.token };
+    r = await call(data, { headers: aide });
+    assert.equal(r.code, 200); assert.equal(r.body.role, "assistant");
+    const aSeen = r.body.bookings.find((x) => x.id === webId);
+    assert.ok(aSeen.name && aSeen.checkin, "ผู้ช่วยเห็นชื่อแขกและวันที่เท่าเจ้าหน้าที่");
+    assert.deepEqual([aSeen.amount, aSeen.paid, aSeen.pay_status], ["", "", ""], "ผู้ช่วยต้องไม่ได้รับยอดเงิน");
+    assert.deepEqual(r.body.expenses, []);
+    for (const body of [{ action: "update", id: webId, fields: { status: "ยกเลิก" } }, { action: "add", name: "x", checkin: d(60), checkout: d(61) }, { action: "roomclean", room: "709", clean: "รอทำความสะอาด" }, { action: "orderupdate", id: rsId, fields: { status: "ยกเลิก" } }, { action: "expadd", amount: "10", date: d(0) }]) {
+      r = await call(update, { method: "POST", headers: aide, body }); assert.equal(r.code, 403, "ผู้ช่วยแก้ไขไม่ได้: " + body.action); assert.equal(r.body.error, "read-only");
+    }
+    r = await call(data, { headers: admin });
+    assert.notEqual(r.body.bookings.find((x) => x.id === webId).status, "ยกเลิก", "คำสั่งของผู้ช่วยต้องไม่มีผลกับข้อมูล");
+    r = await post(aide, { action: "useradd", name: "x", email: "x@example.com", role: "staff" }); assert.equal(r.code, 403, "ผู้ช่วยจัดการบัญชีไม่ได้");
+    r = await post(admin, { action: "users" }); const aideId = r.body.users.find((u) => u.email === "aide@example.com").id;
+    await post(admin, { action: "userset", id: aideId, fields: { active: false } }); r = await post(admin, { action: "userdel", id: aideId }); assert.equal(r.code, 200, JSON.stringify(r.body));
+
     // รีเซ็ตรหัส → เซสชันเดิมหลุดทุกเครื่อง ต้องเข้าด้วยรหัสชั่วคราวใหม่
     r = await post(admin, { action: "userreset", id: mewId }); assert.equal(r.code, 200);
     const mewTemp2 = r.body.tempPassword; assert.notEqual(mewTemp2, mewTemp);

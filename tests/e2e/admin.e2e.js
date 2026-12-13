@@ -150,9 +150,9 @@ const server = http.createServer((req, res) => {
         : DB.bookings.map((b) => ({ ...b, amount: "", paid: "", pay_status: "" }));
       return res.end(JSON.stringify({ ok: true, demo: false, today, role, me: { name: acct.name, email: acct.email, role, must_change: acct.must_change }, bookings: rows, rooms: DB.rooms, ical: [], expenses: [], orders: role === "housekeeper" ? [] : DB.orders, audit: [], sources: { db: true, sheet: true, ical: false } }));
     }
-    let bookings = DB.bookings.map((b) => role === "staff" ? { ...b, amount: "", paid: "", pay_status: "" } : b);
+    let bookings = DB.bookings.map((b) => role !== "admin" ? { ...b, amount: "", paid: "", pay_status: "" } : b);
     if (staleNext) { bookings = bookings.map((b) => b.id === staleNext.id ? { ...b, room_no: staleNext.room_no } : b); staleNext = null; }
-    return res.end(JSON.stringify({ ok: true, demo: false, today, role, me: acctMe, bookings, rooms: DB.rooms, ical: [], expenses: role === "staff" ? [] : DB.expenses, orders: DB.orders, audit: role === "admin" ? [{ at: today + "T07:30:00.000Z", actor: "staff", action: "update", target: "BDC-2001", fields: { room_no: "716" } }, { at: today + "T01:00:00.000Z", actor: "script", action: "add", target: "BDC-2001", fields: { source: "Booking.com" } }] : [], sources: { sheet: true, ical: false }, ...(role === "admin" ? { activity: DB.activity } : {}) }));
+    return res.end(JSON.stringify({ ok: true, demo: false, today, role, me: acctMe, bookings, rooms: DB.rooms, ical: [], expenses: role !== "admin" ? [] : DB.expenses, orders: DB.orders, audit: role === "admin" ? [{ at: today + "T07:30:00.000Z", actor: "staff", action: "update", target: "BDC-2001", fields: { room_no: "716" } }, { at: today + "T01:00:00.000Z", actor: "script", action: "add", target: "BDC-2001", fields: { source: "Booking.com" } }] : [], sources: { sheet: true, ical: false }, ...(role === "admin" ? { activity: DB.activity } : {}) }));
   }
   if (url === "/api/update") {
     let body = ""; req.on("data", (c) => body += c);
@@ -1455,11 +1455,11 @@ const server = http.createServer((req, res) => {
   DB.rooms.find((r) => r.room === "705").clean = "รอทำความสะอาด";
   await ow.locator("#sheetClose").click().catch(() => {}); await ow.waitForTimeout(200);
   await ow.locator('.sidebar [data-act="accounts"]').click(); await ow.waitForSelector("#sheetBody #acRole");
-  check("บัญชีทีมงาน: เลือกบทบาทได้ 2 แบบ (เจ้าหน้าที่ · แม่บ้าน) พร้อมคำอธิบายว่าเห็นอะไร", (await ow.locator("#acRole option").allInnerTexts()).join("|") === "เจ้าหน้าที่ · ทุกเมนูยกเว้นการเงิน|แม่บ้าน · เห็นเฉพาะห้องที่ต้องทำและแผนแม่บ้าน ไม่เห็นชื่อแขก");
+  check("บัญชีทีมงาน: เลือกบทบาทได้ 3 แบบ (เจ้าหน้าที่ · ผู้ช่วยเจ้าหน้าที่ · แม่บ้าน) พร้อมคำอธิบายว่าเห็นอะไร", (await ow.locator("#acRole option").allInnerTexts()).join("|") === "เจ้าหน้าที่ · ทุกเมนูยกเว้นการเงิน|ผู้ช่วยเจ้าหน้าที่ · ดูได้เท่าเจ้าหน้าที่ แต่แก้ไขไม่ได้|แม่บ้าน · เห็นเฉพาะห้องที่ต้องทำและแผนแม่บ้าน ไม่เห็นชื่อแขก");
   await ow.fill("#acName", "Thunym"); await ow.fill("#acEmail", "thunym@example.com"); await ow.selectOption("#acRole", "housekeeper");
   await ow.locator('#sheetBody [data-act="acct-add"]').click(); await ow.waitForSelector("#sheetBody #acctMsg");
   const hkUser = ACC.users.find((u) => u.email === "thunym@example.com"), hkTemp = hkUser.password;
-  check("บัญชีทีมงาน: สร้างบัญชีแม่บ้านแล้วรายชื่อบอกบทบาท และมีปุ่มเปลี่ยนเป็นเจ้าหน้าที่", hkUser.role === "housekeeper" && (await ow.locator("#sheetBody .acct").innerText()).includes("thunym@example.com · แม่บ้าน") && (await ow.locator('#sheetBody [data-act="acct-role"]').innerText()) === "เปลี่ยนเป็นเจ้าหน้าที่");
+  check("บัญชีทีมงาน: สร้างบัญชีแม่บ้านแล้วรายชื่อบอกบทบาท และมีปุ่มเปลี่ยนเป็นเจ้าหน้าที่", hkUser.role === "housekeeper" && (await ow.locator("#sheetBody .acct").innerText()).includes("thunym@example.com · แม่บ้าน") && (await ow.locator('#sheetBody [data-act="acct-role"]').allInnerTexts()).join("|") === "เปลี่ยนเป็นเจ้าหน้าที่|เปลี่ยนเป็นผู้ช่วยเจ้าหน้าที่");
 
   // เครื่องของแม่บ้านตั้งภาษาอังกฤษ → หน้าเข้าระบบเป็นอังกฤษเอง และสลับเป็นไทยได้
   const hkc = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "en-US", hasTouch: true });
@@ -1672,8 +1672,33 @@ const server = http.createServer((req, res) => {
   await ht.close();
   ACC.users = ACC.users.filter((u) => u.email !== "saint@example.com");
   // เจ้าของเปลี่ยนบทบาทเป็นเจ้าหน้าที่ → เครื่องของคนนี้ต้องเข้าใหม่
-  await ow.locator('#sheetBody [data-act="acct-role"]').click(); await ow.waitForTimeout(500);
+  await ow.locator('#sheetBody [data-act="acct-role"][data-role="staff"]').click(); await ow.waitForTimeout(500);
   check("เปลี่ยนบทบาท: บัญชีกลายเป็นเจ้าหน้าที่ และเครื่องเดิมถูกให้เข้าระบบใหม่", hkUser.role === "staff" && (await ow.locator("#sheetBody .acct").innerText()).includes("thunym@example.com · เจ้าหน้าที่") && (await hp.evaluate(() => reload())) === "auth");
+  // ── ผู้ช่วยเจ้าหน้าที่ (ธ.ค. 2569): เห็นเท่าเจ้าหน้าที่ แต่แก้ไขอะไรไม่ได้ ──
+  resetDB(); staleNext = null;
+  ACC.users.push({ id: ACC.nextId++, email: "aide@example.com", name: "Aide", role: "assistant", active: true, must_change: false, password: "aide-pass-1" });
+  const ro = await (await browser.newContext({ viewport: { width: 390, height: 780 }, locale: "th-TH", hasTouch: true })).newPage(); const roErr = []; ro.on("pageerror", (e) => roErr.push(String(e)));
+  await ro.goto("http://127.0.0.1:8899/admin/"); await ro.waitForSelector("#emailInput", { state: "visible" });
+  await ro.fill("#emailInput", "aide@example.com"); await ro.fill("#passInput", "aide-pass-1"); await ro.click("#loginBtn");
+  await ro.waitForSelector("#appView", { state: "visible" }); await ro.waitForTimeout(600);
+  const visActs = () => ro.evaluate(() => [...document.querySelectorAll("[data-act]")].filter((e) => e.getClientRects().length && RO_ACTS.includes(e.dataset.act)).map((e) => e.dataset.act));
+  const ro1 = await ro.evaluate(() => ({ role: role(), label: document.getElementById("userRole").textContent, names: /Amara Okafor/.test(document.getElementById("queue").innerText), tabs: [...document.querySelectorAll("#tabbar button")].filter((b) => b.getClientRects().length).map((b) => b.dataset.view).join(","), newBtn: !!document.getElementById("newBtn").getClientRects().length, money: !!document.querySelector('.nav a[data-view="money"]:not(.hide)') }));
+  check("ผู้ช่วยเจ้าหน้าที่: เห็นหน้าและชื่อแขกเท่าเจ้าหน้าที่ มีแท็บครบ ไม่เห็นการเงิน", ro1.role === "assistant" && ro1.names && ro1.tabs === "today,timeline,plan,bookings,more" && !ro1.money && /ผู้ช่วยเจ้าหน้าที่/.test(ro1.label));
+  check("ผู้ช่วยเจ้าหน้าที่: หน้าวันนี้ไม่มีปุ่มเช็คอิน เช็คเอาต์ จัดห้อง สะอาดแล้ว หรือปุ่มจองใหม่", (await visActs()).length === 0 && !ro1.newBtn);
+  await ro.locator('#queue .q-row[data-act="open-booking"]').first().click({ position: { x: 150, y: 12 } }); await ro.waitForTimeout(400);
+  const roSheet = await ro.evaluate(() => ({ on: document.getElementById("sheet").classList.contains("on"), txt: document.getElementById("sheet").innerText, acts: [...document.querySelectorAll("#sheetBody [data-act], #sheetFoot [data-act]")].filter((e) => e.getClientRects().length).map((e) => e.dataset.act).join(",") }));
+  check("ผู้ช่วยเจ้าหน้าที่: เปิดดูรายละเอียดการจองได้ แต่ไม่มีปุ่มแก้ไข ยกเลิก ย้ายห้อง หรือเช็คอิน", roSheet.on && /Amara Okafor/.test(roSheet.txt) && !/checkin|edit|cancel|noshow|assign/.test(roSheet.acts) && /close-sheet/.test(roSheet.acts));
+  await ro.locator("#sheetClose").click(); await ro.waitForTimeout(300);
+  let roActs = [];
+  for (const v of ["timeline", "plan", "bookings"]) { await ro.locator(`#tabbar button[data-view="${v}"]`).click(); await ro.waitForTimeout(400); roActs = roActs.concat(await visActs()); }
+  for (const v of ["rooms", "orders"]) { await ro.evaluate((v) => { location.hash = "#" + v; }, v); await ro.waitForTimeout(400); roActs = roActs.concat(await visActs()); }
+  check("ผู้ช่วยเจ้าหน้าที่: ไทม์ไลน์ แผนแม่บ้าน รายการจอง ผังห้อง รูมเซอร์วิส ไม่มีปุ่มที่บันทึกข้อมูล", roActs.length === 0 && await ro.locator("#importBtn").isHidden());
+  const ru0 = updates.length;
+  const roTry = await ro.evaluate(async () => { const r = await apiUpdate({ action: "roomclean", room: "702", clean: "รอทำความสะอาด" }); return { r, toast: document.getElementById("toast").innerText }; });
+  check("ผู้ช่วยเจ้าหน้าที่: ถึงเรียกคำสั่งบันทึกตรง ๆ ก็ไม่ส่งอะไรไปเซิร์ฟเวอร์ และบอกเหตุผล", roTry.r === null && updates.length === ru0 && /ดูได้อย่างเดียว/.test(roTry.toast));
+  check("ไม่มี JavaScript error ในบทบาทผู้ช่วยเจ้าหน้าที่", roErr.length === 0);
+  if (roErr.length) console.log(roErr.join("\n"));
+  await ro.close();
   check("ไม่มี JavaScript error ในบทบาทแม่บ้าน", hpErr.length === 0 && owErr.length === 0);
   if (hpErr.length || owErr.length) console.log(hpErr.concat(owErr).join("\n"));
   ACC.users = []; ACC.sessions = {};
