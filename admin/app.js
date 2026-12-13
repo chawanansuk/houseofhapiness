@@ -525,7 +525,13 @@ const HK_VIEWS = ['today', 'plan'];
 const L = (th, en) => (isHK() && hkLang === 'en') ? en : th;
 // บัญชีรายคนที่ล็อกอินอยู่ (null เมื่อเข้าด้วยรหัสเจ้าของหรือรหัสรวม)
 const me = () => (DATA && DATA.me) || null;
-const ROLE_LABEL = { admin:'เจ้าของ', staff:'เจ้าหน้าที่', housekeeper:'แม่บ้าน' };
+const ROLE_LABEL = { admin:'เจ้าของ', staff:'เจ้าหน้าที่', assistant:'ผู้ช่วยเจ้าหน้าที่', housekeeper:'แม่บ้าน' };
+/* ผู้ช่วยเจ้าหน้าที่ (ธ.ค. 2569): เห็นทุกหน้าเท่าเจ้าหน้าที่ แต่แก้ไขไม่ได้ — เซิร์ฟเวอร์ปฏิเสธทุกคำสั่งบันทึกอยู่แล้ว (api/update.js)
+   ฝั่งหน้าจอซ่อนปุ่มที่บันทึกข้อมูล และกันไว้อีกชั้นที่ตัวรับคลิกกับ apiUpdate จะได้ไม่มีปุ่มที่กดแล้วไม่เกิดอะไร */
+const isRO = () => role() === 'assistant';
+const RO_ACTS = ['archive-open','archive-run','assign','assign-to','cancel','checkin','checkout','clean-checkin','clean-done','clean-flag','closeold-open','closeold-run','confirm-open','confirm-save','dup-merge','dup-merge-all','dup-skip','edit','exp-del','extend','hk-toggle','new-at','noshow','open-import','order-cancel','order-confirm','order-done','order-restore','pay-full','pay-ota','pay-ota-all','pick-file','restore','run-import','save-edit','save-expense','save-new','save-room-note','stayed','toggle-tray','unconfirm','unpaid'];
+const RO_MSG = 'บัญชีผู้ช่วยเจ้าหน้าที่ดูได้อย่างเดียว แก้ไขไม่ได้';
+(function(){ const st = document.createElement('style'); st.textContent = RO_ACTS.map(a => `body.ro-mode [data-act="${a}"]`).concat(['body.ro-mode #newBtn', 'body.ro-mode #importBtn', 'body.ro-mode #tlTray', 'body.ro-mode #roomNote', 'body.ro-mode label[for="roomNote"]']).join(',') + '{display:none!important}'; document.head.appendChild(st); })();
 
 /* ---------- toast & sheet ---------- */
 let toastT;
@@ -624,6 +630,7 @@ const ERR_TH = {
 };
 const errTh = code => ERR_TH[code] || 'บันทึกไม่สำเร็จ — ลองใหม่อีกครั้ง';
 async function apiUpdate(body){
+  if (isRO()) { toast(RO_MSG); return null; }
   const key = getKey();
   if (navigator.onLine === false) { toast(L('ออฟไลน์อยู่ — บันทึกไม่ได้ รอเน็ตกลับมาแล้วลองใหม่', 'You are offline. Nothing was saved. Try again when the internet is back'), true); return null; }
   // กันกดซ้ำเฉพาะคำสั่งที่ชี้รายการเดิม — คำสั่งสร้างของใหม่ (add/expadd) ต้องทำติดกันได้
@@ -685,6 +692,7 @@ function renderNav(){
   paintHkLabels();
   document.body.classList.toggle('staff-mode', isStaff());
   document.body.classList.toggle('hk-mode', isHK());
+  document.body.classList.toggle('ro-mode', isRO());
   document.querySelectorAll('.admin-only').forEach(el => el.classList.toggle('hide', isStaff()));
   document.querySelectorAll('.me-only').forEach(el => el.classList.toggle('hide', !me()));
   // ป้ายแดงของ "วันนี้" = งานที่ทำจบได้วันนี้ ไม่รวม "รอเติมข้อมูล" (มีป้ายของตัวเองที่แท็บรายการจอง)
@@ -1318,7 +1326,7 @@ function renderAssignBar(){ const bar = $('assignBar'); const b = state.assign &
 
 /* ---------- sheets ---------- */
 /* ประวัติการแก้จาก audit_log (เจ้าของเท่านั้น) — แปลงเป็นประโยคอ่านง่าย */
-const ACTOR_LABEL = { admin:'เจ้าของ', staff:'พนักงาน', housekeeper:'แม่บ้าน', web:'แขก (เว็บ)', script:'ระบบ (อีเมล/ชีต)' };
+const ACTOR_LABEL = { admin:'เจ้าของ', staff:'พนักงาน', assistant:'ผู้ช่วย', housekeeper:'แม่บ้าน', web:'แขก (เว็บ)', script:'ระบบ (อีเมล/ชีต)' };
 // ประวัติที่มาจากบัญชีรายคนมีชื่อคนกด — แสดงชื่อแทนคำว่า "พนักงาน"
 const actorName = a => a.who ? a.who : (ACTOR_LABEL[a.actor] || a.actor || '—');
 function auditLine(a){
@@ -2118,7 +2126,7 @@ async function doDupMergeAll(){
 /* ---------- บัญชีทีมงาน (เจ้าของเท่านั้น): พนักงานแต่ละคนเข้าด้วยอีเมลและรหัสของตัวเอง ----------
    ทำไม: รหัสรวมตัวเดียวทั้งร้าน ทำให้ไม่รู้ว่าใครกด และคนลาออกต้องเปลี่ยนรหัสแล้วแจ้งทุกคนใหม่
    รหัสชั่วคราวแสดงครั้งเดียวตอนสร้าง/รีเซ็ต — ระบบไม่เก็บรหัสแบบอ่านกลับได้ จึงดูย้อนหลังไม่ได้ */
-const ACCT_ROLES = [['staff', 'เจ้าหน้าที่', 'ทุกเมนูยกเว้นการเงิน'], ['housekeeper', 'แม่บ้าน', 'เห็นเฉพาะห้องที่ต้องทำและแผนแม่บ้าน ไม่เห็นชื่อแขก']];
+const ACCT_ROLES = [['staff', 'เจ้าหน้าที่', 'ทุกเมนูยกเว้นการเงิน'], ['assistant', 'ผู้ช่วยเจ้าหน้าที่', 'ดูได้เท่าเจ้าหน้าที่ แต่แก้ไขไม่ได้'], ['housekeeper', 'แม่บ้าน', 'เห็นเฉพาะห้องที่ต้องทำและแผนแม่บ้าน ไม่เห็นชื่อแขก']];
 let ACCT = null, ACCT_TEMP = null;
 async function openAccounts(){
   if (isStaff()) return;
@@ -2139,7 +2147,7 @@ function renderAccounts(){
     return `<div class="acct ${u.active ? '' : 'off'}" data-id="${u.id}">
       <div class="acct-h"><b>${esc(u.name)}</b><span class="pill plain ${state[1] === 'on' ? 'occ' : state[1] === 'wait' ? 'pend' : ''}">${state[0]}</span></div>
       <div class="acct-m">${esc(u.email)} · ${ROLE_LABEL[u.role] || esc(u.role)} · ${u.last_login ? 'เข้าล่าสุด ' + esc(fmtAt(u.last_login)) : 'ยังไม่เคยเข้า'}</div>
-      <div class="acct-a"><button class="btn sm" data-act="acct-reset" data-id="${u.id}">ออกรหัสใหม่</button><button class="btn sm" data-act="acct-role" data-id="${u.id}" data-role="${u.role === 'housekeeper' ? 'staff' : 'housekeeper'}">เปลี่ยนเป็น${u.role === 'housekeeper' ? 'เจ้าหน้าที่' : 'แม่บ้าน'}</button><button class="btn sm" data-act="acct-toggle" data-id="${u.id}" data-on="${u.active ? 1 : 0}">${u.active ? 'ปิดบัญชี' : 'เปิดบัญชี'}</button>${u.active ? '' : `<button class="btn sm ghost danger" data-act="acct-del" data-id="${u.id}">ลบ</button>`}</div>
+      <div class="acct-a"><button class="btn sm" data-act="acct-reset" data-id="${u.id}">ออกรหัสใหม่</button>${ACCT_ROLES.filter(r => r[0] !== u.role).map(r => `<button class="btn sm" data-act="acct-role" data-id="${u.id}" data-role="${r[0]}">เปลี่ยนเป็น${r[1]}</button>`).join('')}<button class="btn sm" data-act="acct-toggle" data-id="${u.id}" data-on="${u.active ? 1 : 0}">${u.active ? 'ปิดบัญชี' : 'เปิดบัญชี'}</button>${u.active ? '' : `<button class="btn sm ghost danger" data-act="acct-del" data-id="${u.id}">ลบ</button>`}</div>
     </div>`;
   };
   const temp = ACCT_TEMP ? `<div class="notebox2 acct-temp" role="status"><b>รหัสชั่วคราวของ ${esc(ACCT_TEMP.name)}</b> แสดงครั้งเดียว ปิดหน้านี้แล้วดูย้อนหลังไม่ได้
@@ -2588,7 +2596,7 @@ function endTlDrag(e, cancelled){
 function initTlDrag(){
   const wrap = $('tl');
   wrap.addEventListener('pointerdown', e => {
-    if (innerWidth < 900 || e.button !== 0) return;
+    if (innerWidth < 900 || e.button !== 0 || isRO()) return;
     const bar = e.target.closest('.bar');
     if (!bar) return;
     const b = bookingById(bar.dataset.id);
@@ -2640,6 +2648,7 @@ function initTlDrag(){
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if(!el) return;
   const act = el.dataset.act, id = el.dataset.id, no = el.dataset.no;
+  if (isRO() && RO_ACTS.includes(act)) { e.stopPropagation(); toast(RO_MSG); return; }
   if(act==='open-booking'){ if(suppressTlClick || isHK()) return; e.stopPropagation(); openBooking(id); }
   else if(act==='open-room'){ e.stopPropagation(); openRoom(no); }
   else if(act==='checkin') doCheckIn(id);
@@ -2785,7 +2794,7 @@ window.addEventListener('online', () => { paintOnline(); if (DATA) { toast('ก�
 window.addEventListener('offline', paintOnline);
 paintOnline();
 $('q').addEventListener('input', e => { state.q = e.target.value; if(state.view!=='bookings' && state.q.trim()){ go('bookings'); } else if(state.view==='bookings'){ renderBookings(); paintIcons($('view-bookings')); } });
-$('newBtn').addEventListener('click', () => openNew('', TODAY));
+$('newBtn').addEventListener('click', () => { if (isRO()) return toast(RO_MSG); openNew('', TODAY); });
 $('refreshBtn').addEventListener('click', doRefresh);
 $('logoutBtn').addEventListener('click', logout);
 $('themeBtn').addEventListener('click', () => toggleTheme());
