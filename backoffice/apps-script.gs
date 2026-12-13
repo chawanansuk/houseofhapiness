@@ -25,7 +25,7 @@ var LABEL_DONE = "HOH-บันทึกแล้ว";
 var MAX_ROOMS_PER_BOOKING = 5;
 var MAX_GUESTS_PER_BOOKING = 20;
 // รุ่นของสคริปต์ — โผล่ในบันทึกทุกรอบสแกนและใน checkSetup() จะได้รู้ว่าโค้ดที่รันอยู่เป็นชุดไหน
-var SCRIPT_VERSION = "v13 (2026-12-10)";
+var SCRIPT_VERSION = "v14 (2026-12-13)";
 // เวลาส่งอีเมลสรุปเช้า (v13: เจ้าของขอ 7 โมง) — Google ส่งภายใน ±15 นาทีของเวลานี้ เปลี่ยนแล้วต้องรัน setupTriggers 1 ครั้ง
 var DIGEST_HOUR = 7;
 var TOKEN_PLACEHOLDER = "เปลี่ยนรหัสลับตรงนี้";
@@ -1049,25 +1049,13 @@ function buildDailyDigest_(rows, rooms, expenses, today, tomorrow, title, fromSh
   L.push("== เตรียมพรุ่งนี้ ==");
   L.push("เช็คอินพรุ่งนี้: " + ciTmr.length + " รายการ" + (ciTmr.length ? " — จัดห้อง/สั่งแม่บ้านล่วงหน้าได้เลย" : ""));
   ciTmr.forEach(function (r) { L.push("  - " + (r.name || "(รอเติมชื่อ)") + (r.room_no ? " | ห้อง " + r.room_no : " | ยังไม่จัดห้อง") + " | " + r.source + guestReq(r)); });
-  L.push("");
-  L.push("== เงินเดือนนี้ (" + ym + ") ==");
-  L.push("รายรับตามยอดจอง: " + fmtBaht_(rev) + (revCount ? " (" + revCount + " การจอง)" : " — ยังไม่มีการจองที่ใส่ยอดเงิน"));
-  L.push("รายจ่าย: " + fmtBaht_(expTotal) + (expCount ? " (" + expCount + " รายการ)" : ""));
-  L.push("กำไร: " + fmtBaht_(profit));
-  if (needFix.length) {
-    L.push("");
-    L.push("== ข้อมูลค้าง ==");
-    L.push("รายการรอเติมข้อมูล (ชื่อ/วันที่): " + needFix.length + " รายการ — เปิดหลังบ้านแตะแบนเนอร์เหลือง เทียบกับแอป Pulse");
-    needFix.slice(0, 8).forEach(function (r) {
-      L.push("  - #" + r.id + (isYMD(r.checkin) ? " เข้า " + r.checkin : " (ไม่ทราบวันเข้า)") + (isYMD(r.checkout) ? "" : " ขาดวันออก") + (r.name ? "" : " ขาดชื่อ"));
-    });
-    if (needFix.length > 8) L.push("  ...และอีก " + (needFix.length - 8) + " รายการ");
-  }
+  // v14 (ธ.ค. 2569): ตัดส่วน "เงินเดือนนี้" และ "ข้อมูลค้าง" ออก — เจ้าของให้เจ้าหน้าที่อ่านอีเมลนี้ด้วย
+  // ยอดเงินดูได้ในหลังบ้าน (บัญชีเจ้าของ) · รายการรอเติมข้อมูลดูได้จากแบนเนอร์เหลืองในหน้า "วันนี้"
   L.push("");
   L.push("เปิดหลังบ้าน: " + SITE_URL + "/admin/");
 
   return {
-    subject: "[HOH] เช็คอิน " + ci.length + " · เช็คเอาต์ " + co.length + " · พัก " + stay.length + " ห้อง · พรุ่งนี้ " + ciTmr.length + (needFix.length ? " · ค้างเติม " + needFix.length : ""),
+    subject: "[HOH] เช็คอิน " + ci.length + " · เช็คเอาต์ " + co.length + " · พัก " + stay.length + " ห้อง · พรุ่งนี้ " + ciTmr.length,
     body: L.join("\n"),
   };
 }

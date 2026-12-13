@@ -647,7 +647,10 @@ const mail = (subject, body, id, opts) => Object.assign({ getSubject: () => subj
   assert.ok(m.subject.startsWith("[HOH] เช็คอิน 1 · เช็คเอาต์ 0 · พัก 2 ห้อง"), m.subject);
   assert.ok(m.body.includes("In Today | ห้อง 704") && !m.body.includes("No Show") && !m.body.includes("Archived") && !m.body.includes("Dup Cancelled") && !m.body.includes("Sheet Guest"));
   assert.ok(m.body.includes("ห้องรอทำความสะอาด: 713"));
-  assert.ok(m.body.includes("รายรับตามยอดจอง: ฿3,500 (2 การจอง)"), "รายรับต้องไม่นับรายการที่ยกเลิก ไม่มา หรือเก็บถาวร");
+  // v14: เจ้าหน้าที่อ่านอีเมลนี้ด้วย → ไม่มียอดเงิน และไม่มีรายการ "ข้อมูลค้าง"
+  assert.ok(!/เงินเดือนนี้|รายรับ|รายจ่าย|กำไร|฿/.test(m.body), "อีเมลสรุปเช้าต้องไม่มียอดเงิน");
+  assert.ok(!/ข้อมูลค้าง|รอเติมข้อมูล/.test(m.body) && !/ค้าง/.test(m.subject), "อีเมลสรุปเช้าต้องไม่มีส่วนข้อมูลค้าง");
+  assert.ok(m.body.includes("== งานวันนี้ ==") && m.body.includes("== เตรียมพรุ่งนี้ ==") && m.body.includes("/admin/"));;
   // หลังบ้านตอบผิดพลาด → กลับไปใช้ชีต ไม่ใช่ไม่ส่งอีเมล
   sb.UrlFetchApp = { fetch: () => ({ getResponseCode: () => 401, getContentText: () => "{}" }) };
   sb.dailyDigest();
