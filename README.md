@@ -57,7 +57,8 @@ node tests/site.test.js
 - GitHub repository: `chawanansuk/houseofhapiness`
 - Production branch: `main`
 - Vercel deploy อัตโนมัติเมื่อ merge เข้า `main`
-- Pull request ทุกอันควรตรวจ Vercel Preview ก่อน merge
+- Branch `claude/...` ไม่สร้าง Vercel Preview (ปิดไว้ใน `vercel.json` ที่ `git.deploymentEnabled` เพื่อไม่ให้ Deployment Storage ของแผน Hobby เต็ม) ให้ตรวจจากผลชุดทดสอบใน GitHub Actions แทน
+- Pull request จาก branch อื่นควรตรวจ Vercel Preview ก่อน merge
 
 ## Analytics และความเป็นส่วนตัว
 
