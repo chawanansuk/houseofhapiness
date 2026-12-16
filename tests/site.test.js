@@ -27,16 +27,19 @@ assert.match(gallery, /role="button" tabindex="0"/, "gallery cards must be keybo
 assert.match(gallery, /e\.key === "Enter" \|\| e\.key === " "/, "gallery must open with keyboard");
 assert.match(gallery, /lbTrigger.*focus/s, "gallery must restore focus after closing");
 
-// หน้ารูมเซอร์วิส: ปุ่มสั่งต้องใช้ oaMessage (ลิงก์ธรรมดา LINE หาบัญชีไม่เจอ) + เงื่อนไขสั่งล่วงหน้า/จ่ายเงินสดต้องแสดง
+// Souvenir requests use guest chat. The kitchen endpoint only accepts food.
 const services = read("services.html");
-assert.match(services, /line\.me\/R\/oaMessage/, "room service order buttons must deep-link into the LINE OA chat");
-assert.match(services, /wa\.me/, "room service must also offer ordering via WhatsApp");
-assert.match(services, /มัสมั่น/, "room service must list the real in-room dining menu (Massaman curry)");
-assert.match(services, /ขั้นต่ำ ฿100/, "room service must state the ฿100 minimum order from the printed menu");
-assert.doesNotMatch(services, /จองตรงกับเรา/, "booking CTA must not appear on the room service page (confusing next to food ordering)");
-assert.match(services, /สั่งล่วงหน้าอย่างน้อย 1 วัน/, "room service page must state the 1-day advance-order rule");
-assert.match(services, /จ่ายเงินสดตอนรับอาหาร/, "room service page must state cash-on-delivery payment");
-assert.match(services, /fetch\("\/api\/order"/, "room service orders must also be recorded to the back office (/api/order)");
+assert.match(services, /line\.me\/R\/oaMessage/);
+assert.match(services, /wa\.me/);
+assert.match(services, /ยาดมไทย/);
+assert.doesNotMatch(services, /มัสมั่น|\/api\/order|In-Room Dining/);
+const gifts = [...services.matchAll(/<article class="gift"[^>]*>/g)];
+assert.equal(gifts.length, 15);
+assert.match(services, /แบบแผง 6 หลอด/);
+assert.match(services, /Peppermint Field/);
+for (const [, src] of services.matchAll(/src="(images\/gifts\/[^"]+)"/g)) {
+  assert.ok(fs.existsSync(path.join(root, src)), src);
+}
 
 // นโยบาย rate parity: หน้าสาธารณะห้ามมีราคาห้อง/ข้อความเคลมเทียบ OTA — แขกถามราคาทาง LINE/WhatsApp
 for (const page of ["index.html", "booking.html", "room-standard.html", "room-studio.html",
@@ -207,10 +210,10 @@ module.exports = (async () => {
   }
   // การ์ดหน้าที่เที่ยวใช้รูป 800 px (ไม่ใช่รูปเต็ม 1280 กับช่องเล็ก)
   assert.match(read("attractions.html"), /\$\{a\.slug\}-800\.webp 800w/, "attractions: การ์ดต้องใช้ -800.webp");
-  // หน้ารูมเซอร์วิสภาษาอังกฤษ: มีจริง ภาษา en และข้อความเมนูหลักเป็นอังกฤษ
+  // หน้าของฝากภาษาอังกฤษ: มีจริง ภาษา en และข้อความเมนูหลักเป็นอังกฤษ
   const enRs = read("en/services.html");
   assert.match(enRs, /<html lang="en"/, "en/services.html ต้องเป็น lang=en");
-  assert.match(enRs, />Room Service — In-Room Dining</, "en/services.html หัวเรื่องต้องเป็นอังกฤษตั้งแต่ HTML");
+  assert.match(enRs, />Thai Inhalers</, "en/services.html หัวเรื่องต้องเป็นอังกฤษตั้งแต่ HTML");
   assert.match(enRs, /window\.HOH_LANG = "en"/, "en/services.html ต้องบังคับภาษาอังกฤษให้สคริปต์เมนู");
   assert.match(read("services.html"), /hreflang="en" href="https:\/\/houseofhappinessbangkok\.com\/en\/services\.html"/, "services.html ต้องมี hreflang ชี้หน้าอังกฤษ");
   // ไลบรารีแผนที่ต้องอยู่ในเว็บเอง ไม่โหลดสคริปต์จาก CDN ภายนอก
@@ -386,13 +389,13 @@ console.log("UX TESTS PASSED");
   assert.equal((gd.match(/<section class="gd-sec" data-cat="/g) || []).length, 5, "หมวดไกด์ 5 หมวด ต้องมี data-cat ครบ");
   const cards = (gd.match(/<a class="gd-card(?: lg)?"/g) || []).length + (gd.match(/<a class="gd-feat"/g) || []).length;
   assert.ok(cards >= 24, `คาดว่ามีการ์ดไกด์อย่างน้อย 24 ใบ เจอ ${cards}`);
-  // ข้อความจำนวนไกด์ต้องตรงกับจำนวนการ์ดในหมวดจริง (ไม่นับการ์ดรูมเซอร์วิส)
+  // ข้อความจำนวนไกด์ต้องตรงกับจำนวนการ์ดในหมวดจริง (ไม่นับการ์ดของฝาก)
   const inCats = [...gd.matchAll(/<section class="gd-sec" data-cat="[^"]+">([\s\S]*?)<\/section>/g)]
     .reduce((n, m) => n + (m[1].match(/<a class="gd-card(?: lg)?"/g) || []).length, 0) + 1;
   assert.ok(new RegExp(`✍️ ${inCats} ไกด์`).test(gd), `ข้อความสถิติต้องบอก ${inCats} ไกด์ ให้ตรงกับการ์ดจริง`);
   const pracSec = (gd.match(/<section class="gd-sec" data-cat="prac">([\s\S]*?)<\/section>/) || [])[1] || "";
-  assert.ok(pracSec && !pracSec.includes("services.html"), "รูมเซอร์วิสต้องไม่อยู่ในหมวดไกด์แล้ว");
-  assert.match(gd, /<section class="gd-rs" id="gdRs">/, "ต้องมีบล็อกรูมเซอร์วิสแยกท้ายหน้า");
+  assert.ok(pracSec && !pracSec.includes("services.html"), "ของฝากต้องไม่อยู่ในหมวดไกด์แล้ว");
+  assert.match(gd, /<section class="gd-rs" id="gdRs">/, "ต้องมีบล็อกของฝากแยกท้ายหน้า");
   assert.match(gd, /id="gdFilter"/, "ต้องมีแถบตัวกรอง");
   assert.match(gd, /id="gdSearch"/, "ต้องมีช่องค้นหา");
   assert.match(gd, /id="gdStart"/, "ต้องมีบล็อก เริ่มจาก 3 อันนี้");
