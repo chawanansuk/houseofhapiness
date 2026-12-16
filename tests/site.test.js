@@ -35,6 +35,17 @@ assert.match(services, /ยาดมไทย/);
 assert.doesNotMatch(services, /มัสมั่น|\/api\/order|In-Room Dining/);
 const gifts = [...services.matchAll(/<article class="gift"[^>]*>/g)];
 assert.equal(gifts.length, 15);
+for (const page of [services, read("en/services.html")]) {
+  const cards = [...page.matchAll(/<article class="gift" data-price="(\d+)"[^>]*>([\s\S]*?)<\/article>/g)];
+  assert.equal(cards.length, gifts.length);
+  for (const [, amount, card] of cards) {
+    assert.match(card, /<small class="profile" data-th="[^"]+" data-en="[A-Za-z][^"]+">/);
+    if (card.includes('class="pack-label"')) {
+      const each = (Number(amount) / 6).toFixed(2).replace(/\.00$/, "");
+      assert.ok(card.includes("฿" + each + " per stick"));
+    }
+  }
+}
 assert.match(services, /แบบแผง 6 หลอด/);
 assert.match(services, /Peppermint Field/);
 for (const [, src] of services.matchAll(/src="(images\/gifts\/[^"]+)"/g)) {

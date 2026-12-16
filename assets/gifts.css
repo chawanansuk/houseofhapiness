@@ -98,3 +98,17 @@ body:has(#viewer[open]) {overflow:hidden}
  .strip,.packs .zoom > img{height:calc(100% - 56px);top:17px}
 }
 @media(max-width:370px){.packs .angle {bottom:38px}.packs .photo{height:345px}.packs .photo:has(.angle) .zoom{height:calc(100% - 31px)}}
+
+/* Keep pack totals prominent and the comparison price on its own line. */
+.gift > p {margin-bottom:4px;color:var(--pine);font-weight:600}
+.gift .profile {display:block;line-height:1.52}
+.pack-cost {display:grid;gap:1px}
+.pack-cost span {font-size:13px;line-height:1.4;color:#496057;white-space:nowrap}
+.scent-guide {padding:13px 18px;background:#f1f5ec;border-color:#d2dfd2;box-shadow:none}
+.scent-guide summary {color:var(--pine)}
+.scent-guide summary::after {background:#dde9dd;color:var(--pine)}
+.scent-guide ul {margin:12px 0 2px;padding-left:20px;line-height:1.6}
+.scent-guide li + li {margin-top:7px}
+@media (max-width: 760px), (min-width:901px) and (max-width:1030px) {
+  .packs .buy {flex-direction:column;align-items:flex-start;gap:9px}
+}
