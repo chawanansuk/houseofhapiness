@@ -93,7 +93,7 @@ const EN_DESC = {
   "chao-phraya-tourist-boat.html": "The Chao Phraya hop-on hop-off tourist boat: when a day ticket pays off, how it differs from the express boat, and how to board it from Khlong San.",
   "electric-boats-bangkok.html": "Bangkok's electric boats from Khlong San: river e-boats calling on the Chinatown bank and app-booked canal boat taxis, with how to board and pay.",
   "muvmi-guide.html": "How to use MuvMi electric tuk-tuks from Khlong San: signing up, the service areas, paying in the app, and when Grab or the ferry is the better choice.",
-  "services.html": "Pick a souvenir from Bangkok at House of Happiness. Browse single jars and six-packs of Thai inhalers and ask our team about availability on LINE or WhatsApp.",
+  "services.html": "Compare 15 Thai inhalers by scent and price at House of Happiness Bangkok. Choose a jar or a six-pack and order via LINE or WhatsApp.",
   "ride-hailing-guide.html": "How to use Grab and Bolt in Bangkok: install, book step by step, pay, find the airport pickup point, and what to do when the driver can't find you.",
   "local.html": "Our insider guide: 13 places locals really eat around Soi Tha Din Daeng 16, plus a 10-stop Khlong San walk most visitors never find.",
 };
