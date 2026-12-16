@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 580 260">
+<defs>
+ <g id="spire"><path d="M-26 0v-10h6v-12h4v-12h4l4-17 3-17 3-5 2-28 2 28 3 5 3 17 4 17h4v12h4v12h6V0Z"/>
+ <path d="M-19-14H19M-13-26H13M-9-38H9M-6-49H6M0-66V-39" stroke="#eabe76" stroke-width="1.2"/></g>
+ <g id="hall"><path d="M-36 0v-19h-9l14-13-4-8 10 6L0-56l25 22 10-6-4 8 14 13h-9V0Z"/>
+ <path d="M-45-19q12 3 45-37 33 40 45 37M-24-14V0m12-14V0M0-14V0m12-14V0m12-14V0" fill="none" stroke="#eabe76" stroke-width="2"/></g>
+</defs>
+<circle cx="312" cy="126" r="92" fill="#ffcc83"/>
+<path fill="none" stroke="#ecd4a0" stroke-linecap="round" d="M71 98h104m-58-7h95M382 51h93m-61 7h85M85 145h70m310-42h84M45 211h85m283 11h167m-137 10h76M155 245H38"/>
+<path fill="#578778" d="M20 193h57v-23h19v-10h19v12h10v-35h20v40h37v-15h60v23h130v-25h35v-24h12v-14h6v14h12v25h39v-21h45v20h59v39H20Z"/>
+<g fill="#104d42">
+ <use href="#spire" transform="translate(300 198) scale(1.67)"/><use href="#spire" transform="translate(246 198) scale(.9)"/><use href="#spire" transform="translate(354 198) scale(.91)"/>
+ <use href="#hall" transform="translate(170 198)"/><use href="#hall" transform="translate(467 198) scale(1.35)"/><use href="#spire" transform="translate(405 198) scale(.72)"/><use href="#spire" transform="translate(554 198)"/>
+</g>
+<path fill="#efbd77" d="M0 197h580v2H0zm245 8h110l-20 4h-75zm24 10h72l-22 4h-48zm5 10h44l-20 4h-18zm8 11h25l-13 4z"/>
+<path fill="#f6d198" d="M87 218q28 6 115 0l-11 9H106zm22-3 12-8h52l15 8z"/>
+<path d="M121 212v9m49-9v9m-74 1-17-12M181 58q9-3 14 5 3-9 13-10m-66 17q8-3 12 3 3-7 11-8" stroke="#f6d198" stroke-width="2" fill="none"/>
+</svg>
