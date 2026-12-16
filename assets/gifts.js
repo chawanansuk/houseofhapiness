@@ -59,11 +59,42 @@
       render();
     });
   }));
+  // The front layout repeats one intact slot on five-stick source photos.
+  // Keep the original angle as a single unmodified photo.
   const angle = document.querySelector(".angle");
+  const cup = angle.parentNode.querySelector(".zoom");
+  const front = cup.firstElementChild;
+  const other = new Image();
+  other.alt = "Golden Cup · Blue";
   angle.addEventListener("click", () => {
-    const image = angle.parentNode.querySelector("img");
-    image.src = image.src.endsWith("/7.webp") ? "/images/gifts/15.webp" : "/images/gifts/7.webp";
+    if (!other.src) other.src = "/images/gifts/15.webp";
+    cup.replaceChildren(cup.contains(front) ? other : front);
   });
+
+  const viewer = document.querySelector("#viewer");
+  const art = viewer.querySelector(".view-art");
+  gifts.forEach(card => {
+    const photo = card.querySelector(".photo");
+    let zoom = photo.querySelector(".zoom");
+    if (!zoom) {
+      const img = photo.querySelector("img");
+      zoom = document.createElement("button");
+      zoom.className = "zoom";
+      zoom.type = "button";
+      zoom.setAttribute("aria-label", "Zoom · " + img.alt);
+      img.replaceWith(zoom);
+      zoom.append(img);
+    }
+    zoom.addEventListener("click", () => {
+      viewer.querySelector("#view-title").textContent =
+        card.querySelector("h3").textContent + " · " + card.querySelector("p").textContent;
+      art.style.setProperty("--tint", card.style.getPropertyValue("--tint"));
+      art.replaceChildren(zoom.firstElementChild.cloneNode(true));
+      viewer.showModal();
+    });
+  });
+  viewer.querySelector(".dismiss").onclick = () => viewer.close();
+  viewer.addEventListener("click", e => { if (e.target === viewer) viewer.close(); });
   new IntersectionObserver(([entry]) => {
     reviewing = entry.isIntersecting;
     bag.hidden = reviewing || !qty.some(Boolean);
