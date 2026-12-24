@@ -99,8 +99,8 @@ assert.match(adminJs, /visibilitychange/, "admin must re-sync when the tab becom
 assert.match(adminJs, /function buildDailySummary/, "admin must offer a daily summary text for the staff LINE group");
 assert.match(admin, /id="pwEye"/, "login must have a show-password toggle");
 assert.match(admin, /id="offlineBar"/, "admin must show an offline banner");
-assert.match(admin, /app\.js\?v=77/, "admin cache-bust version must be bumped with app changes");
-assert.match(read("admin/sw.js"), /hoh-admin-v56/, "service worker CACHE ต้องบัมป์คู่กับ ?v= (README หลังบ้าน)");
+assert.match(admin, /app\.js\?v=78/, "admin cache-bust version must be bumped with app changes");
+assert.match(read("admin/sw.js"), /hoh-admin-v57/, "service worker CACHE ต้องบัมป์คู่กับ ?v= (README หลังบ้าน)");
 // เจ้าของยืนยัน (ก.ย. 2569): ไม่มีมัดจำกุญแจ ฿1,000 — ห้ามโผล่ที่ไหนอีก (เว็บ · ข้อความยืนยัน · ป้ายในห้อง · llms)
 for (const f of ["index.html", "room-standard.html", "room-studio.html", "room-deluxe.html", "booking.html", "assets/i18n.js", "admin/app.js", "llms.txt", "print/guest-board.html"]) {
   assert.doesNotMatch(read(f), /มัดจำกุญแจ|key deposit|มัดจำ (<b>)?฿1,000|฿1,000<\/b> refundable deposit|฿1,000 (refundable )?deposit|มีมัดจำ 1,000/i, f + " must not mention the ฿1,000 key deposit (there is none)");
@@ -252,6 +252,10 @@ module.exports = (async () => {
   const aj = read("admin/app.js");
   assert.match(aj, /function buildThanksMsg/, "หลังบ้านต้องมีข้อความขอบคุณหลังเช็คเอาต์");
   assert.match(aj, /GOOGLE_REVIEW_URL/, "ข้อความขอบคุณต้องมีลิงก์รีวิว Google");
+  // ธ.ค. 2569: ข้อความขอบคุณมีลิงก์หน้าจองตรงทั้งไทยและอังกฤษ — ห้ามมีราคา ส่วนลด หรือคำเทียบราคากับ OTA (rate parity)
+  const thx = aj.slice(aj.indexOf("function buildThanksMsg"), aj.indexOf("function openGuestMsg"));
+  assert.ok(thx.includes("${SITE_URL}/booking.html?src=thanks") && thx.includes("${SITE_URL}/en/booking.html?src=thanks"), "ข้อความขอบคุณต้องมีลิงก์หน้าจองตรงทั้งสองภาษา");
+  assert.ok(!/฿|บาท|ถูกกว่า|ส่วนลด|cheaper|discount|\d+\s*%|Booking\.com/i.test(thx), "ข้อความขอบคุณต้องไม่มีราคา ส่วนลด หรือคำเทียบกับ Booking.com");
 }
 console.log("AUDIT 2569-10 TESTS PASSED");
 console.log("SITE TESTS PASSED");

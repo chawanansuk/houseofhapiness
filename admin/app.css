@@ -1285,3 +1285,15 @@ html{touch-action:manipulation}
   .tabbar button{font-size:12px}
 }
 .install-steps{margin:0;padding-left:22px;display:grid;gap:10px;font-size:var(--fs-md);line-height:1.6}
+/* ไทม์ไลน์: ช่องว่างสั้นก่อนแขกคนถัดไป (ธ.ค. 2569) — ป้ายเส้นประบาง ๆ อยู่ใต้ปุ่มของช่อง (แตะช่องยังสร้างการจองได้) · คืนเดี่ยวเป็นสีเหลือง */
+.tl-gap{position:absolute;top:50%;height:22px;margin-top:-11px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--free-line);border-radius:6px;color:var(--free-ink);font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;pointer-events:none;z-index:1}
+.tl-gap.one{border-color:var(--arr);color:var(--arr-ink);background:var(--arr-bg)}
+.legend .tl-gap.lg{position:static;margin:0;display:inline-block;width:18px;height:10px;flex:none}
+/* รายการบันทึกของห้อง */
+.rn-list{display:grid;gap:0}
+.rn-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line-soft)}
+.rn-row:last-child{border-bottom:0}
+.rn-no{min-width:56px;height:44px;padding:0 8px;border-radius:10px;border:1px solid var(--line-2);background:var(--surface-2);font-weight:700;font-size:var(--fs-md);cursor:pointer}
+.rn-text{font-size:var(--fs);line-height:1.5;overflow-wrap:anywhere;white-space:pre-wrap}
+.rn-meta{font-size:var(--fs-sm);color:var(--ink-3);margin-top:2px}
+@media (max-width:600px){ .rn-row .btn{height:40px} }

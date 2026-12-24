@@ -181,6 +181,8 @@ const stayEnd = b => (isInhouse(b) && isYMD(b.checkin) && b.checkin <= TODAY && 
 const isOverdue = b => isInhouse(b) && isYMD(b.checkout) && b.checkout < TODAY;
 // เวลาเช็คเอาต์ของที่พัก: เลยเวลานี้ในวันออกแล้วยังไม่กดเช็คเอาต์ ไทม์ไลน์จะเตือน (แม่บ้านรอข้อมูลนี้อยู่)
 const CHECKOUT_HM = '12:00';
+// ไทม์ไลน์ทำป้ายให้ช่องว่างก่อนการจองถัดไปที่ยาวไม่เกินเท่านี้ (ช่องว่างยาวกว่านี้ไม่ใช่ช่องที่ต้องรีบขาย)
+const GAP_MAX_NIGHTS = 3;
 const coversNight = (b, ymd) => active(b) && isYMD(b.checkin) && b.checkin <= ymd && stayEnd(b) > ymd && !(isCheckedOut(b) && ymd >= TODAY);
 const stayingOn = ymd => BOOKINGS.filter(b => coversNight(b, ymd));
 const occupiedOn = ymd => stayingOn(ymd).reduce((s,b) => s + roomsCount(b), 0);
@@ -529,7 +531,7 @@ const ROLE_LABEL = { admin:'เจ้าของ', staff:'เจ้าหน้
 /* ผู้ช่วยเจ้าหน้าที่ (ธ.ค. 2569): เห็นทุกหน้าเท่าเจ้าหน้าที่ แต่แก้ไขไม่ได้ — เซิร์ฟเวอร์ปฏิเสธทุกคำสั่งบันทึกอยู่แล้ว (api/update.js)
    ฝั่งหน้าจอซ่อนปุ่มที่บันทึกข้อมูล และกันไว้อีกชั้นที่ตัวรับคลิกกับ apiUpdate จะได้ไม่มีปุ่มที่กดแล้วไม่เกิดอะไร */
 const isRO = () => role() === 'assistant';
-const RO_ACTS = ['archive-open','archive-run','assign','assign-to','cancel','checkin','checkout','clean-checkin','clean-done','clean-flag','closeold-open','closeold-run','confirm-open','confirm-save','dup-merge','dup-merge-all','dup-skip','edit','exp-del','extend','hk-toggle','new-at','noshow','open-import','order-cancel','order-confirm','order-done','order-restore','pay-full','pay-ota','pay-ota-all','pick-file','restore','run-import','save-edit','save-expense','save-new','save-room-note','stayed','toggle-tray','unconfirm','unpaid'];
+const RO_ACTS = ['archive-open','archive-run','assign','assign-to','cancel','checkin','checkout','clean-checkin','clean-done','clean-flag','closeold-open','closeold-run','confirm-open','confirm-save','dup-merge','dup-merge-all','dup-skip','edit','exp-del','extend','hk-toggle','new-at','noshow','open-import','order-cancel','order-confirm','order-done','order-restore','pay-full','pay-ota','pay-ota-all','pick-file','restore','run-import','save-edit','save-expense','save-new','save-room-note','note-clear','stayed','toggle-tray','unconfirm','unpaid'];
 const RO_MSG = 'บัญชีผู้ช่วยเจ้าหน้าที่ดูได้อย่างเดียว แก้ไขไม่ได้';
 (function(){ const st = document.createElement('style'); st.textContent = RO_ACTS.map(a => `body.ro-mode [data-act="${a}"]`).concat(['body.ro-mode #newBtn', 'body.ro-mode #importBtn', 'body.ro-mode #tlTray', 'body.ro-mode #roomNote', 'body.ro-mode label[for="roomNote"]']).join(',') + '{display:none!important}'; document.head.appendChild(st); })();
 
@@ -803,6 +805,8 @@ function renderToday(){
   const li = localStorage.getItem(LAST_IMPORT);
   if (!DATA.demo && (!isYMD(li) || diffDays(li, TODAY) >= 7)) hints.push(`<div class="notebox2 plain">📄 ${esc(lastImportLabel())} — แนะนำนำเข้าไฟล์จาก Booking.com Extranet สัปดาห์ละครั้ง เพื่อเติมชื่อ/วันที่/ยอดที่อีเมลไม่บอก <button data-act="open-import">นำเข้าเลย</button></div>`);
   if (DATA.sources && DATA.sources.sheet === false && !DATA.sources.db) notes.push(`<div class="notebox2">เชื่อมต่อชีตไม่ได้ (${esc(DATA.sources.sheetError||'')}) — ข้อมูลที่เห็นอาจไม่ใช่ล่าสุด</div>`);
+  const rnN = roomNoteList().length;
+  if (rnN && !isHK()) hints.push(`<div class="notebox2 plain">มีบันทึกของห้อง <b>${rnN}</b> ห้อง (ของเสีย ของขาด หรือเรื่องที่ต้องตามแก้) <button data-act="room-notes">ดูรายการ</button></div>`);
   const tn = teamNote(); if (tn) hints.push(tn);
   // เจ้าของ: มีแขกที่น่าจะถูกลงสองรายการ → แจ้งไว้ด้านบนของหน้า (ไม่ใช่คำแนะนำทั่วไป: กระทบห้องว่างบนเว็บจองตรงและรายรับจนกว่าจะเคลียร์)
   if (!DATA.demo) { const dn = dupPairs().length; if (dn) notes.push(`<div class="notebox2"><b>พบรายการที่น่าจะซ้ำ ${dn} คู่</b> แขกคนเดียวกันถูกลงสองรายการ ทำให้ห้องว่างบนเว็บน้อยกว่าจริง${isStaff() ? '' : 'และรายรับนับซ้ำ'} <button data-act="dups">ตรวจรายการซ้ำ</button></div>`); }
@@ -939,6 +943,24 @@ function renderTimeline(){
       if (!prev || (d === TODAY && isCheckedOut(prev) && !dirty)) return '';
       return `<span class="tl-turn ${d === TODAY ? 'now' : ''}" style="left:${(i + 0.5) * cell - 1}px" title="ออกและเข้าวันเดียวกัน ${fmtD(d)}: ทำห้องนี้ก่อน"></span>`;
     }).join('');
+    // ช่องว่างสั้น (1-3 คืน) ก่อนการจองถัดไป นับจากคืนนี้: บอกจำนวนคืนที่ยังขายได้ · คืนเดี่ยวติดสีเตือน เพราะเว็บจองตรงรับขั้นต่ำ 2 คืน (api/book.js)
+    // ไม่แสดงตอนกำลังจัดห้อง (ช่องเส้นประของการจัดห้องใช้ที่เดียวกัน) · แขกที่เช็คเอาต์แล้วไม่นับว่ายังใช้ห้อง
+    const gaps = assignB ? '' : (() => {
+      const stays = rb.filter(b => !isCheckedOut(b) && (effCheckout(b) > TODAY || isInhouse(b))).sort((a, b2) => a.checkin < b2.checkin ? -1 : 1);
+      let cur = TODAY, out = '';
+      for (const b of stays) {
+        if (b.checkin > cur) {
+          const n = diffDays(cur, b.checkin), i1 = diffDays(state.tlStart, cur), i2 = diffDays(state.tlStart, b.checkin);
+          if (n >= 1 && n <= GAP_MAX_NIGHTS && i1 >= 0 && i2 < state.tlDays) {
+            const one = n === 1;
+            out += `<span class="tl-gap ${one ? 'one' : ''}" style="left:${(i1 + 0.5) * cell + 2}px;width:${(i2 - i1) * cell - 6}px" title="${one ? `ว่างคืนเดียว (คืนวันที่ ${fmtD(cur)}): เว็บจองตรงรับขั้นต่ำ 2 คืน ขายได้ทาง Booking.com หรือแขกหน้าเคาน์เตอร์` : `ว่าง ${n} คืน ${fmtRange(cur, b.checkin)} ก่อนแขกคนถัดไป`}">${one ? '1 คืน' : `ว่าง ${n} คืน`}</span>`;
+          }
+        }
+        const end = effCheckout(b) > cur ? effCheckout(b) : cur;
+        cur = isInhouse(b) && end < TODAY ? TODAY : end;
+      }
+      return out;
+    })();
     // ห้องรอทำความสะอาด: ช่องของวันนี้มีพื้นแดงอ่อน + ขีดแดงที่ช่องเลขห้อง (จุดสีหน้าเลขห้องบอกแค่สถานะหลัก ห้องที่มีแขกเข้าวันนี้จึงไม่เคยขึ้นแดง)
     const dirtyCell = dirty && ti >= 0 ? `<div class="tl-dirty" style="left:${ti*cell}px;width:${cell}px" title="รอทำความสะอาด"></div>` : '';
     let ghost = '';
@@ -951,10 +973,10 @@ function renderTimeline(){
     const todayline = ti>=0 ? `<div class="todayline" style="left:${ti*cell+cell*0.5}px"></div>` : '';
     // ป้ายใต้เลขห้อง: ช่องบนมือถือกว้าง 62px "จองตรง" จึงถูกตัดเป็น "จองต…" → ใช้คำสั้น "ตรง" · "ตึกงิ้ว" ซ้ำกับชื่อห้อง (งิ้ว2) จึงไม่แสดง
     const tags = [r.twin ? 'TWIN' : '', phone ? (r.tag === 'จองตรง' ? 'ตรง' : '') : (r.tag || '')].filter(Boolean);
-    return `<div class="tl-row ${dirty?'is-dirty':''}" data-rowno="${esc(r.no)}"><div class="tl-roomcell" data-act="open-room" data-no="${esc(r.no)}" style="cursor:pointer"><i class="dot ${rs.state}" title="${ST_LABEL[rs.state]}${dirty && rs.state !== 'dirty' ? ' · รอทำความสะอาด' : ''}"></i><span class="rn"><span class="rl">${esc(roomLabel(r.no))}</span>${tags.length ? `<span class="tag">${esc(tags.join(' · '))}</span>` : ''}</span></div><div class="tl-track" style="width:${state.tlDays*cell}px">${we}${dirtyCell}${todayline}${cells}${bars}${turns}${ghost}</div></div>`;
+    return `<div class="tl-row ${dirty?'is-dirty':''}" data-rowno="${esc(r.no)}"><div class="tl-roomcell" data-act="open-room" data-no="${esc(r.no)}" style="cursor:pointer"><i class="dot ${rs.state}" title="${ST_LABEL[rs.state]}${dirty && rs.state !== 'dirty' ? ' · รอทำความสะอาด' : ''}"></i><span class="rn"><span class="rl">${esc(roomLabel(r.no))}</span>${tags.length ? `<span class="tag">${esc(tags.join(' · '))}</span>` : ''}</span></div><div class="tl-track" style="width:${state.tlDays*cell}px">${we}${dirtyCell}${todayline}${cells}${gaps}${bars}${turns}${ghost}</div></div>`;
   }).join('');
   // ท้ายตาราง (มือถือ): คำอธิบายสีและวิธีใช้ ย้ายมาอยู่ใต้ห้องสุดท้าย — ด้านบนเหลือแต่ปุ่มเลื่อนวัน ตารางจึงได้ที่เกือบเต็มจอ
-  const foot = `<div class="tl-foot"><div class="legend"><span><i class="dot occ"></i>เข้าพักอยู่</span><span><i class="dot dep"></i>ออกวันนี้</span><span><i class="dot arr"></i>ยืนยันแล้ว</span><span><i class="dot pend"></i>รอยืนยัน</span><span><i class="lt">!</i>เลยเวลา ยังไม่ได้กด</span><span><i class="tl-turn lg"></i>ออกและเข้าวันเดียวกัน</span><span><i class="dot dirty"></i>รอทำความสะอาด</span></div><p>ว่าง N ใต้วันที่ = ห้องที่ยังขายได้คืนนั้น (จาก ${sellableRooms()} ห้อง) · แตะช่องว่าง = สร้างการจอง · แตะแถบ = ดูรายละเอียด · ◆ สีแดง = ต้องทำห้องให้ทันวันนี้ · จัดห้อง: กดปุ่มรอจัดห้องด้านบน เลือกชื่อ แล้วแตะช่วงเส้นประ</p></div>`;
+  const foot = `<div class="tl-foot"><div class="legend"><span><i class="dot occ"></i>เข้าพักอยู่</span><span><i class="dot dep"></i>ออกวันนี้</span><span><i class="dot arr"></i>ยืนยันแล้ว</span><span><i class="dot pend"></i>รอยืนยัน</span><span><i class="lt">!</i>เลยเวลา ยังไม่ได้กด</span><span><i class="tl-turn lg"></i>ออกและเข้าวันเดียวกัน</span><span><i class="dot dirty"></i>รอทำความสะอาด</span><span><i class="tl-gap lg"></i>ช่องว่างก่อนแขกคนถัดไป</span></div><p>ป้าย "ว่าง 2 คืน" ในแถวห้อง = ช่องที่ยังขายได้ก่อนแขกคนถัดไป · "1 คืน" สีเหลือง = คืนเดี่ยว เว็บจองตรงรับขั้นต่ำ 2 คืน · ว่าง N ใต้วันที่ = ห้องที่ยังขายได้คืนนั้น (จาก ${sellableRooms()} ห้อง) · แตะช่องว่าง = สร้างการจอง · แตะแถบ = ดูรายละเอียด · ◆ สีแดง = ต้องทำห้องให้ทันวันนี้ · จัดห้อง: กดปุ่มรอจัดห้องด้านบน เลือกชื่อ แล้วแตะช่วงเส้นประ</p></div>`;
   wrap.innerHTML = head + rows + foot;
   wrap.dataset.cell = cell;
   fitTimeline();
@@ -1423,6 +1445,22 @@ function openRoom(no){
     foot: `<button class="btn primary" data-act="save-room-note" data-no="${esc(no)}">บันทึก</button><button class="btn" data-act="close-sheet">ปิด</button>`,
   });
 }
+/* บันทึกของห้องทั้งหมดในรายการเดียว (ธ.ค. 2569): เดิมต้องเปิดดูทีละห้อง ของเสียที่แม่บ้านจดไว้จึงไม่มีใครเห็นจนเปิดห้องนั้น
+   แก้เสร็จแล้วกด "แก้แล้ว" 2 ครั้ง = ลบบันทึกของห้องนั้น (สถานะความสะอาดไม่เปลี่ยน) */
+const roomNoteList = () => ROOMS.filter(r => ROOM_NOTES[r.no]).map(r => ({ no: r.no, note: ROOM_NOTES[r.no] }));
+function openRoomNotes(){
+  const list = roomNoteList();
+  openSheet({ title: 'บันทึกของห้อง', sub: list.length ? `${list.length} ห้องมีบันทึก · ของเสีย ของขาด หรือเรื่องที่ต้องตามแก้` : 'ไม่มีห้องที่มีบันทึกค้างอยู่',
+    body: list.length ? `<div class="rn-list">${list.map(x => { const rs = roomState(x.no); return `<div class="rn-row"><button class="rn-no" data-act="open-room" data-no="${esc(x.no)}" aria-label="เปิดห้อง ${esc(roomLabel(x.no))}">${esc(roomLabel(x.no))}</button><div class="rn-main"><div class="rn-text">${esc(x.note)}</div><div class="rn-meta">${ST_LABEL[rs.state]}${rs.dirty && rs.state !== 'dirty' ? ' · รอทำความสะอาด' : ''}</div></div><button class="btn sm" data-act="note-clear" data-no="${esc(x.no)}">แก้แล้ว</button></div>`; }).join('')}</div><p class="faint" style="font-size:var(--fs-sm);margin-top:12px">เพิ่มหรือแก้บันทึก: แตะเลขห้อง แล้วพิมพ์ในช่อง "บันทึกของห้อง" แม่บ้านจดจากแอปของแม่บ้านได้เช่นกัน</p>`
+      : `<div class="q-empty">${ic('checkCircle')}ทุกห้องไม่มีเรื่องค้าง</div><p class="faint" style="font-size:var(--fs-sm);margin-top:12px">จดเรื่องของห้องได้โดยแตะเลขห้องในผังห้องหรือไทม์ไลน์ แล้วพิมพ์ในช่อง "บันทึกของห้อง"</p>`,
+    foot: `<button class="btn" data-act="close-sheet">ปิด</button>` });
+}
+async function clearRoomNote(no){
+  const r1 = await apiUpdate({ action: 'roomclean', room: no, clean: CLEAN[no]==='dirty' ? 'รอทำความสะอาด' : 'สะอาด', note: '' });
+  if(!r1) return;
+  await afterAction(() => { delete ROOM_NOTES[no]; const rr = (DATA.rooms||[]).find(x=>String(x.room||'').trim()===no); if(rr) rr.note = ''; }, `ลบบันทึกของห้อง ${roomLabel(no)} แล้ว`);
+  if ($('sheet').classList.contains('on') && document.querySelector('#sheetBody .rn-list, #sheetBody .q-empty')) openRoomNotes();
+}
 async function saveRoomNote(no){
   const note = $('roomNote').value.trim();
   const r1 = await apiUpdate({ action: 'roomclean', room: no, clean: CLEAN[no]==='dirty' ? 'รอทำความสะอาด' : 'สะอาด', note });
@@ -1578,12 +1616,12 @@ function buildThanksMsg(b, lang){
   return (lang === 'en' ? [
     `Thank you for staying with us${nm ? ', ' + nm : ''}! 🙏`,
     `If you have a minute, a short Google review helps a small family place like ours a lot: ${GOOGLE_REVIEW_URL}`,
-    `Next time, message us directly on LINE @060hvzok or WhatsApp +66 99 441 9465 — you'll talk to the owners.`,
+    `Next time, message us directly on LINE @060hvzok or WhatsApp +66 99 441 9465 — you'll talk to the owners. You can also book on our website: ${SITE_URL}/en/booking.html?src=thanks`,
     `Safe travels! 😊`,
   ] : [
     `ขอบคุณที่มาพักกับเรานะคะ${nm ? ' คุณ' + nm : ''} 🙏`,
     `ถ้าสะดวก ช่วยรีวิวสั้น ๆ บน Google ให้หน่อยนะคะ ช่วยที่พักเล็ก ๆ อย่างเรามากค่ะ: ${GOOGLE_REVIEW_URL}`,
-    `ครั้งหน้าทักเราตรงที่ LINE @060hvzok หรือ WhatsApp 099-441-9465 ได้เลย คุยกับเจ้าของโดยตรงค่ะ`,
+    `ครั้งหน้าทักเราตรงที่ LINE @060hvzok หรือ WhatsApp 099-441-9465 ได้เลย คุยกับเจ้าของโดยตรงค่ะ หรือจองผ่านเว็บของเรา: ${SITE_URL}/booking.html?src=thanks`,
     `เดินทางปลอดภัยนะคะ 😊`,
   ]).join('\n');
 }
@@ -1759,7 +1797,7 @@ function openMore(){
   const items = [['orders','รูมเซอร์วิส','bell', todo ? `<span class="mm-b${late ? ' late' : ''}">${todo}</span>` : ''],['rooms','ผังห้อง','grid', `<span class="mm-n">${freeN} ว่าง</span>`],['calendar','ปฏิทิน','calendar','']].concat(isStaff()?[]:[['money','รายรับ-รายจ่าย','wallet','']]);
   // บนมือถือไม่มีแถบข้าง จึงไม่มีที่ไหนบอกว่าเครื่องนี้เข้าอยู่ในฐานะอะไร — เจ้าของที่เข้าด้วยรหัสพนักงานจะหาเมนูของเจ้าของไม่เจอ
   const asWho = me() ? `${role() === 'admin' ? me().email : (me().name || me().email)} · ${ROLE_LABEL[role()] || 'เจ้าหน้าที่'}` : (ROLE_LABEL[role()] || 'เจ้าหน้าที่');
-  openSheet({ title:'เพิ่มเติม', sub:`<span class="faint" id="moreWho">เข้าอยู่ในฐานะ: ${esc(asWho)}</span>`, body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button><button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button>${isStaff() ? '' : `<button class="item" data-act="accounts">${ic('users')}บัญชีทีมงาน</button><button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}${me() ? `<button class="item" data-act="change-pw">${ic('lock')}เปลี่ยนรหัสผ่าน</button>` : ''}${installItem()}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
+  openSheet({ title:'เพิ่มเติม', sub:`<span class="faint" id="moreWho">เข้าอยู่ในฐานะ: ${esc(asWho)}</span>`, body:`<div class="more-menu" style="display:block">${items.map(([v,l,i,x]) => `<button class="item" data-act="go" data-v="${v}">${ic(i)}${l}${x}${ic('chevR')}</button>`).join('')}<button class="item" data-act="summary">${ic('copy')}สรุปงานวันนี้ (ส่ง LINE)</button><button class="item" data-act="dups">${ic('copy')}ตรวจรายการซ้ำ${dupPairs().length ? `<span class="mm-b">${dupPairs().length}</span>` : ''}</button><button class="item" data-act="room-notes">${ic('list')}บันทึกของห้อง${roomNoteList().length ? `<span class="mm-b">${roomNoteList().length}</span>` : ''}</button>${isStaff() ? '' : `<button class="item" data-act="accounts">${ic('users')}บัญชีทีมงาน</button><button class="item" data-act="team">${ic('list')}การใช้งานของทีม</button>`}${me() ? `<button class="item" data-act="change-pw">${ic('lock')}เปลี่ยนรหัสผ่าน</button>` : ''}${installItem()}<button class="item" data-act="theme">${ic('moon')}สลับโหมดสว่าง/มืด</button><button class="item" data-act="refresh">${ic('refresh')}รีเฟรชข้อมูล</button><button class="item" data-act="logout">${ic('logout')}ออกจากระบบ</button></div>` });
 }
 
 /* ---------- ภาษาของงานแม่บ้าน (ไทย / English) — จำไว้ในเครื่องนี้ ใช้กับหน้าแผนแม่บ้านและการ์ดแม่บ้าน ---------- */
@@ -2729,6 +2767,8 @@ document.addEventListener('click', e => {
   else if(act==='copy-text'){ e.stopPropagation(); copyText(el.dataset.text || ''); }
   else if(act==='shortcuts'){ openShortcuts(); }
   else if(act==='save-room-note') saveRoomNote(no);
+  else if(act==='room-notes'){ e.stopPropagation(); openRoomNotes(); }
+  else if(act==='note-clear'){ e.stopPropagation(); if(el.dataset.armed){ once('note-clear:' + no, () => clearRoomNote(no)); } else { const old = el.innerHTML; el.dataset.armed = '1'; el.innerHTML = 'แตะอีกครั้ง'; setTimeout(() => { if(el.isConnected){ delete el.dataset.armed; el.innerHTML = old; } }, 3000); } }
   else if(act==='scroll'){ const t = document.querySelector(el.dataset.to); if(t){ t.scrollIntoView({behavior:'smooth', block:'start'}); t.style.background='var(--brand-tint)'; setTimeout(()=>t.style.background='',900); } }
   else if(act==='toggle-tray'){ state.trayOpen = !state.trayOpen; renderTimeline(); paintIcons($('view-timeline')); }
   else if(act==='room-filter'){ state.roomFilter = el.dataset.k; renderRooms(); paintIcons($('view-rooms')); }
