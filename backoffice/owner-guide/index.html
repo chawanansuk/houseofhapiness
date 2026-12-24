@@ -1,0 +1,222 @@
+<title>คู่มือหลังบ้าน เจ้าของ</title>
+<meta name="claude:search" content="คู่มือภาพสำหรับเจ้าของที่พักขนาดเล็ก ใช้หลังบ้านบนมือถือ: บัญชีทีมงานและบทบาท รหัสเจ้าของ นำเข้าไฟล์จาก Booking.com รายรับรายจ่าย รวมรายการซ้ำ ปิดรายการเก่า การใช้งานของทีม อีเมลสรุปเช้า การสำรองข้อมูล และวิธีกู้เมื่อลืมรหัส แต่ละขั้นมีภาพหน้าจอมือถือพร้อมเลขกำกับ An owner's manual in Thai for a small hotel back office.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE work: the owner's manual, calm and exact (Thai only)
+   IDEA the owner's binder of a small hotel: numbered steps beside a picture of the real screen, plus what to do when locked out
+   PICTURE the real phone screens, framed, with orange numbered markers that match the numbered steps
+   COLOUR HOH cream ground, dark brown ink, HOH brown for headings, marker orange for numbers
+   TYPE IBM Plex Sans Thai 700 for headings, 400/500 for text (one family, Thai and English)
+   LAYOUT laptop: phone left, steps right per section · phone: title, routine, then each section stacks picture above steps */
+:root{color-scheme:light dark;--bg:light-dark(#F5EFE6,#17120E);--card:light-dark(#FFFDFA,#211A14);--ink:light-dark(#2A2118,#F0E7DA);--ink2:light-dark(#6A5A49,#B8A995);--line:light-dark(#E7DCCC,#3A2F25);--brand:light-dark(#8A5A34,#D2A06A);--mark:#C2410C;--red:light-dark(#B12E2E,#F59A9A);--redbg:light-dark(#FBE7E7,#3D1F1F);--amber:light-dark(#8F5A05,#F2C36E);--amberbg:light-dark(#FBF0DC,#3A2A12);--blue:light-dark(#1F55B3,#9FBFF7);--bluebg:light-dark(#E7EFFC,#1B2A45);--green:light-dark(#1F7A44,#7ED8A2);--greenbg:light-dark(#E6F5EC,#17352A);--violet:light-dark(#5D3FB0,#C3B2F7);--violetbg:light-dark(#EEE9FB,#2C2545)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(24px,4vw,48px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1040px;margin:0 auto}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.3;margin:0;font-weight:700}
+h2{font-size:clamp(23px,3vw,29px);line-height:1.35;margin:0 0 4px;font-weight:700;color:var(--brand)}
+.th{display:block;color:var(--ink2);font-size:15px;line-height:1.6;font-weight:400;letter-spacing:0}
+h1 .th{font-size:clamp(18px,2.4vw,22px);margin-top:6px;color:var(--ink2)}
+h2 .th{font-size:17px;color:var(--ink2)}
+.lead{max-width:62ch;margin:14px 0 0;font-size:17px}
+.url{display:inline-block;margin-top:14px;padding:8px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);font-weight:600;overflow-wrap:anywhere}
+.top{display:grid;gap:28px;align-items:start}
+@media(min-width:860px){.top{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)}}
+.routine{list-style:none;margin:0;padding:0;display:grid;gap:10px;counter-reset:r}
+.routine li{display:grid;grid-template-columns:44px minmax(0,1fr);gap:12px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;counter-increment:r}
+.routine li::before{content:counter(r);display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--brand);color:var(--card);font-weight:700;font-size:20px}
+.routine b{display:block;font-weight:600}
+.phone{display:block;width:100%;max-width:330px;margin:0 auto;border-radius:30px;border:7px solid #15110D;background:#15110D;box-shadow:0 18px 40px -18px rgba(42,33,24,.45)}
+.phone img{display:block;width:100%;height:auto;border-radius:22px}
+.cap{text-align:center;color:var(--ink2);font-size:14px;margin-top:10px}
+.sec{border-top:1px solid var(--line)}
+.row{display:grid;gap:26px;align-items:start;margin-top:22px}
+@media(min-width:760px){.row{grid-template-columns:minmax(240px,330px) minmax(0,1fr);gap:44px}}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.steps li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px}
+.n{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--mark);color:#fff;font-weight:700;font-size:15px;box-shadow:0 0 0 3px var(--card);margin-top:1px}
+.steps b{font-weight:600}
+.tip{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--amberbg);color:var(--amber);font-size:15px}
+.tip b{font-weight:700}
+.chip{display:inline-block;padding:1px 8px;border-radius:7px;font-weight:600;font-size:14px;white-space:nowrap}
+.c-red{background:var(--redbg);color:var(--red)}
+.c-amber{background:var(--amberbg);color:var(--amber);border:1px solid currentColor}
+.c-blue{background:var(--bluebg);color:var(--blue)}
+.c-violet{background:var(--violetbg);color:var(--violet)}
+.c-green{background:var(--greenbg);color:var(--green)}
+.key{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));margin-top:18px}
+.key div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.key .chip{margin-bottom:6px}
+.faq{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(17em,1fr));margin-top:18px}
+.faq div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.faq b{display:block;font-weight:600;margin-bottom:4px}
+.foot{color:var(--ink2);font-size:14px}
+.pair{display:grid;gap:22px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));max-width:690px}
+/* พิมพ์ / PDF: หัวข้อละ 1 หน้า (หัวข้อ 1 ต่อจากหัวเรื่องในหน้าแรก) รูปเล็กลงพอให้ขั้นตอนอยู่หน้าเดียวกัน */
+@media print{body{background:#fff;color:#000;font-size:13px}.band{padding:10px 0}.sec{border-top:0;break-before:page}#sign-in{break-before:auto;border-top:1px solid var(--line);margin-top:8px}.row{grid-template-columns:230px 1fr!important;gap:24px;margin-top:12px}.pair{grid-template-columns:repeat(2,200px)!important;gap:28px}.pair .phone{max-width:200px}#sign-in .pair{grid-template-columns:repeat(2,165px)!important}#sign-in .pair .phone{max-width:165px}#sign-in .row{margin-top:6px;gap:12px}header.band{padding-bottom:4px}.phone{max-width:230px;box-shadow:none;border-width:5px;border-radius:22px}.phone img{border-radius:17px}.top{grid-template-columns:1.1fr 1fr!important}.steps{gap:8px}.th{font-size:12.5px}.routine li,.key div,.faq div,.steps li,.tip{break-inside:avoid}.tip{margin-top:10px}.key{margin-top:12px}h1{font-size:32px}h2{font-size:22px}}
+@page{size:A4;margin:14mm}
+.sub{color:var(--ink2);margin:6px 0 0;max-width:62ch}
+.stack{display:grid;gap:26px;align-items:start;margin-top:22px}
+@media(min-width:900px){.stack{grid-template-columns:minmax(0,500px) minmax(0,1fr);gap:40px}}
+h3{font-size:18px;line-height:1.4;margin:26px 0 0;font-weight:600}
+.dont{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:10px;counter-reset:d}
+.dont li{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;align-items:start;background:var(--redbg);border:1px solid var(--line);border-radius:12px;padding:12px 14px;counter-increment:d}
+.dont li::before{content:counter(d);display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:var(--red);color:var(--card);font-weight:700}
+.dont b{display:block;font-weight:600;color:var(--red)}
+.note{margin-top:16px;padding:12px 14px;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:15px}
+@media print{.dont li,.note{break-inside:avoid}h3{margin-top:14px}.pair3{grid-template-columns:repeat(3,180px)!important;gap:22px}.pair3 .phone{max-width:180px}
+  .stack{grid-template-columns:356px 1fr!important;gap:22px;margin-top:12px}.stack .pair{grid-template-columns:repeat(2,168px)!important;gap:20px}.stack .pair .phone{max-width:168px}
+  .pb{break-before:page}#help{break-before:auto;border-top:1px solid var(--line);margin-top:10px}.sub{font-size:12.5px}.note{margin-top:10px;font-size:12.5px}.tip{font-size:12.5px}.dont{margin-top:12px}}
+.roles{width:100%;border-collapse:collapse;margin-top:16px;font-size:15px;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.roles th,.roles td{text-align:left;vertical-align:top;padding:10px 12px;border-bottom:1px solid var(--line)}
+.roles tr:last-child td{border-bottom:0}
+.roles th{font-weight:600;color:var(--ink2);font-size:14px}
+.tw{overflow-x:auto}
+@media print{.roles{font-size:12px}.roles th,.roles td{padding:6px 8px}}
+</style>
+
+<header class="band">
+  <div class="wrap top">
+    <div>
+      <h1>คู่มือหลังบ้าน<br>สำหรับเจ้าของ</h1>
+      <p class="lead">ส่วนที่มีเฉพาะบัญชีเจ้าของ: บัญชีทีมงาน รหัสเจ้าของ การนำเข้าไฟล์จาก Booking.com รายรับรายจ่าย และการเก็บกวาดข้อมูล งานประจำวันหน้าเคาน์เตอร์อยู่ในคู่มือเจ้าหน้าที่</p>
+      <span class="url">houseofhappinessbangkok.com/admin</span>
+    </div>
+    <div>
+      <h2 style="font-size:20px">ทำทุกสัปดาห์</h2>
+      <ol class="routine">
+        <li><div><b>นำเข้าไฟล์จาก Booking.com</b>เติมชื่อ วันที่ และยอดเงินที่อีเมลไม่บอก ดูหัวข้อ 5</div></li>
+        <li><div><b>ตรวจรายการซ้ำ</b>ห้องว่างบนเว็บจองตรงจะได้ตรงกับของจริง ดูหัวข้อ 7</div></li>
+        <li><div><b>ดูรายรับรายจ่าย</b>บันทึกรายจ่ายของสัปดาห์ ดูหัวข้อ 6</div></li>
+        <li><div><b>ดูการใช้งานของทีม</b>ใครกดเช็คอิน เช็คเอาต์ ทำห้องกี่ครั้ง ดูหัวข้อ 8</div></li>
+      </ol>
+    </div>
+  </div>
+</header>
+<section class="band sec" id="menu">
+  <div class="wrap">
+    <h2>1. เมนูของเจ้าของ</h2>
+    <p class="sub">เข้าด้วยอีเมลและรหัสผ่านของเจ้าของ แล้วกด "เพิ่มเติม" ที่แถบล่าง บัญชีเจ้าของเห็นเมนูมากกว่าเจ้าหน้าที่ 5 รายการ</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/01-more.jpg" alt="เมนูเพิ่มเติมของเจ้าของ มีเลขกำกับ 1 ถึง 5"></div></figure>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>รายรับ-รายจ่าย:</b> เห็นเฉพาะเจ้าของ</div></li><li><span class="n">2</span><div><b>ตรวจรายการซ้ำ:</b> เจ้าของมีปุ่มรวมหลายคู่พร้อมกัน</div></li><li><span class="n">3</span><div><b>บันทึกของห้อง:</b> ของเสียหรือของขาดที่ทีมจดไว้</div></li><li><span class="n">4</span><div><b>บัญชีทีมงาน:</b> เพิ่ม ปิด ออกรหัสใหม่ และรหัสของเจ้าของ</div></li><li><span class="n">5</span><div><b>การใช้งานของทีม:</b> สรุปว่าใครทำอะไรกี่ครั้ง</div></li></ol><p class="note">บรรทัดบนสุดของเมนูต้องขึ้นว่า "เข้าอยู่ในฐานะ: … · เจ้าของ" ถ้าขึ้นว่าเจ้าหน้าที่ แปลว่าเข้าด้วยรหัสของพนักงาน ให้ออกจากระบบแล้วเข้าใหม่</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="accounts">
+  <div class="wrap">
+    <h2>2. บัญชีทีมงาน: เพิ่มพนักงาน</h2>
+    <p class="sub">แต่ละคนมีบัญชีของตัวเอง ระบบจึงรู้ว่าใครกดอะไร</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/02-add.jpg" alt="แบบฟอร์มเพิ่มพนักงาน มีเลขกำกับ 1 ถึง 4"></div><figcaption class="cap">เพิ่มพนักงาน</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/02b-temp.jpg" alt="กล่องรหัสชั่วคราว มีเลขกำกับ 1 ถึง 2"></div><figcaption class="cap">รหัสชั่วคราว</figcaption></figure></div>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>ชื่อที่ใช้เรียก</b></div></li><li><span class="n">2</span><div><b>อีเมล</b> ของพนักงาน ใช้เป็นชื่อเข้าระบบ</div></li><li><span class="n">3</span><div><b>บทบาท:</b> เลือกจากตารางด้านล่าง</div></li><li><span class="n">4</span><div>กด <b>สร้างบัญชีและออกรหัสชั่วคราว</b></div></li></ol><h3>หลังสร้างบัญชี</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>ข้อความสำเร็จรูป</b> มีลิงก์ อีเมล และรหัสชั่วคราว แสดงครั้งเดียว ปิดหน้านี้แล้วดูย้อนหลังไม่ได้</div></li><li><span class="n">2</span><div>กด <b>คัดลอกข้อความ</b> แล้วส่งให้พนักงานทาง LINE ระบบไม่ส่งอีเมลให้</div></li></ol><p class="tip"><b>ครั้งแรกที่พนักงานเข้า</b> ระบบจะบังคับให้ตั้งรหัสผ่านของตัวเอง คุณจะไม่รู้รหัสของพนักงาน</p></div>
+    </div>
+    <h3>บทบาททั้ง 4 แบบ</h3>
+    <div class="tw"><table class="roles">
+      <thead><tr><th>บทบาท</th><th>เห็นอะไร</th><th>ทำอะไรได้</th></tr></thead>
+      <tbody>
+        <tr><td><b>เจ้าของ</b></td><td>ทุกอย่าง รวมยอดเงิน</td><td>ทุกอย่าง รวมบัญชีทีมงาน</td></tr>
+        <tr><td><b>เจ้าหน้าที่</b></td><td>ทุกเมนู ยกเว้นการเงิน</td><td>เช็คอิน เช็คเอาต์ จัดห้อง จองใหม่ แก้ไข</td></tr>
+        <tr><td><b>ผู้ช่วยเจ้าหน้าที่</b></td><td>เท่าเจ้าหน้าที่</td><td>ดูอย่างเดียว แก้ไขไม่ได้</td></tr>
+        <tr><td><b>แม่บ้าน</b></td><td>ห้องที่ต้องทำและแผนแม่บ้าน ไม่เห็นชื่อแขก</td><td>แจ้งว่าห้องสะอาดแล้ว แจ้งห้องเพิ่ม จดบันทึกของห้อง</td></tr>
+      </tbody>
+    </table></div>
+  </div>
+</section>
+<section class="band sec" id="manage">
+  <div class="wrap">
+    <h2>3. จัดการบัญชีที่มีอยู่ และรหัสรวม</h2>
+    <p class="sub">อยู่ในหน้า "บัญชีทีมงาน" ส่วน "พนักงาน"</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/03-list.jpg" alt="รายชื่อบัญชีพนักงาน มีเลขกำกับ 1 ถึง 3"></div><figcaption class="cap">รายชื่อพนักงาน</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/03b-shared.jpg" alt="กล่องรหัสรวมของพนักงาน มีเลขกำกับ 1"></div><figcaption class="cap">รหัสรวม</figcaption></figure></div>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>ออกรหัสใหม่:</b> ใช้เมื่อพนักงานลืมรหัส ได้รหัสชั่วคราวชุดใหม่ และเครื่องเดิมของคนนั้นจะหลุดออกจากระบบ</div></li><li><span class="n">2</span><div><b>เปลี่ยนบทบาท:</b> มีปุ่มของบทบาทอื่นทุกแบบ</div></li><li><span class="n">3</span><div><b>ปิดบัญชี:</b> ใช้เมื่อพนักงานออก บัญชีที่ปิดแล้วจึงจะมีปุ่มลบ</div></li></ol><h3>รหัสรวมของพนักงาน</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>ปิดรหัสรวม:</b> รหัสรวมคือรหัสเก่าที่ทุกคนใช้ร่วมกัน ระบบไม่รู้ว่าใครกด เมื่อทุกคนมีบัญชีของตัวเองแล้วควรปิด</div></li></ol><p class="tip"><b>พนักงานออกจากงาน:</b> ปิดบัญชีของคนนั้นในวันเดียวกัน และถ้ายังเปิดรหัสรวมอยู่ คนที่รู้รหัสรวมก็ยังเข้าได้</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="owner">
+  <div class="wrap">
+    <h2>4. บัญชีเจ้าของ และรหัสเจ้าของ</h2>
+    <p class="sub">เจ้าของมีรหัส 2 ตัว หน้าที่ต่างกัน</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/04-owner.jpg" alt="ส่วนบัญชีเจ้าของ มีเลขกำกับ 1 ถึง 2"></div><figcaption class="cap">บัญชีเจ้าของ</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/04b-master.jpg" alt="ส่วนรหัสเจ้าของ มีเลขกำกับ 1 ถึง 3"></div><figcaption class="cap">รหัสเจ้าของ</figcaption></figure></div>
+      <div><h3 style="margin-top:0">บัญชีเจ้าของ: ใช้เข้าระบบทุกวัน</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>อีเมลของเจ้าของ:</b> ใช้คู่กับรหัสผ่านเพื่อเข้าระบบ</div></li><li><span class="n">2</span><div>กด <b>บันทึกบัญชีเจ้าของ</b> ส่วนรหัสผ่านเปลี่ยนที่ "เพิ่มเติม" แล้ว "เปลี่ยนรหัสผ่าน"</div></li></ol><h3>รหัสเจ้าของ: กุญแจสำรอง</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>รหัสเจ้าของใหม่:</b> อย่างน้อย 8 ตัว และต้องไม่เหมือนรหัสรวมของพนักงาน</div></li><li><span class="n">2</span><div>พิมพ์อีกครั้ง</div></li><li><span class="n">3</span><div>กด <b>เปลี่ยนรหัสเจ้าของ</b> รหัสเดิมใช้ไม่ได้ทันที</div></li></ol><p class="note">รหัสเจ้าของใช้เข้าได้โดยเว้นช่องอีเมลว่าง เก็บไว้ใช้เมื่อลืมรหัสผ่านของบัญชี จดไว้ในที่ปลอดภัย อย่าใช้รหัสเดียวกับรหัสผ่านของบัญชี</p><p class="tip"><b>เปลี่ยนรหัสเจ้าของแล้วต้องทำอีก 1 อย่าง:</b> แก้ค่า ADMIN_KEY ใน Apps Script ให้เป็นรหัสใหม่ ไม่งั้นอีเมลสรุปเช้าจะกลับไปอ่านจากชีต และการสำรองข้อมูลรายเดือนจะหยุด ดูหัวข้อ 9</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="import">
+  <div class="wrap">
+    <h2>5. นำเข้าไฟล์จาก Booking.com</h2>
+    <p class="sub">อีเมลของ Booking.com บางฉบับไม่บอกชื่อแขก วันออก หรือยอดเงิน ไฟล์จาก Extranet มีครบ ทำสัปดาห์ละครั้ง</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/05-import-btn.jpg" alt="ปุ่มนำเข้าไฟล์ Booking ในหน้ารายการจอง มีเลขกำกับ 1"></div><figcaption class="cap">หน้า "รายการจอง"</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/05b-import.jpg" alt="หน้านำเข้าไฟล์ มีเลขกำกับ 1 ถึง 2"></div><figcaption class="cap">เลือกไฟล์</figcaption></figure></div>
+      <div><h3 style="margin-top:0">ก่อนเริ่ม: ดาวน์โหลดไฟล์</h3><p class="sub">ใน Booking.com Extranet ไปที่ Reservations ตั้งช่วงวันตามวันเข้าพัก แล้วกด Download จะได้ไฟล์ .xls หรือ .csv ชื่อเมนูใน Extranet อาจต่างจากนี้เล็กน้อย</p><h3>ในหลังบ้าน</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div>หน้า "รายการจอง" กด <b>นำเข้าไฟล์ Booking</b> แล้วแตะกรอบเส้นประเพื่อเลือกไฟล์</div></li><li><span class="n">2</span><div>หรือกด <b>เลือกไฟล์…</b> ที่ด้านล่าง</div></li></ol><p class="note">ระบบจะสรุปก่อนบันทึกว่าจะอัปเดตกี่รายการ เพิ่มใหม่กี่รายการ ตรวจตัวเลขแล้วกด "เริ่มนำเข้า" ถ้าตัวเลขเพิ่มใหม่มากผิดปกติ อย่าเพิ่งกด</p><h3>ไฟล์เติมอะไรให้บ้าง</h3><p class="sub">ชื่อแขก วันเข้า วันออก จำนวนคน เบอร์โทร และยอดเงินของรายการที่ยังว่าง · เปลี่ยนสถานะรายการที่ Booking.com ยกเลิกหรือแขกไม่มา · ตั้ง "จ่ายผ่าน Booking" ให้รายการที่แขกจ่ายกับ Booking.com แล้ว · เพิ่มการจองที่อีเมลตกหล่น</p><p class="tip"><b>ต้องนำเข้าด้วยบัญชีเจ้าของ:</b> บัญชีเจ้าหน้าที่นำเข้าได้ แต่ยอดเงินจะไม่ถูกเติม เพราะเจ้าหน้าที่ไม่เห็นยอดเงิน นำเข้าเสร็จแล้วลบไฟล์ออกจากเครื่อง เพราะมีชื่อและเบอร์โทรแขก</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="money">
+  <div class="wrap">
+    <h2>6. รายรับ-รายจ่าย</h2>
+    <p class="sub">เปิดจาก "เพิ่มเติม" แล้ว "รายรับ-รายจ่าย" เห็นเฉพาะเจ้าของ</p>
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/06-money.jpg" alt="หน้ารายรับรายจ่าย ส่วนบน มีเลขกำกับ 1 ถึง 3"></div><figcaption class="cap">สรุปของเดือน</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/06b-expenses.jpg" alt="รายการรายจ่าย มีเลขกำกับ 1 ถึง 2"></div><figcaption class="cap">เลื่อนลง: รายจ่าย</figcaption></figure></div>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>เลือกเดือน</b> ด้วยลูกศรซ้ายขวา</div></li><li><span class="n">2</span><div><b>ตัวเลขของเดือน:</b> รายรับ รายจ่าย คงเหลือ และสัดส่วนจองตรง</div></li><li><span class="n">3</span><div><b>สรุปเดือน CSV:</b> ดาวน์โหลดไปเปิดใน Excel</div></li></ol><h3>รายจ่าย</h3><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div><b>บันทึกรายจ่าย:</b> ใส่วันที่ หมวด รายละเอียด และจำนวนเงิน</div></li><li><span class="n">2</span><div><b>CSV:</b> ดาวน์โหลดรายจ่ายของเดือน</div></li></ol><p class="note">รายรับนับจากยอดเงินของการจองตามเดือนที่เช็คอิน รวมกับรูมเซอร์วิส การจองที่ยังไม่มียอดเงินจะไม่ถูกนับ ถ้ารายรับขึ้น ฿0 ทั้งที่มีแขก ให้นำเข้าไฟล์จาก Booking.com ด้วยบัญชีเจ้าของ</p><p class="note">ตัวเลขในภาพเป็นข้อมูลสมมติ ไม่ใช่ราคาห้องจริง</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="dups">
+  <div class="wrap">
+    <h2>7. รวมรายการซ้ำ</h2>
+    <p class="sub">แขกคนเดียวถูกลงสองรายการ ทำให้ห้องว่างบนเว็บจองตรงน้อยกว่าจริง และรายรับนับซ้ำ</p>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/07-dups.jpg" alt="หน้าตรวจรายการซ้ำ มีเลขกำกับ 1 ถึง 2"></div></figure>
+      <div><ol class="steps"><li><span class="n">1</span><div><b>รวมเป็นรายการเดียว:</b> กด 2 ครั้ง ระบบเก็บรายการที่มีเลขจอง Booking.com ย้ายห้อง สถานะ และเงินที่รับแล้วมาให้ แล้วยกเลิกอีกรายการ</div></li><li><span class="n">2</span><div><b>ไม่ซ้ำ:</b> เป็นแขกคนละคนจริง ระบบจะไม่ถามคู่นี้อีกในเครื่องนี้</div></li></ol><p class="note">เมื่อมีตั้งแต่ 2 คู่ที่ชื่อและวันเข้าตรงกันทุกตัว และมีเลขจอง Booking.com ฝั่งเดียว เจ้าของจะเห็นปุ่ม "รวมทั้ง N คู่" เพิ่มขึ้นมา คู่ที่มีป้าย "น่าจะซ้ำ ตรวจก่อน" ไม่อยู่ในปุ่มนี้ ต้องดูทีละคู่</p><p class="tip"><b>รวมผิด:</b> ไม่มีการลบ รายการที่ถูกยกเลิกยังอยู่ เปิดหน้า "รายการจอง" แล้วเปิดตัวเลือก "แสดงที่ยกเลิก" เพื่อหาและแก้สถานะกลับ</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="closeold">
+  <div class="wrap">
+    <h2>8. ปิดรายการเก่า และการใช้งานของทีม</h2>
+    
+    <div class="stack">
+      <div class="pair"><figure style="margin:0"><div class="phone"><img src="img/08-closeold-btn.jpg" alt="ปุ่มปิดรายการเก่าในคิวงานหน้าวันนี้ มีเลขกำกับ 1"></div><figcaption class="cap">หน้า "วันนี้"</figcaption></figure><figure style="margin:0"><div class="phone"><img src="img/08b-closeold.jpg" alt="หน้าปิดรายการเก่า มีเลขกำกับ 1"></div><figcaption class="cap">ตรวจแล้วกดยืนยัน</figcaption></figure></div>
+      <div><h3 style="margin-top:0">ปิดรายการเก่า</h3><p class="sub">การจองที่เลยวันเข้าไปนานแล้วแต่ไม่มีใครกดเช็คอิน จะค้างอยู่ในระบบ</p><ol class="steps" style="max-width:760px;margin-top:12px"><li><span class="n">1</span><div>ในคิวงานกลุ่ม "เลยวันเข้า" กด <b>ปิดรายการเก่า</b> หน้าถัดไปบอกว่าจะเปลี่ยนกี่รายการ แล้วกดปุ่มยืนยัน</div></li></ol><p class="note">รายการที่ยืนยันแล้วและพ้นวันออก จะเปลี่ยนเป็น "เช็คเอาต์แล้ว" ถือว่าแขกมาพักตามจอง · รายการที่รอยืนยันและเลยวันเข้า จะเปลี่ยนเป็น "ยกเลิก" · รายการใน 7 วันล่าสุดไม่ถูกแตะ ต้องตัดสินทีละรายการในคิวงาน</p><p class="tip"><b>ถ้ารู้ว่าแขกคนไหนไม่มา:</b> เปิดรายการนั้นแล้วกด "ไม่มา" ก่อนกดปิดรายการเก่า เพราะรายรับนับรายการที่ยืนยันแล้ว</p></div>
+    </div>
+    <h3 class="pb">การใช้งานของทีม</h3>
+    <div class="row">
+      <figure style="margin:0"><div class="phone"><img src="img/09-team.jpg" alt="หน้าการใช้งานของทีม"></div></figure>
+      <div><p class="sub" style="margin-top:0">เปิดจาก "เพิ่มเติม" แล้ว "การใช้งานของทีม" แสดง 30 วันล่าสุด นับเฉพาะการกดที่บันทึกข้อมูล เช่น เช็คอิน เช็คเอาต์ จัดห้อง ทำห้อง</p><p class="note">ใช้ดูว่าทีมใช้ระบบจริงหรือไม่ วันที่มีแขกเข้าออกแต่ตัวเลขเป็น 0 แปลว่าไม่มีใครกดในระบบ</p><p class="note">ระบบนับจากบัญชีที่ใช้กด ถ้าพนักงานใช้รหัสรวม ระบบจะไม่รู้ว่าเป็นใคร</p></div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="script">
+  <div class="wrap">
+    <h2>9. อีเมลสรุปเช้า และการสำรองข้อมูล</h2>
+    <p class="sub">สองอย่างนี้ทำงานจาก Apps Script ในไฟล์ Google Sheet ของที่พัก ไม่ได้อยู่ในหลังบ้าน</p>
+    <div class="faq">
+      <div><b>อีเมลสรุปเช้า</b>ส่งทุกวันราว 7:00 น. มีงานของวันนี้และของพรุ่งนี้ ไม่มียอดเงิน ปลายทางตั้งที่ Script Properties ชื่อ DIGEST_TO</div>
+      <div><b>สำรองข้อมูลรายเดือน</b>วันที่ 1 ของทุกเดือน ระบบสร้างไฟล์ CSV ลงโฟลเดอร์ "HOH Backups" ใน Google Drive และส่งอีเมลแนบไฟล์ ไฟล์มีชื่อและเบอร์โทรแขก อย่าส่งต่อ</div>
+      <div><b>ตรวจว่ายังทำงาน</b>เปิด Apps Script เลือกฟังก์ชัน checkSetup แล้วกดเรียกใช้ ทุกบรรทัดต้องขึ้น ✓</div>
+      <div><b>วางโค้ดรุ่นใหม่</b>จดค่า TOKEN ของโค้ดเดิมก่อน วางทับทั้งไฟล์ ใส่ TOKEN กลับ กดบันทึก แล้วเรียกใช้ checkSetup</div>
+      <div><b>เปลี่ยนรหัสเจ้าของ</b>ต้องแก้ ADMIN_KEY ใน Script Properties เป็นรหัสใหม่ทุกครั้ง</div>
+      <div><b>ต้องการแค่ไฟล์สำรองตอนนี้</b>หน้า "รายการจอง" กด "ดาวน์โหลด CSV" และหน้า "รายรับ-รายจ่าย" กด "สรุปเดือน CSV"</div>
+    </div>
+  </div>
+</section>
+<section class="band sec" id="help">
+  <div class="wrap">
+    <h2>ถ้ามีปัญหา</h2>
+    <div class="faq">
+      <div><b>ลืมรหัสผ่านของบัญชีเจ้าของ</b>เข้าด้วยรหัสเจ้าของ โดยเว้นช่องอีเมลว่าง แล้วไปที่ "บัญชีทีมงาน" เพื่อตั้งบัญชีเจ้าของใหม่</div>
+      <div><b>ลืมทั้งรหัสผ่านและรหัสเจ้าของ</b>เข้า Vercel ของเว็บนี้ ไปที่ Settings แล้ว Environment Variables แก้ค่า ADMIN_PASSWORD เป็นรหัสใหม่ แล้วกด Redeploy จากนั้นเข้าด้วยรหัสใหม่ โดยเว้นช่องอีเมลว่าง</div>
+      <div><b>เข้าแล้วไม่เห็นเมนูบัญชีทีมงาน</b>เครื่องนั้นเข้าอยู่ด้วยบัญชีหรือรหัสของพนักงาน ออกจากระบบแล้วเข้าใหม่ด้วยบัญชีเจ้าของ</div>
+      <div><b>รายรับขึ้น ฿0</b>การจองยังไม่มียอดเงิน นำเข้าไฟล์จาก Booking.com ด้วยบัญชีเจ้าของ</div>
+      <div><b>อีเมลสรุปเช้ามีคำเตือนว่าอ่านจากชีต</b>ค่า ADMIN_KEY ใน Apps Script ไม่ตรงกับรหัสเจ้าของตัวปัจจุบัน</div>
+      <div><b>นำเข้าไฟล์แล้วขึ้นว่าไม่รู้จักหัวตาราง</b>ไฟล์ไม่ใช่รายการจองจาก Extranet หรือ Booking.com เปลี่ยนรูปแบบไฟล์ ส่งหัวตารางของไฟล์ให้ผู้ดูแลระบบปรับตัวอ่าน</div>
+    </div>
+    <p class="foot" style="margin-top:22px">ชื่อแขก ชื่อพนักงาน อีเมล และยอดเงินในภาพเป็นข้อมูลสมมติทั้งหมด คู่มือนี้ไม่มีรหัสผ่านจริง อย่าจดรหัสลงในคู่มือ</p>
+  </div>
+</section>
