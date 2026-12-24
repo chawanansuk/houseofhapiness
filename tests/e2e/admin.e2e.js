@@ -855,6 +855,7 @@ const server = http.createServer((req, res) => {
   const imp = updates.slice(nb);
   const upd = imp.find((u) => u.action === "update" && u.id === "BDC-5550003004"), cre = imp.find((u) => u.action === "add");
   check("รายการที่มีอยู่: เติมชื่อ/วัน + รอเติม → ยืนยันแล้ว + จ่ายผ่าน Booking", !!upd && upd.fields.name === "Nadia Rahman" && upd.fields.checkin === d(5) && upd.fields.status === "ยืนยันแล้ว" && upd.fields.pay_status === "จ่ายผ่าน Booking");
+  check("รายการที่มีอยู่และยังไม่มียอดเงิน: เติมยอดจากช่อง Price ของไฟล์ (2,100 THB → 2,100) · รายการใหม่ก็ได้ยอดด้วย", !!upd && upd.fields.amount === "2,100" && !!cre && cre.amount === "3,000");
   check("รายการที่ไม่อยู่ในระบบ → {action:'add', id:'BDC-9876543210', source:'Booking.com', ...}", !!cre && cre.id === "BDC-9876543210" && cre.source === "Booking.com" && cre.name === "Lukas Becker" && cre.checkin === d(10) && cre.checkout === d(13) && cre.status === "ยืนยันแล้ว" && cre.guests === "3" && /ประเภทห้อง: Deluxe Double Room/.test(cre.note));
   check("รายการยกเลิกที่ไม่อยู่ในระบบไม่ถูกสร้าง", !imp.some((u) => u.id === "BDC-9876543211"));
   check("หลังนำเข้า รายการใหม่โผล่ในรายการจอง", (await lt.locator("#bkList").innerText()).includes("Lukas Becker"));
@@ -1125,7 +1126,10 @@ const server = http.createServer((req, res) => {
     mkB("BDC-9000000012", "Pat Gone", -2, 0, "Booking.com", "เช็คเอาต์แล้ว", { room_no: "709" }),              // ออกแล้ว ห้องสะอาดแล้ว + แขกใหม่เข้าวันนี้ = ไม่ต้องเตือน
     mkB("BDC-9000000013", "Quin In", 0, 2, "Booking.com", "ยืนยันแล้ว", { room_no: "709" }),
     mkB("WEB-9000000014", "Dee Direct", 1, 3, "เว็บไซต์ (จองตรง)", "ยืนยันแล้ว", { room_no: "714-จองตรง" }),
-    mkB("BDC-9000000015", "Una Noroom", 3, 5, "Booking.com", "ยืนยันแล้ว"));
+    mkB("BDC-9000000015", "Una Noroom", 3, 5, "Booking.com", "ยืนยันแล้ว"),
+    mkB("BDC-9000000016", "Gap Three", 3, 5, "Booking.com", "ยืนยันแล้ว", { room_no: "705" }),                 // ห้องว่าง 3 คืนก่อนแขกคนนี้
+    mkB("BDC-9000000017", "Gap Four", 4, 6, "Booking.com", "ยืนยันแล้ว", { room_no: "706" }));                  // ว่าง 4 คืน = ไม่ทำป้าย
+  DB.rooms.find((r) => r.room === "704").note = "แอร์มีน้ำหยด"; DB.rooms.find((r) => r.room === "710").note = "รีโมทหาย";
   const tw = await browser.newContext({ viewport: { width: 393, height: 800 }, locale: "th-TH", timezoneId: "Asia/Bangkok", hasTouch: true });
   const tk = await tw.newPage(); const tkErr = []; tk.on("pageerror", (e) => tkErr.push(String(e)));
   const readTl = () => tk.evaluate(() => {
@@ -1133,6 +1137,7 @@ const server = http.createServer((req, res) => {
     const ids = ["BDC-9000000001", "BDC-9000000002", "BDC-9000000003", "BDC-9000000004", "BDC-9000000005", "BDC-9000000006"];
     const day = (ymd) => { const i = diffDays(state.tlStart, ymd), el = document.querySelectorAll("#tl .tl-day")[i]; return el ? el.querySelector(".oc").innerText.trim() + (el.querySelector(".oc").classList.contains("full") ? " [full]" : "") : ""; };
     return { bars: Object.fromEntries(ids.map((id) => [id.slice(-2), cls(id)])), aria: document.querySelector('#tl .bar[data-id="BDC-9000000001"]').getAttribute("aria-label"), ariaIn: document.querySelector('#tl .bar[data-id="BDC-9000000004"]').getAttribute("aria-label"),
+      gaps: [...document.querySelectorAll("#tl .tl-track .tl-gap")].map((g) => g.closest(".tl-row").dataset.rowno + ":" + g.innerText.trim() + (g.classList.contains("one") ? "!" : "")).sort().join(","), gapClicks: getComputedStyle(document.querySelector("#tl .tl-track .tl-gap") || document.body).pointerEvents,
       turns: [...document.querySelectorAll("#tl .tl-track .tl-turn")].map((x) => x.closest(".tl-row").dataset.rowno + (x.classList.contains("now") ? "*" : "")).sort().join(","),
       dirtyRows: [...document.querySelectorAll("#tl .tl-row.is-dirty")].map((x) => x.dataset.rowno).join(","), dirtyCells: document.querySelectorAll("#tl .tl-dirty").length,
       today: day(TODAY), occ: occupiedOn(TODAY), sell: sellableRooms(), tag714: (document.querySelector('.tl-row[data-rowno="714-จองตรง"] .tag') || { innerText: "" }).innerText, tagNiu: !!document.querySelector('.tl-row[data-rowno="งิ้ว2"] .tag'),
@@ -1155,6 +1160,7 @@ const server = http.createServer((req, res) => {
   check("ไทม์ไลน์: เลขใต้วันที่บอกห้องที่ยังว่างคืนนั้น (ห้องที่ขาย ลบ ห้องที่มีแขก) มีคำว่า ว่าง กำกับบนมือถือ", pm.today === `ว่าง ${pm.sell - pm.occ}` && pm.sell - pm.occ > 0 && /ว่าง N ใต้วันที่ = ห้องที่ยังขายได้คืนนั้น/.test(pm.legend));
   check("ไทม์ไลน์ (มือถือ): ป้ายห้อง 714 เป็นคำสั้น \"ตรง\" ไม่ถูกตัด · ห้องงิ้วไม่มีป้ายซ้ำชื่อ", pm.tag714 === "ตรง" && !pm.tagNiu);
   check("ไทม์ไลน์ (มือถือ): ปุ่มรอจัดห้องเขียนว่า \"รอจัด 1\" แทนไอคอนอย่างเดียว · ช่วงวันที่ไม่ถูกบีบ · หน้าไม่ล้นจอ", pm.tray === "รอจัด 1" && pm.trayIc === "none" && pm.rangeFits && pm.over <= 0);
+  check("ไทม์ไลน์: ช่องว่างก่อนแขกคนถัดไปมีป้ายบอกจำนวนคืน (3 คืน = ว่าง 3 คืน · คืนเดียว = 1 คืน สีเตือน) ว่าง 4 คืนขึ้นไปและห้องที่ไม่มีแขกถัดไปไม่มีป้าย", pm.gaps === "705:ว่าง 3 คืน,714-จองตรง:1 คืน!" && pm.gapClicks === "none" && /ช่องว่างก่อนแขกคนถัดไป/.test(pm.legend));
   check("ไทม์ไลน์: คำอธิบายท้ายตารางมี ออกวันนี้ · เลยเวลา · ออกและเข้าวันเดียวกัน", /ออกวันนี้/.test(pm.legend) && /เลยเวลา ยังไม่ได้กด/.test(pm.legend) && /ออกและเข้าวันเดียวกัน/.test(pm.legend));
   // เต็มทุกห้อง → "เต็ม" · จอแคบกว่า 380px ปุ่มรอจัดห้องกลับเป็นไอคอน · ช่วงวันข้ามเดือนยังไม่ล้น
   const edge = await tk.evaluate(() => {
@@ -1170,6 +1176,23 @@ const server = http.createServer((req, res) => {
   await tk.setViewportSize({ width: 360, height: 760 }); await tk.evaluate(() => renderTimeline()); await tk.waitForTimeout(200);
   const narrow = await tk.evaluate(() => ({ lbl: getComputedStyle(document.querySelector("#tlTrayBtn .lbl")).display, ic: getComputedStyle(document.querySelector("#tlTrayBtn .ic")).display, over: document.documentElement.scrollWidth - innerWidth, fits: (() => { const r = document.getElementById("tlRange"); return r.scrollWidth <= r.clientWidth + 1; })() }));
   check("ไทม์ไลน์ (จอ 360px): ปุ่มรอจัดห้องกลับเป็นไอคอน ช่วงวันที่ไม่ล้น หน้าไม่ล้นจอ", narrow.lbl === "none" && narrow.ic !== "none" && narrow.fits && narrow.over <= 0);
+  // ── บันทึกของห้องรวมไว้รายการเดียว (ธ.ค. 2569): เปิดจากเมนูเพิ่มเติม · กด "แก้แล้ว" 2 ครั้งจึงลบ ──
+  await tk.setViewportSize({ width: 390, height: 780 });
+  await tk.locator('#tabbar button[data-view="today"]').click(); await tk.waitForTimeout(400);
+  const hintTxt = await tk.evaluate(() => { const b = document.querySelector('#todayHints [data-act="room-notes"]'); return b ? b.closest(".notebox2").innerText.replace(/\s+/g, " ") : ""; });
+  await tk.locator('#tabbar button[data-view="more"]').click(); await tk.waitForTimeout(400);
+  const noteItem = (await tk.locator('#sheetBody [data-act="room-notes"]').innerText()).replace(/\s+/g, " ").trim();
+  await tk.locator('#sheetBody [data-act="room-notes"]').click(); await tk.waitForTimeout(400);
+  const notes0 = await tk.evaluate(() => ({ title: document.getElementById("sheetTitle").innerText, rows: [...document.querySelectorAll("#sheetBody .rn-row")].map((r) => r.querySelector(".rn-no").innerText + ":" + r.querySelector(".rn-text").innerText).join("|"), btnH: Math.min(...[...document.querySelectorAll("#sheetBody .rn-row .btn")].map((b) => b.getBoundingClientRect().height)), over: document.documentElement.scrollWidth - innerWidth }));
+  check("บันทึกของห้อง: หน้าวันนี้บอกจำนวนห้องที่มีบันทึก และเมนูเพิ่มเติมมีรายการพร้อมจำนวน", /มีบันทึกของห้อง 2 ห้อง/.test(hintTxt) && noteItem === "บันทึกของห้อง 2");
+  check("บันทึกของห้อง: รายการรวมแสดงเลขห้องกับข้อความครบ ปุ่มสูงพอให้นิ้วกด ไม่ล้นจอ", notes0.title === "บันทึกของห้อง" && notes0.rows === "704:แอร์มีน้ำหยด|710:รีโมทหาย" && notes0.btnH >= 40 && notes0.over <= 0);
+  const nu0 = updates.length, clr = tk.locator('#sheetBody .rn-row [data-act="note-clear"][data-no="704"]');
+  await clr.click(); await tk.waitForTimeout(200);
+  const armedNote = { txt: (await clr.innerText()).trim(), sent: updates.length - nu0 };
+  await clr.click(); await tk.waitForTimeout(900);
+  const nu = updates.slice(nu0), notes1 = await tk.evaluate(() => [...document.querySelectorAll("#sheetBody .rn-row .rn-no")].map((b) => b.innerText).join("|"));
+  check("บันทึกของห้อง: กด แก้แล้ว ครั้งแรกยังไม่ลบ · ครั้งที่สองลบบันทึกของห้องนั้นโดยไม่เปลี่ยนสถานะความสะอาด และรายการเหลือห้องเดียว", armedNote.txt === "แตะอีกครั้ง" && armedNote.sent === 0 && nu.length === 1 && nu[0].action === "roomclean" && nu[0].room === "704" && nu[0].note === "" && nu[0].clean === "สะอาด" && notes1 === "710" && DB.rooms.find((r) => r.room === "704").note === "");
+  await tk.locator("#sheetClose").click(); await tk.waitForTimeout(300);
   // ── ใช้เป็นแอปบนมือถือ (ธ.ค. 2569 รีวิว UI/UX): ช่องกรอก 16px · ปุ่มท้ายแผ่น 44px · ป้ายแถบล่าง 12px · เมนูติดตั้งเป็นแอป ──
   await tk.setViewportSize({ width: 390, height: 780 });
   await tk.locator('#tabbar button[data-view="today"]').click(); await tk.waitForTimeout(400);
