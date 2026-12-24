@@ -2,6 +2,11 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "node scripts/verify-production-deploy.js",
   "regions": ["sin1"],
+  "git": {
+    "deploymentEnabled": {
+      "claude/**": false
+    }
+  },
   "outputDirectory": ".",
   "redirects": [
     {
