@@ -10,6 +10,7 @@
  * รัน:  node scripts/build-en.mjs           สร้าง/อัปเดตไฟล์ใน en/
  *       node scripts/build-en.mjs --check   ตรวจว่า en/ ตรงกับหน้าไทยหรือยัง (ไม่เขียนไฟล์)
  */
+import {shopLinks,buildShops,schema} from "./shop-pages.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -169,7 +170,7 @@ for (const file of [...pages].sort()) {
   setMeta('meta[name="twitter:description"]', "content", enDesc);
   for (const el of doc.querySelectorAll('link[rel="alternate"][hreflang]')) el.remove();
   const head = doc.querySelector("head");
-  for (const [lang, href] of [["th", thUrl], ["en", enUrl], ["x-default", thUrl]]) {
+  for (const [lang, href] of [["th", thUrl], ["en", enUrl], ...shopLinks(SITE,file), ["x-default", thUrl]]) {
     const l = doc.createElement("link");
     l.rel = "alternate"; l.setAttribute("hreflang", lang); l.href = href;
     head.appendChild(l);
@@ -261,7 +262,13 @@ for (const file of [...pages].sort()) {
     s.textContent = JSON.stringify(d, null, 0);
   }
 
+  if(file==="services.html"){
+    doc.title="Thai Inhalers & Bangkok Gift Sets | SONGWAT HERB";
+    doc.querySelector('meta[property="og:title"]').content=doc.title;
+    doc.querySelector('script[type="application/ld+json"]').textContent=schema(doc,enUrl);
+  }
   const out = "<!DOCTYPE html>\n" + doc.documentElement.outerHTML + "\n";
+  if(file==="services.html") buildShops(out,root,SITE,check,stale);
   const dest = path.join(OUT, file);
   const prev = fs.existsSync(dest) ? fs.readFileSync(dest, "utf8") : null;
   if (prev !== out) {
@@ -287,6 +294,7 @@ for (const file of pages) {
   const thUrl = `${SITE}/${file === "index.html" ? "" : file}`;
   const block = `<link rel="alternate" hreflang="th" href="${thUrl}">\n` +
                 `<link rel="alternate" hreflang="en" href="${enUrl}">\n` +
+                shopLinks(SITE,file).map(([lang,href])=>`<link rel="alternate" hreflang="${lang}" href="${href}">\n`).join("") +
                 `<link rel="alternate" hreflang="x-default" href="${thUrl}">\n`;
   const cleaned = html.replace(/<link rel="alternate" hreflang="[^"]*" href="[^"]*">\n/g, "");
   const m = cleaned.match(/<link rel="canonical"[^>]*>\n/);
