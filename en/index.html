@@ -57,16 +57,17 @@
 <!-- ประกาศจากแผงตั้งค่าในชีต (แท็บ Site) — มีข้อความเมื่อไหร่ค่อยโชว์ -->
 <div class="site-announce" id="siteAnnounce" hidden=""><span id="siteAnnounceTxt"></span></div>
 
-<header class="hero">
+<header class="hero home-hero">
+  <div class="hero-photo">
+    <picture><source type="image/webp" srcset="/images/bedroom-800.webp 800w, /images/bedroom.webp 1024w" sizes="(max-width: 899px) 100vw, 560px"><img src="/images/bedroom.jpg" alt="Standard room with a double bed and balcony" width="1024" height="683" fetchpriority="high" decoding="async"></picture>
+    <span class="prov real">Photographed on site</span>
+  </div>
+  <div class="hero-body">
   <p class="kicker">Boutique Aparthotel — Bangkok Riverside</p>
   <h1>House of Happiness</h1>
   <p class="sub">Aparthotel · Khlong San, Bangkok</p>
   <p class="divider">✦ ✦ ✦</p>
   <p class="tagline">Apartments in 3 layouts in Khlong San, Thonburi side · Gold Line BTS at Khlong San station · ~2 km to ICONSIAM · a ฿5 ferry to Chinatown and Wat Pho</p>
-  <div class="cta-row">
-    <a class="btn btn-gold" href="/en/booking.html">Book Direct</a>
-    <a class="alt-link" href="https://www.booking.com/hotel/th/house-of-happiness-bangkok.html" target="_blank" rel="noopener">or book on Booking.com</a>
-  </div>
   <form class="hero-book" action="booking.html" method="get">
     <div class="hb-field">
       <label for="hbIn">Check-in date</label>
@@ -83,6 +84,7 @@
     <button class="btn btn-gold" type="submit">Check availability →</button>
   </form>
   <p class="hero-min-note">Minimum stay: 2 nights</p>
+  <a class="alt-link" href="https://www.booking.com/hotel/th/house-of-happiness-bangkok.html" target="_blank" rel="noopener">or book on Booking.com</a>
   <div class="rating-pill">
     <span class="stars">★★★★★</span>
     <span>Rated <strong>8.8 / 10</strong> from 770+ verified guest reviews on Booking.com</span>
@@ -93,6 +95,7 @@
     <li><span class="ico" data-icon="river" aria-hidden="true"></span><span>Near the Chao Phraya</span></li>
     <li><span class="ico" data-icon="bolt" aria-hidden="true"></span><span>Confirmed within 24 h</span></li>
   </ul>
+  </div>
 </header>
 
 <main class="site" id="main">
@@ -353,6 +356,7 @@
       <a href="/en/booking.html">Book Direct</a>
       <a href="https://www.booking.com/hotel/th/house-of-happiness-bangkok.html" target="_blank" rel="noopener">Booking.com</a>
       <a href="https://maps.google.com/?q=House%20of%20Happiness%20558%2F1%20Tha%20Din%20Daeng%20Khlong%20San%20Bangkok" target="_blank" rel="noopener">Google Maps</a>
+      <a href="mailto:houseofhapinessbangkok@gmail.com">Email us</a>
     </div>
   </div>
   <div class="foot-bottom">© House of Happiness · Khlong San, Bangkok
@@ -360,8 +364,10 @@
   </div>
 </footer>
 
-<div class="sticky-cta">
-  <div class="price" style="font-size:0.85rem"><span>Ask rates on LINE/WhatsApp</span></div>
+<!-- แถบล่างมือถือ: โผล่เมื่อฟอร์มเลือกวันเลื่อนพ้นจอ (สคริปต์ท้ายหน้า) -->
+<div class="sticky-cta" id="stickyCta">
+  <a class="btn bar-chat btn-sm" href="https://line.me/R/ti/p/@060hvzok" target="_blank" rel="noopener">LINE</a>
+  <a class="btn bar-chat btn-sm" href="https://wa.me/66994419465" target="_blank" rel="noopener">WhatsApp</a>
   <a class="btn btn-gold btn-sm" href="/en/booking.html">Book Direct</a>
 </div>
 
@@ -406,7 +412,17 @@
   }).catch(function () {});
 })();
 
-// ปุ่มติดต่อลอย
+// แถบล่างมือถือ: ฟอร์มเลือกวันยังอยู่บนจอ = ไม่ต้องมีปุ่มจองซ้ำ · เบราว์เซอร์เก่าไม่มี IntersectionObserver = แสดงตลอด
+(function () {
+  var bar = document.getElementById("stickyCta"), form = document.querySelector(".hero-book");
+  if (!("IntersectionObserver" in window)) { bar.classList.add("show"); return; }
+  new IntersectionObserver(function (es) {
+    var e = es[es.length - 1];
+    bar.classList.toggle("show", !e.isIntersecting && e.boundingClientRect.top < 0);
+  }).observe(form);
+})();
+
+// ปุ่มติดต่อลอย (จอคอม)
 (function () {
   var wrap = document.getElementById("fabWrap"), btn = document.getElementById("fabBtn");
   btn.addEventListener("click", function () {

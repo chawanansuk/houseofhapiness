@@ -241,7 +241,6 @@ picture { display: contents; }
   font-size: clamp(1rem, 2.6vw, 1.15rem);
   color: #6b5d4d;
 }
-.hero .cta-row { display: flex; flex-wrap: wrap; gap: 0.8rem; justify-content: center; align-items: center; }
 /* ลิงก์ไป Booking.com เป็นทางเลือกรอง — ปุ่มจองตรงต้องเด่นกว่า (จองตรงไม่เสียค่าคอมฯ ~20%) */
 .alt-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 .4rem; font-size: .92rem; color: var(--gold-dark); text-decoration: underline; text-underline-offset: 3px; }
 .alt-link:hover { color: var(--dark); }
@@ -645,9 +644,14 @@ footer.site a:hover { color: #f5d9b8; text-decoration: underline; }
   color: var(--dark);
   box-shadow: 0 -6px 20px rgba(62,47,35,0.08);
 }
-.sticky-cta .price { font-size: 0.85rem; color: var(--muted); line-height: 1.3; }
-.sticky-cta .price b { display: block; font-family: var(--font-head); font-size: 1.15rem; color: var(--gold); }
-@media (max-width: 640px) { .sticky-cta { display: flex; } }
+.sticky-cta .btn { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+.sticky-cta .bar-chat { background: #fff; border: 1px solid var(--border-control); color: var(--dark); padding-inline: 0.8rem; }
+.sticky-cta .btn-gold { flex: 1; padding-inline: 0.6rem; }
+@media (max-width: 640px) {
+  .sticky-cta { display: flex; gap: 0.5rem; visibility: hidden; transform: translateY(100%); transition: transform 0.2s ease, visibility 0.2s; }
+  .sticky-cta.show { visibility: visible; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) { .sticky-cta { transition: none; } }
 
 /* ══════════════ Booking page ══════════════ */
 .bk-hero { padding: clamp(2.5rem, 6vw, 3.5rem) 1.5rem clamp(2rem, 5vw, 2.8rem); }
@@ -1413,15 +1417,6 @@ section { margin-bottom: clamp(4.5rem, 11vw, 7.5rem); }
 
 /* ═══════════ Density pass — เติมชีวิตหน้าแรก ═══════════ */
 
-/* hero มีภาพบรรยากาศริมเจ้าพระยาใต้ overlay ครีม (รูปจาก build, ไม่มีรูปก็ยังสวยด้วย gradient เดิม) */
-.hero {
-  background:
-    radial-gradient(60rem 30rem at 85% -10%, rgba(138,90,52,0.10), transparent 60%),
-    linear-gradient(160deg, rgba(251,247,239,0.90) 0%, rgba(247,241,230,0.86) 55%, rgba(241,230,212,0.90) 100%),
-    url("../images/attractions/riverboat.jpg") center 65% / cover no-repeat,
-    linear-gradient(160deg, #fbf7ef 0%, var(--cream) 60%, #f1e6d4 100%);
-}
-
 /* แถบตัวเลขแบรนด์ */
 .numband {
   display: grid;
@@ -1761,8 +1756,6 @@ details.m-fold { background: none; border: 0; border-radius: 0; padding: 0; marg
   .hero h1 { font-size: 2.35rem; }
   .hero .divider { display: none; }
   .hero .tagline { margin-bottom: 1.1rem; font-size: 0.95rem; }
-  .hero .cta-row { gap: 0.5rem; }
-  .hero .cta-row .btn { flex: 1 1 0; padding: 0.7rem 0.6rem; font-size: 0.86rem; }
   .hero .rating-pill, .hero .highlights { display: none; }
   .hero-book { margin-top: 1rem; padding: 0.9rem; gap: 0.6rem; }
   .hero-book .hb-field { flex-direction: row; align-items: center; justify-content: space-between; }
@@ -1968,14 +1961,7 @@ details.m-fold { background: none; border: 0; border-radius: 0; padding: 0; marg
 .hero.bk-hero .sub { color: #f8ead3; text-shadow: 0 1px 10px rgba(0, 0, 0, 0.65), 0 0 2px rgba(0, 0, 0, 0.5); }
 
 @media (max-width: 760px) {
-  /* U6 รูปพื้นหลัง hero บนมือถือ: WebP 800px (121 KB) แทน JPG เต็ม (365 KB) — ตำแหน่งและ overlay เหมือนเดิม */
-  .hero {
-    background:
-      radial-gradient(60rem 30rem at 85% -10%, rgba(138,90,52,0.10), transparent 60%),
-      linear-gradient(160deg, rgba(251,247,239,0.90) 0%, rgba(247,241,230,0.86) 55%, rgba(241,230,212,0.90) 100%),
-      url("../images/attractions/riverboat-800.webp") center 65% / cover no-repeat,
-      linear-gradient(160deg, #fbf7ef 0%, var(--cream) 60%, #f1e6d4 100%);
-  }
+  /* U6 รูปพื้นหลัง hero หน้าจองบนมือถือ: WebP 800px (121 KB) แทน JPG เต็ม (365 KB) */
   .hero.bk-hero {
     background:
       linear-gradient(180deg, rgba(62,47,35,.22) 0%, rgba(62,47,35,.42) 45%, rgba(46,33,22,.92) 100%),
@@ -2016,3 +2002,48 @@ details.m-fold { background: none; border: 0; border-radius: 0; padding: 0; marg
 /* ปุ่มกลับขึ้นบน: หน้าที่มีปุ่มแชทลอย ให้อยู่เหนือปุ่มแชท (ปุ่มแชทสูง 54px + ระยะห่าง) */
 .to-top.above-fab { bottom: calc(4.6rem + 66px); }
 @media (min-width: 761px) { .to-top.above-fab { bottom: calc(1.2rem + 66px); } }
+
+/* ── หน้าแรก: จอแรกเห็นห้องจริงชัด ๆ ข้อความไม่ทับรูป · ฟอร์มเลือกวันเป็นปุ่มหลักปุ่มเดียว ── */
+.home-hero .hero-photo { position: relative; animation: none; }
+.home-hero .hero-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.home-hero .hero-body { position: relative; z-index: 1; }
+.home-hero .alt-link { display: flex; width: fit-content; margin: 0.2rem auto 0; }
+@media (max-width: 899px) {
+  .hero.home-hero { padding: 0 0 1.2rem; }
+  .home-hero .hero-photo { height: clamp(190px, 29vh, 380px); }
+  .home-hero .hero-photo img { object-position: 50% 62%; }
+  .home-hero .hero-body { padding: 1.1rem 1.1rem 0; }
+}
+@media (max-width: 640px) {
+  /* แชทและจองอยู่ในแถบล่างแล้ว ปุ่มกลมลอยจึงไม่ต้องมี (เดิมทับเนื้อหาด้านขวา) */
+  .fab-wrap, .to-top.above-fab { display: none; }
+  .home-hero::before, .home-hero::after { display: none; }
+  .home-hero h1 { font-size: min(2.35rem, 9.6vw); }
+  .home-hero .kicker { letter-spacing: 0.1em; margin-bottom: 0.3rem; }
+  .home-hero .kicker::before, .home-hero .kicker::after { display: none; }
+  .home-hero .sub { margin-top: 0.2rem; }
+  .home-hero .tagline { margin-bottom: 0; line-height: 1.6; }
+  /* วันเข้า-ออกคู่กันแถวเดียว ให้ปุ่มเช็คห้องว่างอยู่ในจอแรก */
+  .home-hero .hero-book { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; margin-top: 0.8rem; padding: 0.8rem; gap: 0.6rem; }
+  .home-hero .hero-book .hb-field { flex-direction: column; align-items: stretch; gap: 0.2rem; min-width: 0 !important; }
+  .home-hero .hero-book .hb-field label { flex: none; font-size: 0.8rem; letter-spacing: 0; }
+  .home-hero .hero-book input, .home-hero .hero-book select { min-width: 0; height: 48px; padding-inline: 0.5rem; }
+  .home-hero .hero-book .btn { min-height: 48px; padding: 0.5rem 0.3rem; font-size: 0.88rem; letter-spacing: 0; }
+}
+@media (min-width: 900px) {
+  .hero.home-hero {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; text-align: left;
+    gap: clamp(2rem, 4vw, 3.5rem); padding: clamp(2.5rem, 5vw, 4rem) max(1.5rem, calc((100% - 76rem) / 2));
+  }
+  .home-hero .hero-photo { order: 2; aspect-ratio: 5 / 4; border-radius: 22px; overflow: hidden; box-shadow: 0 18px 50px rgba(62,47,35,0.18); }
+  .home-hero .kicker::before { display: none; }
+  .home-hero h1 { font-size: clamp(2.6rem, 4.6vw, 3.7rem); }
+  .home-hero .divider { display: none; }
+  .home-hero .tagline { margin: 0.8rem 0 0; }
+  .home-hero .hero-book { display: grid; grid-template-columns: 1fr 1fr 0.55fr; margin: 1.4rem 0 0; max-width: 34rem; }
+  .home-hero .hero-book .hb-field { min-width: 0 !important; }
+  .home-hero .hero-book .btn { grid-column: 1 / -1; min-height: 48px; }
+  .home-hero .hero-min-note { text-align: left; }
+  .home-hero .alt-link { margin-inline: -0.4rem 0; }
+  .home-hero .highlights { display: none; } /* ตัวเลขเดียวกันอยู่ในแถบตัวเลขใต้ hero */
+}

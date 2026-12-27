@@ -46,6 +46,30 @@ const server = http.createServer((req, res) => {
   check("การ์ดห้องแสดงป้ายสอบถามราคา", (await page.locator('.amount.ask-rate').count()) === 3);
 
 
+  /* ── จอแรก: เห็นห้องจริง · ปุ่มจองปุ่มเดียว · แถบล่างมาเมื่อฟอร์มพ้นจอ และแชทแตะได้จริง ── */
+  for (const [w, h] of [[390, 800], [360, 640], [320, 568]]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.evaluate(() => scrollTo(0, 0)); await page.waitForTimeout(500);
+    const top = await page.evaluate(() => {
+      const box = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return { top: r.top, bottom: r.bottom, h: r.height, w: r.width }; };
+      const vis = (q) => { const e = document.querySelector(q), c = getComputedStyle(e); return c.display !== "none" && c.visibility !== "hidden"; };
+      const img = document.querySelector(".hero-photo img");
+      return { photo: box(".hero-photo"), loaded: img.complete && img.naturalWidth > 0, form: box(".hero-book .btn"), bar: vis("#stickyCta"), fab: vis("#fabWrap"),
+        gold: [...document.querySelectorAll(".hero .btn-gold")].length, over: document.documentElement.scrollWidth - innerWidth };
+    });
+    check(`จอแรก ${w}x${h}: รูปห้องชัด สูง ≥180px เต็มกว้าง`, top.loaded && top.photo.h >= 180 && top.photo.w >= w - 1 && top.photo.top < 120);
+    check(`จอแรก ${w}x${h}: ปุ่มจองปุ่มเดียว ไม่มีแถบล่าง ไม่มีปุ่มกลม ไม่ล้น`, top.gold === 1 && !top.bar && !top.fab && top.over <= 0);
+    if (h >= 800) check(`จอแรก ${w}x${h}: ปุ่มเช็คห้องว่างอยู่ในจอ`, top.form.bottom <= h);
+    await page.evaluate(() => scrollTo({ top: 1500, behavior: "instant" })); await page.waitForTimeout(600);
+    const bar = await page.evaluate(() => {
+      const links = [...document.querySelectorAll("#stickyCta a")].map((a) => { const r = a.getBoundingClientRect(); const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { href: a.getAttribute("href"), h: r.height, right: r.right, hit: el === a, wrap: a.scrollWidth > a.clientWidth + 1 }; });
+      return { links, vh: innerHeight, vw: innerWidth, top: document.querySelector("#stickyCta").getBoundingClientRect().top, toTop: getComputedStyle(document.querySelector(".to-top")).display };
+    });
+    check(`เลื่อนลง ${w}px: แถบล่างมี LINE + WhatsApp + จอง แตะได้จริง ≥44px ไม่ล้น`, bar.links.length === 3 && /line\.me/.test(bar.links[0].href) && /wa\.me/.test(bar.links[1].href) && /booking\.html/.test(bar.links[2].href) && bar.links.every((l) => l.hit && l.h >= 44 && l.right <= bar.vw && !l.wrap));
+    check(`เลื่อนลง ${w}px: ของลอยกินจอไม่เกินแถบล่าง (${Math.round(bar.vh - bar.top)}px)`, bar.vh - bar.top <= 75 && bar.toTop === "none");
+  }
+  await page.setViewportSize({ width: 390, height: 844 }); await page.evaluate(() => scrollTo(0, 0));
+
   /* ── C: ลำดับหน้าแรกใหม่ — ห้องพัก+รีวิวมาก่อน ── */
   const order = await page.evaluate(() => [...document.querySelectorAll("main > section")].map((s) => s.id));
   check("แถบตัวเลขจริงใต้ hero แล้วห้องพักขึ้นก่อน (numbers → rooms → reviews → about)", order[0] === "numbers" && order[1] === "rooms" && order[2] === "reviews" && order[3] === "about");

@@ -249,15 +249,15 @@ async function launch() {
   await v.click("#btnCopy");
   await v.waitForSelector("#bookingSaveStatus.failed", { timeout: 20000 });
   ok("เน็ตค้าง: ตัดที่ 15 วินาที แจ้งว่าบันทึกไม่สำเร็จ");
-  // หน้าแรก: ปุ่มกลับขึ้นบนต้องไม่ทับปุ่มแชท
-  await v.setViewportSize({ width: 390, height: 844 });
+  // หน้าแรกจอคอม: ปุ่มกลับขึ้นบนต้องไม่ทับปุ่มแชท (มือถือไม่มีปุ่มกลมแล้ว แชทอยู่ในแถบล่าง — ดู site-ui.e2e.js)
+  await v.setViewportSize({ width: 1280, height: 844 });
   await v.goto(`${BASE}/index.html`, { waitUntil: "networkidle" });
   await v.evaluate(() => scrollTo(0, 1500));
   await v.waitForSelector(".to-top:not([hidden])");
   const hit = await v.evaluate(() => { const f = document.querySelector(".fab-main").getBoundingClientRect(); const el = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2); return !!(el && el.closest(".fab-wrap")); });
   assert.ok(hit, "ปุ่มแชทต้องกดได้ (ปุ่มกลับขึ้นบนต้องไม่ทับ)");
   await v.close();
-  ok("หน้าแรก: ปุ่มกลับขึ้นบนอยู่เหนือปุ่มแชท ไม่ทับกัน");
+  ok("หน้าแรก: ปุ่มกลับขึ้นบนอยู่เหนือปุ่มแชท (จอคอม) ไม่ทับกัน");
 
   // ── มือถือ 390px: ปุ่มเช็คห้องว่างในจอแรกของหน้าห้อง → หน้าจองเลือกห้องนั้นให้ · ฟอร์มขึ้นจอแรก · ห้องพักมาก่อนไกด์ ──
   const ph = await (await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();

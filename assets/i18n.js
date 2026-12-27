@@ -26,7 +26,7 @@ const I18N = {
   /* ── หน้าหลัก ── */
   "hero.tagline":    { th: "อพาร์ตโฮเทลห้องพัก 3 แบบ ในคลองสาน ฝั่งธนบุรี · BTS สายสีทองสถานีคลองสาน · ~2 กม. ถึง ICONSIAM · ข้ามเรือ 5 บาทถึงเยาวราชและวัดโพธิ์",
                        en: "Apartments in 3 layouts in Khlong San, Thonburi side · Gold Line BTS at Khlong San station · ~2 km to ICONSIAM · a ฿5 ferry to Chinatown and Wat Pho" },
-  "hero.direct":     { th: "จองตรงกับเรา", en: "Book Direct" },
+  "ph.heroroom":     { th: "ห้อง Standard เตียงใหญ่ พร้อมระเบียง", en: "Standard room with a double bed and balcony" },
   "hero.booking":    { th: "หรือจองผ่าน Booking.com", en: "or book on Booking.com" },
   "hero.rating":     { th: "คะแนนรีวิว <strong>8.8 / 10</strong> จากผู้เข้าพักจริงกว่า 770 รีวิวบน Booking.com",
                        en: "Rated <strong>8.8 / 10</strong> from 770+ verified guest reviews on Booking.com" },
